@@ -8,7 +8,7 @@
  * while judging (authors hidden until the pick); a hand is a private list of card ids.
  */
 import { makeRng, shuffle } from '../rng';
-import type { GameEngine, Outcome, PartyView, PlayerInfo, Seat, ViewSummary } from '../types';
+import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
 import { bool, cleanText, isInt, isIntArray, isObj, pick } from '../util';
 import { ADULT_ANSWERS, ANSWERS, FAMILY_ANSWERS } from './answers';
 import { ADULT_PROMPTS, blanksOf, FAMILY_PROMPTS, PROMPTS } from './prompts';
@@ -352,7 +352,7 @@ const waitingFor = (s: FBState): Seat[] => live(s).filter((i) => i !== s.judge &
 
 // ---- engine -----------------------------------------------------------------------------------
 
-export function init(players: PlayerInfo[], settings: FBSettings, seed: number, now: number): FBState {
+export function init(players: PlayerInfo[], settings: FBSettings, seed: number, now: number, _mode?: PlayMode): FBState {
   const n = players.length;
   const rng = makeRng(seed);
   const base: FBState = {
