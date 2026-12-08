@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" style="background:#1a0b38">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a0b38" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Party Games: word, drawing, bluffing and spy games where everyone plays on their own phone. Online rooms, big rooms for a crowd, or pass one phone around." />
+    <meta name="apple-mobile-web-app-title" content="Party" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Party Games</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #1a0b38; }
+      #boot {
+        position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: .25em;
+        background: radial-gradient(ellipse at 50% 0%, #4a1d9e 0%, #2a1260 40%, #1a0b38 80%);
+        transition: opacity .35s ease-out;
+        font: 900 clamp(40px, 12vw, 72px)/1 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+      }
+      #boot .a { color: #ff4fa3; transform: rotate(-4deg); text-shadow: 0 4px 0 #8f1257; }
+      #boot .b { color: #ffd23f; transform: rotate(3deg); text-shadow: 0 4px 0 #9a6b00; }
+      #boot span { display: inline-block; }
+      #boot.done { opacity: 0; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="boot" role="status" aria-label="Loading Party Games"><span class="a">Party</span><span class="b">Games</span></div>
+    <div id="ui"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

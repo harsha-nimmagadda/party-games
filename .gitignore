@@ -1,0 +1,9 @@
+node_modules
+dist
+*.local
+.DS_Store
+.vite
+coverage
+.claude/*
+!.claude/launch.json
+agy-logs/

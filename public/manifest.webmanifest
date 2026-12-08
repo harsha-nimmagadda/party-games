@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Party Games",
+  "short_name": "Party",
+  "description": "Party Games: word, drawing, bluffing and spy games where everyone plays on their own phone. Online rooms, big rooms for a crowd, or pass one phone around.",
+  "categories": ["games", "entertainment"],
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "./",
+  "scope": "./",
+  "lang": "en",
+  "background_color": "#1a0b38",
+  "theme_color": "#1a0b38",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
