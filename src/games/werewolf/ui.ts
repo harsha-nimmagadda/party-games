@@ -133,7 +133,7 @@ export function createUI(ctx: UICtx<WWAction, WWSettings>): GameUI<WWPub, WWPriv
   }
 
   function setupLine(pub: WWPub): string {
-    return pub.setup.map((k, r) => (k ? `${k}× ${ROLE_INFO[r]!.emoji} ${ROLE_INFO[r]!.name}${k > 1 ? 's' : ''}` : '')).filter(Boolean).join(' · ');
+    return pub.setup.map((k, r) => (k ? `${k}× ${ROLE_INFO[r]!.emoji} ${k > 1 ? ROLE_INFO[r]!.name.replace(/wolf$/, 'wolve') + 's' : ROLE_INFO[r]!.name}` : '')).filter(Boolean).join(' · ');
   }
 
   function roleCard(priv: WWPriv): HTMLElement {
