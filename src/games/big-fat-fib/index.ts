@@ -27,7 +27,7 @@ const game: GameDef<BFState, BFAction, BFPub, BFPriv, BFSettings> = {
   maxPlayers: 12,
   passAndPlay: false,
   hiddenInfo: true,
-  order: 900,
+  order: 90,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

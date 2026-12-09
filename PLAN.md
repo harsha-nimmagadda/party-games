@@ -22,7 +22,7 @@ All names and content are original (never use the branded games' names, art or t
 | `on-your-head` | On Your Head | Heads Up | 2-16 | | yes | |
 | `one-clue` | One Clue | Just One | 3-12 | | | |
 | `punchline-duel` | Punchline Duel | Quiplash | 3-16 (audience past 10) | 100 | | |
-| `big-fat-fib` | Big Fat Fib | Fibbage | 3-12 | | | |
+| `big-fat-fib` | Big Fat Fib | Fibbage | 3-12 | | | simple |
 | `doodle-telephone` | Doodle Telephone | Telestrations | 4-12 | | | |
 | `fill-the-blank` | Fill the Blank | Cards Against | 3-16 | 24 | | |
 | `undercover` | Undercover (REFERENCE) | Spyfall | 3-12 | 30 | yes | |
