@@ -33,7 +33,7 @@ const game: GameDef<BIState, BIAction, BIPub, BIPriv, BISettings> = {
   bigRoomMax: 24,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 110,
+  order: 130,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

@@ -30,7 +30,7 @@ const game: GameDef<WWState, WWAction, WWPub, WWPriv, WWSettings> = {
   bigRoomMax: 50,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 1300,
+  order: 140,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

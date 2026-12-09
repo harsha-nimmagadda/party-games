@@ -30,7 +30,7 @@ const game: GameDef<PDState, PDAction, PDPub, PDPriv, PDSettings> = {
   bigRoomMax: 100,
   passAndPlay: false,
   hiddenInfo: true,
-  order: 70,
+  order: 80,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

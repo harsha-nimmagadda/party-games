@@ -35,7 +35,7 @@ const game: GameDef<CGState, CGAction, CGPub, CGPriv, CGSettings> = {
   bigRoomMax: 60,
   passAndPlay: false,
   hiddenInfo: true,
-  order: 110,
+  order: 10,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

@@ -31,7 +31,7 @@ const game: GameDef<FWState, FWAction, FWPub, FWPriv, FWSettings> = {
   bigRoomMax: 40,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 130,
+  order: 40,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

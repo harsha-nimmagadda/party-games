@@ -30,7 +30,7 @@ const game: GameDef<UCState, UCAction, UCPub, UCPriv, UCSettings> = {
   bigRoomMax: 30,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 100,
+  order: 120,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

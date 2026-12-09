@@ -27,7 +27,7 @@ const game: GameDef<AState, AAction, APub, APriv, ASettings> = {
   maxPlayers: 16,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 60,
+  order: 50,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

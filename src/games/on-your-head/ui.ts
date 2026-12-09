@@ -167,16 +167,21 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
         /* unsupported */
       }
     }
-    tiltActive = await perm.catch(() => false);
-    await fs.catch(() => undefined);
+    // Fullscreen + landscape lock are a nice-to-have: never make the turn wait for them (some browsers never
+    // settle these promises). Only the motion permission is awaited, and at most 3 s.
     if (coarse) {
-      try {
-        await screen.orientation?.lock?.('landscape');
-        locked = true;
-      } catch {
-        /* not allowed here (iOS, desktop, no fullscreen): the layout works in any orientation */
-      }
+      void fs
+        .catch(() => undefined)
+        .then(() => screen.orientation?.lock?.('landscape'))
+        .then(() => {
+          locked = true;
+        })
+        .catch(() => {
+          /* not allowed here (iOS, desktop, no fullscreen): the layout works in any orientation */
+        });
     }
+    const timeout = new Promise<boolean>((r) => setTimeout(() => r(false), 3000));
+    tiltActive = await Promise.race([perm.catch(() => false), timeout]);
   }
 
   function releaseDevice(): void {

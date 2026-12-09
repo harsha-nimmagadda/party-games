@@ -30,7 +30,7 @@ const game: GameDef<OCState, OCAction, OCPub, OCPriv, OCSettings> = {
   maxPlayers: 12,
   passAndPlay: false,
   hiddenInfo: true,
-  order: 140,
+  order: 70,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

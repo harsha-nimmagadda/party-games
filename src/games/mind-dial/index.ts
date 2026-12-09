@@ -31,7 +31,7 @@ const game: GameDef<MDState, MDAction, MDPub, MDPriv, MDSettings> = {
   bigRoomMax: 100,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 110,
+  order: 20,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

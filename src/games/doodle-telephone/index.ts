@@ -28,7 +28,7 @@ const game: GameDef<DTState, DTAction, DTPub, DTPriv, DTSettings> = {
   maxPlayers: MAX_PLAYERS,
   passAndPlay: false,
   hiddenInfo: true,
-  order: 190,
+  order: 100,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

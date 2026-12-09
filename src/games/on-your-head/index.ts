@@ -29,7 +29,7 @@ const game: GameDef<OYState, OYAction, OYPub, OYPriv, OYSettings> = {
   maxPlayers: 16,
   passAndPlay: true,
   hiddenInfo: true,
-  order: 70,
+  order: 60,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,

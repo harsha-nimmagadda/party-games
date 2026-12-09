@@ -32,7 +32,7 @@ const game: GameDef<SRState, SRAction, SRPub, SRPriv, SRSettings> = {
   bigRoomMax: 50,
   passAndPlay: false,
   hiddenInfo: true,
-  order: 400,
+  order: 30,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,
