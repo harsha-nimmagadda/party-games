@@ -12,24 +12,28 @@ dialogs, synth and service worker come from `../card games`; the big-room mesh c
 
 All names and content are original (never use the branded games' names, art or text).
 
-| id | Game | Like | Players | Big room | One phone | Status |
+| id | Game | Like | Players | Big room | One phone | Bots |
 |---|---|---|---|---|---|---|
-| `undercover` | Undercover (REFERENCE) | Spyfall | 3-12 | 30 | yes | done |
-| `clue-grid` | Clue Grid | Codenames | 4-16 (teams) | | | todo |
-| `mind-dial` | Mind Dial | Wavelength | 3-16 | | | todo |
-| `sketch-rush` | Sketch Rush | Pictionary | 3-12 | | | todo |
-| `forbidden-words` | Forbidden Words | Taboo | 4-16 (teams) | | | todo |
-| `act-it-out` | Act It Out | Charades | 3-16 | | | todo |
-| `on-your-head` | On Your Head | Heads Up | 2-16 | | | todo |
-| `punchline-duel` | Punchline Duel | Quiplash | 3-16 | | | todo |
-| `big-fat-fib` | Big Fat Fib | Fibbage | 3-16 | | | todo |
-| `doodle-telephone` | Doodle Telephone | Telestrations | 4-12 | | | todo |
-| `fill-the-blank` | Fill the Blank | Cards Against | 3-16 | | | todo |
-| `blend-in` | Blend In | Chameleon | 3-12 | | | todo |
-| `werewolf` | Werewolf | Werewolf | 5-16 | | | todo |
-| `one-clue` | One Clue | Just One | 3-12 | | | todo |
+| `clue-grid` | Clue Grid | Codenames | 4-16 (2 crews) | 60 | | yes |
+| `mind-dial` | Mind Dial | Wavelength | 2-16 | 100 | yes | |
+| `sketch-rush` | Sketch Rush | Pictionary | 2-16 | 50 | | |
+| `forbidden-words` | Forbidden Words | Taboo | 4-16 (2 teams) | 40 | yes | |
+| `act-it-out` | Act It Out | Charades | 3-16 | | yes | |
+| `on-your-head` | On Your Head | Heads Up | 2-16 | | yes | |
+| `one-clue` | One Clue | Just One | 3-12 | | | |
+| `punchline-duel` | Punchline Duel | Quiplash | 3-16 (audience past 10) | 100 | | |
+| `big-fat-fib` | Big Fat Fib | Fibbage | 3-12 | | | |
+| `doodle-telephone` | Doodle Telephone | Telestrations | 4-12 | | | |
+| `fill-the-blank` | Fill the Blank | Cards Against | 3-16 | 24 | | |
+| `undercover` | Undercover (REFERENCE) | Spyfall | 3-12 | 30 | yes | |
+| `blend-in` | Blend In | Chameleon | 3-12 | 24 | yes | |
+| `werewolf` | Werewolf | Werewolf / Mafia | 5-16 | 50 | yes | |
+
+Shelf order (`order`): word & guessing 10-70, creative & comedy 80-110, bluffing & deduction 120-140.
 
 (Each game's builder decides its own player range, `bigRoomMax` and `passAndPlay`; update this table.)
+
+Games that need a shared TV / central display are out of scope here and will be a separate collection.
 
 ## Architecture
 
