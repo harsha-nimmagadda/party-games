@@ -1,381 +1,506 @@
 /**
- * Sketch Rush UI (party kit). Persistent widgets: the DrawPad (drawer), a SketchView (everyone else), the guess box
- * and the feed. Sections of the screen are only replaced when their "key" changes, so typing, focus and the canvases
- * survive the frequent updates while strokes stream in.
+ * Sketch Rush UI. One easel that stays on screen for the whole match; the pieces around it are built once and shown or
+ * hidden per phase (data-view), so typing, focus and the drawing survive the many updates while lines stream in.
  *
- * Drawer: every finished stroke is sent as one action (`stroke`, with its index on the pad), undo / clear as
- * `undo` with the new stroke count. If an action got lost (big rooms are best-effort) the pad re-sends what the
- * public view is missing, at most every 2 s. The canvas is square (logical 1024 x 1024) so every phone sees the
- * same picture; touch-action is off on it (no page scroll while drawing) and big contact areas (palms) are ignored.
+ * Drawer: InkPad + InkLink (src/games/_ink) keep the host's copy up to date, also while a line is being drawn.
+ * Everyone else: InkView draws the new part of the picture at the speed it arrives.
  */
-import { burstConfetti, bigButton, injectStyle, note, PartyScreen, promptCard, scoreboard, seatColor, TextEntry, VoteGrid, avatar } from '../../party/kit';
-import { decodeStrokes, DrawPad, encodeStrokes, SketchView, type Stroke } from '../../party/draw';
+import { avatar, PartyScreen, TextEntry } from '../../party/kit';
 import { h } from '../../ui/dom';
-import { toast } from '../../ui/toast';
+import { InkLink, inkGap, InkPad, inkSize, InkView, readInk } from '../_ink/ink';
 import type { GameUI, Seat, UICtx } from '../types';
-import { GUESS_MAX, MAX_PUB_STROKES, STROKE_CHARS, type SRAction, type SRPriv, type SRPub, type SRSettings, type SRView } from './engine';
+import { paintOf, splat } from './art';
+import { GUESS_GAP_MS, GUESS_MAX, INK, skipNeed, turnId, type SRAction, type SRPriv, type SRPub, type SRSettings, type SRView } from './engine';
+import { guide, guideSeen } from './guide';
+import { LOOK } from './look';
+import { bestOf, gotText, standings, strokesOf } from './results';
+import { play } from './sounds';
 
-const CSS = `
-.sr button { touch-action: manipulation; }
-.sr .pk-body { overscroll-behavior: contain; }
-.sr .sr-lay { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
-.sr .pk-sketch { margin: 0 auto; }
-.sr .pk-canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.sr .sr-view .pk-canvas { box-shadow: 0 4px 0 rgba(8, 0, 30, .5); }
-.sr.sr-me-drawing .pk-drawpad { max-width: min(100%, 58dvh); }
-.sr .sr-wordbar { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; width: 100%; }
-.sr .sr-word { font-family: var(--font-display); font-weight: 900; font-size: 1.35rem; padding: 4px 14px; border-radius: 999px; background: var(--panel-solid); border: 3px solid var(--accent); letter-spacing: .03em; }
-.sr .sr-chip { font-weight: 800; font-size: .85rem; padding: 3px 10px; border-radius: 999px; background: var(--panel); color: var(--dim); }
-.sr .sr-chip.warn { background: var(--danger); color: #2b0009; }
-.sr .sr-mask { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 5px; font-family: var(--font-display); font-weight: 900; font-size: 1.35rem; min-height: 1.8em; }
-.sr .sr-ch { display: inline-block; width: 1.05em; text-align: center; border-bottom: 3px solid var(--text); line-height: 1.25; }
-.sr .sr-ch.sp { width: .7em; border-bottom-color: transparent; }
-.sr .sr-ch.hint { color: var(--accent); border-bottom-color: var(--accent); animation: pop-in .35s cubic-bezier(.2, 1.4, .5, 1); }
-.sr .sr-len { font-size: .8rem; color: var(--dim); font-weight: 800; margin-left: 6px; align-self: center; }
-.sr .sr-who { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; }
-.sr .sr-feed { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; max-height: 24dvh; min-height: 40px; overflow-y: auto; overscroll-behavior: contain; }
-.sr .sr-feed:empty::before { content: 'Guesses appear here'; color: var(--dim); font-weight: 600; text-align: center; padding: 8px; }
-.sr .sr-feed li { padding: 4px 12px; border-radius: 12px; background: var(--panel); font-weight: 600; overflow-wrap: anywhere; animation: sr-in .2s ease-out; }
-.sr .sr-feed li b { color: var(--ink); margin-right: 6px; }
-.sr .sr-feed li.ok { background: rgba(59, 191, 92, .22); color: var(--good); font-weight: 900; }
-.sr .sr-ticker { display: flex; gap: 6px; overflow: hidden; width: 100%; justify-content: center; flex-wrap: wrap; max-height: 64px; }
-.sr .sr-ticker span { font-size: .85rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--panel); white-space: nowrap; max-width: 46%; overflow: hidden; text-overflow: ellipsis; animation: sr-in .2s ease-out; }
-.sr .sr-ticker span.ok { background: rgba(59, 191, 92, .25); color: var(--good); }
-.sr .sr-choices .pk-vote { min-height: 64px; }
-.sr .sr-choices .pk-vote-label { font-size: 1.2rem; font-weight: 900; }
-.sr .sr-reveal .pk-prompt-main { animation: sr-zoom .5s cubic-bezier(.2, 1.5, .4, 1); }
-.sr .sr-small .pk-sketch { max-width: min(100%, 34dvh); }
-.sr .sr-got { text-align: center; font-weight: 900; color: var(--good); font-size: 1.1rem; padding: 10px; border-radius: 16px; background: rgba(59, 191, 92, .15); }
-@keyframes sr-in { from { opacity: 0; transform: translateY(6px); } }
-@keyframes sr-zoom { from { transform: scale(.4); opacity: 0; } }
-`;
+type View = 'choose' | 'wait' | 'paint' | 'guess' | 'reveal' | 'over';
+const LAST_SECONDS = 10;
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+/** Fast clicks and taps must not take the focus (and the phone keyboard) away from the guess box. */
+const keepFocus = (e: Event): void => e.preventDefault();
 
 export function createUI(ctx: UICtx<SRAction, SRSettings>): GameUI<SRPub, SRPriv> {
-  injectStyle('sketch-rush', CSS);
-  const players = ctx.players;
+  const { players } = ctx;
   const name = (s: Seat) => players[s]?.name ?? '?';
   const scr = new PartyScreen(ctx.mount, { className: 'sr' });
-  scr.countdown.onLow = () => ctx.sound('tick');
-
-  // ---- persistent widgets ----
-  const view = new SketchView('sr-view');
-  let sentLen = 0;
-  /** Last time we sent a drawing action (resync waits 2 s after it). */
-  let lastFix = 0;
-  /** The drawer touched the pad this turn (then never overwrite it from the public view). */
-  let touched = false;
-  let padOn: boolean | null = null;
-  const enablePad = (on: boolean) => {
-    if (padOn === on) return;
-    padOn = on;
-    pad.setEnabled(on);
+  const el = scr.el;
+  let last: SRPub | null = null;
+  let me: Seat | null = null;
+  let current: View | null = null;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (ms: number, f: () => void) => {
+    const t = setTimeout(() => {
+      timers.delete(t);
+      f();
+    }, ms);
+    timers.add(t);
+    return t;
   };
-  const pad = new DrawPad({
-    maxStrokes: MAX_PUB_STROKES,
-    // Leave room for per-stroke encoding overhead so the host never refuses a stroke the pad accepted.
-    maxChars: STROKE_CHARS - 1200,
-    onStroke: (st) => {
-      const i = pad.strokesNow.length - 1;
-      touched = true;
-      lastFix = performance.now();
-      ctx.act({ t: 'stroke', i, d: encodeStrokes([st]) });
-      ctx.sound('pen');
+
+  // ---- the easel --------------------------------------------------------------------------------
+  const view = new InkView(LOOK);
+  let scratchAt = 0;
+  const pad = new InkPad(LOOK, {
+    limits: INK,
+    labels: { thin: 'Thin brush', medium: 'Medium brush', thick: 'Thick brush', clear: 'Clean sheet' },
+    onChange: () => {
+      link.poke();
+      padNote();
     },
-    onChange: (strokes) => {
-      touched = true;
-      if (strokes.length < sentLen) {
-        lastFix = performance.now();
-        ctx.act({ t: 'undo', k: strokes.length });
-      }
-      sentLen = strokes.length;
-      syncPadNote();
+    onMove: () => {
+      const now = performance.now();
+      if (now - scratchAt < 85) return;
+      scratchAt = now;
+      play('scratch');
+    },
+    onFull: () => {
+      fullUntil = performance.now() + 4000;
+      padNote();
+      later(4100, padNote);
     },
   });
-  // Palm rejection: ignore big touch contacts, and touches altogether once a pen has been used.
-  let penSeen = false;
-  const palm = (e: PointerEvent) => {
-    if (e.pointerType === 'pen') penSeen = true;
-    if (e.pointerType === 'touch' && (penSeen || e.width > 48 || e.height > 48)) {
-      e.stopPropagation();
-      e.preventDefault();
-    }
-  };
-  pad.el.addEventListener('pointerdown', palm, { capture: true });
-  // Never let a touch on the canvas scroll or zoom the page (belt and braces next to touch-action: none).
-  const noScroll = (e: TouchEvent) => {
-    if (e.target === pad.canvas) e.preventDefault();
-  };
-  pad.el.addEventListener('touchmove', noScroll, { passive: false });
+  const others = Math.max(1, players.length - 1);
+  const link: InkLink = new InkLink({
+    pull: () => pad.snapshot(),
+    send: (m) => ctx.act({ t: 'ink', ...m }),
+    gap: () => inkGap(ctx.mode === 'big', others, last ? inkSize(last.strokes, last.live) : 0),
+    limits: INK,
+  });
+  const noteEl = h('div', { class: 'sr-note' });
+  const splats = h('div', { class: 'sr-splats', attrs: { 'aria-hidden': 'true' } });
+  const paper = h('div', { class: 'sr-paper' }, view.el, pad.el, noteEl);
+  const easel = h('div', { class: 'sr-easel' }, paper, h('i', { class: 'sr-clip' }), h('i', { class: 'sr-ledge' }), splats);
 
-  const padWord = h('span', { class: 'sr-word' });
-  const padChip = h('span', { class: 'sr-chip' });
-  const ticker = h('div', { class: 'sr-ticker', attrs: { 'aria-live': 'polite' } });
-  const drawLay = h('div', { class: 'sr-lay' }, h('div', { class: 'sr-wordbar' }, h('span', { class: 'sr-chip', text: 'Draw' }), padWord, padChip), pad.root, ticker);
+  // ---- the word ----------------------------------------------------------------------------------
+  const wordMain = h('div', { class: 'sr-word-main' });
+  const wordSub = h('div', { class: 'sr-word-sub', attrs: { 'aria-live': 'polite' } });
+  const quitBtn = h('button', { class: 'btn small sr-quit', attrs: { type: 'button' }, on: { click: () => quit() } });
+  const skipBtn = h('button', { class: 'btn small sr-skip', attrs: { type: 'button' }, on: { pointerdown: keepFocus, mousedown: keepFocus, click: () => skip() } });
+  const word = h('div', { class: 'sr-word' }, h('div', { class: 'sr-word-text' }, wordMain, wordSub), quitBtn, skipBtn);
 
-  const maskEl = h('div', { class: 'sr-mask', attrs: { 'aria-label': 'The word' } });
-  const whoEl = h('div', { class: 'sr-who' });
-  const feedEl = h('ol', { class: 'sr-feed', attrs: { 'aria-live': 'polite' } });
-  const guessLay = h('div', { class: 'sr-lay' }, maskEl, view.el, whoEl, feedEl);
-  const entry = new TextEntry({ max: GUESS_MAX, placeholder: 'Type your guess…', submitText: 'Guess', onSubmit: (g) => ctx.act({ t: 'guess', g }) });
+  // ---- beside the easel ----------------------------------------------------------------------------
+  const guesses = h('ol', { attrs: { 'aria-live': 'polite', 'aria-label': 'Guesses' } });
+  const feed = h('div', { class: 'sr-feed' }, guesses);
+  const near = h('p', { class: 'sr-near', attrs: { role: 'status', hidden: '' } });
+  const board = h('div', { class: 'sr-board' });
+  const side = h('div', { class: 'sr-side' }, pad.tools, feed, near, board);
 
-  // ---- keyed sections ----
-  let keys = { prompt: '', body: '', foot: '' };
-  const prompt = (key: string, make: () => HTMLElement | null) => {
-    if (keys.prompt === key) return;
-    keys.prompt = key;
-    const el = make();
-    scr.setPrompt(el);
+  // ---- actions --------------------------------------------------------------------------------------
+  let nextGuessAt = 0;
+  const entry = new TextEntry({
+    max: GUESS_MAX,
+    placeholder: 'Your guess',
+    submitText: 'Guess',
+    onSubmit: (g) => {
+      near.hidden = true;
+      // The host ignores guesses that come faster than this: hold a quick second one back instead of losing it.
+      const now = performance.now();
+      const wait = Math.max(0, nextGuessAt - now);
+      nextGuessAt = now + wait + GUESS_GAP_MS + 80;
+      if (wait) later(wait, () => ctx.act({ t: 'guess', g }));
+      else ctx.act({ t: 'guess', g });
+      play('tap');
+    },
+  });
+  const send = entry.el.querySelector('button');
+  send?.addEventListener('mousedown', keepFocus);
+  const status = h('p', { class: 'sr-status', attrs: { role: 'status' } });
+  const nextBtn = h('button', { class: 'btn big primary', attrs: { type: 'button' }, on: { click: () => ctx.act({ t: 'next' }) } });
+  const act = h('div', { class: 'sr-act' }, entry.el, status, nextBtn);
+
+  scr.setBody(word, easel, side, act);
+
+  // ---- phone keyboard: keep the paper and the box above it ------------------------------------------
+  const vv = window.visualViewport;
+  const onViewport = () => {
+    if (!vv) return;
+    const kb = vv.scale > 1.05 ? 0 : Math.max(0, window.innerHeight - vv.height);
+    const open = kb > 120;
+    el.classList.toggle('kb', open);
+    el.style.setProperty('--kb', open ? `${Math.round(kb)}px` : '0px');
+    if (open) window.scrollTo(0, 0);
   };
-  const body = (key: string, ...nodes: (HTMLElement | null)[]) => {
-    if (keys.body === key) return;
-    keys.body = key;
-    scr.setBody(...nodes);
-  };
-  const foot = (key: string, make: () => (HTMLElement | null)[]) => {
-    if (keys.foot === key) return;
-    keys.foot = key;
-    scr.setFooter(...make());
+  vv?.addEventListener('resize', onViewport);
+  onViewport();
+
+  // ---- clock -----------------------------------------------------------------------------------------
+  scr.countdown.onLow = () => {
+    if (current === 'guess' || current === 'paint') {
+      el.classList.add('hurry');
+      play('tick');
+    } else if (current === 'choose') play('tick');
   };
 
-  // ---- strokes ----
-  const decoded = new Map<string, Stroke>();
-  const strokesOf = (list: string[]): Stroke[] => {
-    const out: Stroke[] = [];
-    for (const d of list) {
-      let st = decoded.get(d);
-      if (!st) {
-        const r = decodeStrokes(d, { maxStrokes: 1 });
-        if (!r || r.length !== 1) continue;
-        st = r[0]!;
-        decoded.set(d, st);
+  // ---- drawer ------------------------------------------------------------------------------------------
+  let fullUntil = 0;
+  let sure = false;
+  let sureTimer: ReturnType<typeof setTimeout> | null = null;
+  const setSure = (on: boolean) => {
+    if (sureTimer) clearTimeout(sureTimer);
+    sureTimer = on ? later(3500, () => setSure(false)) : null;
+    sure = on;
+    quitBtn.textContent = on ? 'Sure?' : 'Give up';
+    quitBtn.setAttribute('aria-label', on ? 'Yes, give up this drawing' : 'Give up this drawing');
+    quitBtn.classList.toggle('sure', on);
+  };
+  const quit = () => {
+    if (!sure) return setSure(true);
+    setSure(false);
+    ctx.act({ t: 'quit' });
+  };
+  setSure(false);
+
+  function sub(text: string, warn = false): void {
+    wordSub.classList.remove('names');
+    if (wordSub.textContent !== text) wordSub.textContent = text;
+    wordSub.classList.toggle('warn', warn);
+  }
+
+  /** "Zoe is drawing. 8 letters.": a long name gives way, the rest stays readable. */
+  function subNamed(who: string, rest: string): void {
+    wordSub.classList.remove('warn');
+    if (wordSub.textContent !== who + rest) wordSub.replaceChildren(h('span', { text: who }), h('span', { text: rest }));
+    wordSub.classList.add('names');
+  }
+
+  /** The line under the drawer's word: what matters most right now. */
+  function padNote(): void {
+    if (current !== 'paint' || !last) return;
+    if (performance.now() < fullUntil) sub('Paper full: undo or clean sheet.', true);
+    else if (last.idle && pad.empty) sub('Blank! Draw or your turn ends.', true);
+    else if (pad.fill > 0.85) sub('The paper is almost full.', true);
+    else if (last.auto && pad.empty) sub('Time ran out: we picked this.');
+    else sub('Draw this. No letters or numbers.');
+  }
+
+  const skip = () => {
+    if (!last || me === null) return;
+    ctx.act({ t: 'skip', on: !last.skip.includes(me) });
+    play('tap');
+  };
+
+  // ---- turns: the old sheet comes off -------------------------------------------------------------------
+  function ripOff(): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const old = view.copy();
+    if (!old.width) return;
+    old.className = 'sr-rip';
+    paper.append(old);
+    play('rip');
+    later(900, () => old.remove());
+  }
+
+  function throwSplat(seat: Seat, mine: boolean): void {
+    if (splats.childElementCount >= 3) splats.firstElementChild?.remove();
+    const [ink, text] = paintOf(seat);
+    const s = h('div', { class: `sr-splat${mine ? ' mine' : ''}` }, splat(seat + 2, ink), h('b', { text: mine ? 'You got it!' : name(seat) }));
+    s.style.color = text;
+    // Along the edge of the paper, away from the middle of the picture.
+    const k = (seat * 7 + splats.childElementCount * 3) % 4;
+    // The artist's sheet stays free: there they land in the top corners.
+    const spot = current === 'paint' ? { x: ['0%', '73%', '2%', '71%'], y: ['-1%', '0%', '3%', '4%'] } : { x: ['4%', '58%', '6%', '56%'], y: ['8%', '14%', '70%', '64%'] };
+    s.style.setProperty('--x', spot.x[k]!);
+    s.style.setProperty('--y', spot.y[k]!);
+    s.style.setProperty('--r', `${((seat * 37) % 17) - 8}deg`);
+    splats.append(s);
+    later(mine ? 2600 : 2000, () => s.remove());
+  }
+
+  // ---- blanks -----------------------------------------------------------------------------------------------
+  let maskKey = '';
+  function blanks(mask: string): void {
+    if (maskKey === mask) return;
+    const before = Array.from(maskKey);
+    maskKey = mask;
+    const cells = Array.from(mask);
+    let i = 0;
+    const words = mask.split(' ').map((w) => {
+      const box = h('span', { class: 'sr-w' });
+      for (const c of Array.from(w)) {
+        const letter = /[\p{L}\p{N}]/u.test(c);
+        const cell = h('span', { class: `sr-ch${letter ? ' hint' : c === '_' ? '' : ' mark'}`, text: c === '_' ? '' : c });
+        if (letter && before.length === cells.length && before[i] === '_') cell.classList.add('new');
+        box.append(cell);
+        i++;
       }
-      out.push(st);
-    }
-    return out;
+      i++;
+      return box;
+    });
+    wordMain.replaceChildren(h('span', { class: 'sr-blanks', attrs: { 'aria-hidden': 'true' } }, ...words), h('span', { class: 'sr-sr', text: `The word: ${cells.map((c) => (c === '_' ? 'blank' : c === ' ' ? 'space' : c)).join(' ')}` }));
+    const one = cells.length <= 17;
+    wordMain.style.setProperty('--n', String(one ? cells.length : Math.max(...mask.split(' ').map((w) => Array.from(w).length))));
+  }
+  function plainWord(w: string): void {
+    const key = `=${w}`;
+    if (maskKey === key) return;
+    maskKey = key;
+    wordMain.replaceChildren(h('b', { class: 'sr-plain', text: w }));
+  }
+  const lengthText = (mask: string): string => {
+    const letters = Array.from(mask).filter((c) => c === '_' || /[\p{L}\p{N}]/u.test(c)).length;
+    const words = mask.split(' ').length;
+    return words > 1 ? `${plural(words, 'word')}, ${plural(letters, 'letter')}` : plural(letters, 'letter');
   };
 
-  let pubFull = false;
-  function syncPadNote(): void {
-    const full = pubFull || encodeStrokes(pad.strokesNow).length > STROKE_CHARS - 1600 || pad.strokesNow.length >= MAX_PUB_STROKES - 1;
-    if (full) {
-      padChip.textContent = 'Canvas full: undo or clear';
-      padChip.classList.add('warn');
-    } else {
-      padChip.classList.remove('warn');
-      padChip.textContent = guessNote;
-    }
-  }
-  let guessNote = '';
-
-  // ---- local memory between updates ----
-  let turnKey = '';
-  let lastFeedN = -1;
-  let lastClose = 0;
-  let gotIt = false;
-  let celebrated = '';
-
-  function renderMask(mask: string, wordLen: number): void {
-    const prev = maskEl.dataset.m ?? '';
-    if (prev === mask) return;
-    maskEl.dataset.m = mask;
-    const chars = Array.from(mask);
-    const prevChars = Array.from(prev);
-    maskEl.replaceChildren(
-      ...chars.map((c, i) => {
-        const sp = c === ' ';
-        const hint = c !== '_' && !sp && /[\p{L}\p{N}]/u.test(c);
-        const el = h('span', { class: `sr-ch${sp ? ' sp' : ''}${hint ? ' hint' : ''}`, text: c === '_' || sp ? ' ' : c });
-        if (hint && prevChars[i] === c) el.style.animation = 'none';
-        return el;
-      }),
-      h('span', { class: 'sr-len', text: `${wordLen}` }),
-    );
-  }
-
-  function renderFeed(pub: SRPub, viewer: Seat | null): void {
-    if (pub.feedN === lastFeedN) return;
-    const fresh = lastFeedN < 0 ? 0 : Math.min(pub.feed.length, pub.feedN - lastFeedN);
-    lastFeedN = pub.feedN;
-    const atBottom = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 40;
-    feedEl.replaceChildren(
-      ...pub.feed.map((f) => {
-        const li = h('li', { class: f.ok ? 'ok' : '' }, f.ok ? `🎉 ${name(f.s)} got it!` : h('b', { text: name(f.s) }), f.ok ? null : f.g ?? '');
-        li.style.setProperty('--ink', seatColor(f.s));
+  // ---- feed ----------------------------------------------------------------------------------------------------
+  let feedN = -1;
+  function renderFeed(pub: SRPub): void {
+    if (pub.feedN === feedN) return;
+    const first = feedN < 0;
+    const fresh = first ? 0 : Math.min(pub.feed.length, pub.feedN - feedN);
+    feedN = pub.feedN;
+    guesses.replaceChildren(
+      ...pub.feed.map((f, i) => {
+        const [ink] = paintOf(f.s);
+        const who = me === f.s ? 'You' : name(f.s);
+        const li = f.ok
+          ? h('li', { class: 'ok' }, splat(f.s + 2, ink), h('span', null, h('b', { text: who }), ' got it!'))
+          : h('li', null, h('b', { text: who }), h('span', { text: f.g ?? '' }));
+        li.style.setProperty('--ink', ink);
+        if (i >= pub.feed.length - fresh) li.classList.add('new');
         return li;
       }),
     );
-    if (atBottom || fresh) feedEl.scrollTop = feedEl.scrollHeight;
-    ticker.replaceChildren(...pub.feed.slice(-4).map((f) => h('span', { class: f.ok ? 'ok' : '', text: f.ok ? `✓ ${name(f.s)}` : `${name(f.s)}: ${f.g ?? ''}` })));
-    // Sounds for fresh entries.
+    feed.scrollTop = 0; // the newest: the list is laid out from the bottom
     const news = pub.feed.slice(pub.feed.length - fresh);
-    if (news.some((f) => f.ok && f.s !== viewer)) ctx.sound('chip');
-    else if (news.some((f) => !f.ok && f.s === viewer)) ctx.sound('miss');
+    const right = news.filter((f) => f.ok);
+    for (const f of right) throwSplat(f.s, f.s === me);
+    if (right.some((f) => f.s === me)) play('mine');
+    else if (right.length) play('splat');
+    else if (news.some((f) => f.s === me)) play('wrong');
   }
 
-  function render(v: SRView, viewer: Seat | null, canAct: boolean): void {
-    const { pub, priv } = v;
-    const me = viewer;
-    const amDrawer = me !== null && me === pub.drawer && !pub.gone[me];
-    const tk = `${pub.round}:${pub.turn}:${pub.drawer}`;
-    if (tk !== turnKey) {
-      turnKey = tk;
-      lastFeedN = -1;
-      lastClose = priv?.close?.n ?? 0;
-      gotIt = false;
-      decoded.clear();
-      pad.setStrokes([]);
-      sentLen = 0;
-      touched = false;
-      view.set([]);
-      maskEl.dataset.m = '';
-      if (pub.phase === 'pick') ctx.sound('turn');
+  // ---- render ----------------------------------------------------------------------------------------------------
+  let sheetKey = '';
+  let boardKey = '';
+  let closeN = 0;
+  let endKey = '';
+
+  function setBoard(key: string, make: () => HTMLElement | null): void {
+    if (boardKey === key) return;
+    boardKey = key;
+    const n = make();
+    board.replaceChildren(...(n ? [n] : []));
+  }
+  let noteKey = '';
+  function setNote(key: string, make: () => Node[]): void {
+    noteEl.hidden = key === '';
+    if (noteKey === key) return;
+    noteKey = key;
+    noteEl.replaceChildren(...make());
+  }
+
+  function show(v: View): boolean {
+    if (current === v) return false;
+    current = v;
+    el.dataset.view = v;
+    el.classList.remove('hurry');
+    const on = (e: HTMLElement, ...views: View[]) => (e.hidden = !views.includes(v));
+    on(view.el, 'guess', 'reveal', 'over');
+    on(pad.el, 'paint');
+    on(pad.tools, 'paint');
+    on(feed, 'paint', 'guess');
+    on(board, 'wait', 'choose', 'reveal');
+    on(quitBtn, 'paint');
+    skipBtn.hidden = true;
+    near.hidden = true;
+    pad.setEnabled(v === 'paint');
+    if (v !== 'paint') {
+      link.stop();
+      setSure(false);
     }
-    scr.el.classList.toggle('sr-me-drawing', amDrawer && pub.phase === 'draw');
-    scr.setHeader(`Round ${pub.round} of ${pub.rounds}`, pub.phase === 'over' ? 'Game over' : `Turn ${pub.turn} of ${pub.turns}`);
-    scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
+    return true;
+  }
+
+  function render({ pub, priv: raw }: SRView, viewer: Seat | null, canAct: boolean): void {
+    me = viewer;
+    const before = last;
+    last = pub;
+    const priv = raw && raw.k === turnId(pub) ? raw : null;
+    const drawer = pub.drawer;
+    const mine = me !== null && me === drawer && !pub.gone[me];
+    const who = name(drawer);
+    const sheet = `${turnId(pub)}:${drawer}`;
+    if (sheet !== sheetKey && pub.phase !== 'over') {
+      if (sheetKey) ripOff();
+      sheetKey = sheet;
+      feedN = -1;
+      closeN = 0;
+      maskKey = '';
+      fullUntil = 0;
+      view.set([], null, true);
+      pad.load();
+      splats.replaceChildren();
+    }
     const live = pub.gone.filter((g) => !g).length;
+    const of = Math.max(0, live - (pub.gone[drawer] ? 0 : 1));
+    const got = pub.guessed.filter((g, i) => g >= 0 && !pub.gone[i]).length;
+    const round = `Round ${pub.round} of ${pub.rounds}`;
+    scr.setHeader(pub.phase === 'over' ? 'Class is over' : round, pub.phase === 'over' ? '' : pub.phase === 'draw' ? `${got} of ${of} got it` : `Drawing ${pub.turn} of ${pub.turns}`);
+    scr.countdown.lowSec = pub.phase === 'draw' ? LAST_SECONDS : pub.phase === 'pick' ? 5 : 3;
+    scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
+    entry.el.hidden = status.hidden = nextBtn.hidden = true;
 
     switch (pub.phase) {
       case 'pick': {
-        enablePad(false);
-        if (amDrawer && priv?.choices) {
-          const choices = priv.choices;
-          prompt(`pick-me:${tk}`, () => promptCard('Your turn to draw!', 'Pick a word', { sub: 'Only you can see these. No letters or numbers in your drawing!', tone: 'secret' }));
-          body(`pick-me:${tk}:${choices.join('|')}`, choiceGrid(choices));
-          foot('none', () => []);
+        const choices = mine ? priv?.choices : undefined;
+        if (show(mine ? 'choose' : 'wait') && before) play('clip');
+        if (mine) {
+          plainWord('Your turn to draw!');
+          sub('Only you can see these words.');
+          setNote(`choose:${sheet}:${choices?.join('|') ?? ''}`, () =>
+            choices
+              ? [
+                  h('h3', { text: 'Pick your word' }),
+                  ...choices.map((w, i) =>
+                    h('button', { class: 'sr-choice', text: w, attrs: { type: 'button' }, on: { click: (e) => ((e.currentTarget as HTMLElement).classList.add('on'), play('tap'), ctx.act({ t: 'pick', i })) } }),
+                  ),
+                ]
+              : [h('p', { text: 'Getting your words…' })],
+          );
         } else {
-          prompt(`pick:${tk}`, () => promptCard('Next up', h('span', { class: 'sr-who' }, avatar(name(pub.drawer), pub.drawer, 'lg'), name(pub.drawer)), { sub: 'is choosing a word to draw…' }));
-          body(`pick:${tk}`, scoreboard(players, pub.scores, { limit: 10, me }));
-          foot('none', () => []);
+          plainWord(`${who} draws next`);
+          sub(me === null ? 'You can play in the next match.' : 'Get ready to guess!');
+          setNote(`wait:${sheet}`, () => [avatar(who, drawer, 'lg'), h('p', null, h('b', { text: who }), ' is picking a word…')]);
         }
+        const start = pub.scores.every((s) => s === 0);
+        setBoard(`pick:${sheet}:${mine}`, () => (mine ? h('p', { class: 'sr-tip', text: 'Each right guess gives you 2 points.' }) : start ? (guideSeen() ? null : guide(() => {})) : standings(players, pub.scores, { me, gone: pub.gone, limit: 10 })));
         return;
       }
 
       case 'draw': {
-        renderFeed(pub, me);
-        const got = pub.guessed.filter((g) => g >= 0).length;
-        if (amDrawer) {
-          enablePad(true);
-          if (priv?.word && padWord.textContent !== priv.word) padWord.textContent = priv.word;
-          // Reconnected mid-turn: start from what everyone sees.
-          if (!touched && pad.strokesNow.length === 0 && pub.strokes.length > 0) {
-            touched = true;
-            pad.setStrokes(strokesOf(pub.strokes));
-            sentLen = pad.strokesNow.length;
-          }
-          resync(pub);
-          pubFull = pub.full;
-          guessNote = `${got} of ${live - 1} guessed`;
-          syncPadNote();
-          prompt('none', () => null);
-          body(`draw-me:${tk}`, drawLay);
-          foot('none', () => []);
+        setNote('', () => []);
+        if (mine) {
+          if (show('paint')) {
+            // Came back in the middle of my turn: go on from what everyone sees.
+            pad.load(pub.strokes);
+            link.start(pub.strokes, pub.ink);
+            play('clip');
+          } else link.confirm(pub.strokes, pub.live, pub.ink);
+          plainWord(priv?.word ?? '…');
+          padNote();
+          renderFeed(pub);
           return;
         }
-        enablePad(false);
-        // The reveal screen borrows the sketch view: put it back.
-        if (view.el.parentElement !== guessLay) guessLay.insertBefore(view.el, whoEl);
-        view.set(strokesOf(pub.strokes));
-        const word = priv?.word;
-        renderMask(word ?? pub.mask ?? '', Array.from((pub.mask ?? '').replace(/[^\p{L}\p{N}]/gu, '')).length);
-        whoEl.replaceChildren(avatar(name(pub.drawer), pub.drawer, 'sm'), h('span', { text: `${name(pub.drawer)} is drawing · ${got} of ${live - 1} got it` }));
-        prompt('none', () => null);
-        body(`draw:${tk}`, guessLay);
-        // Private near miss.
-        if (priv?.close && priv.close.n !== lastClose) {
-          lastClose = priv.close.n;
-          toast(`“${priv.close.g}” is so close!`, { color: 'var(--accent)' });
-          ctx.sound('flip');
+        const fresh = show('guess');
+        view.set(readInk(pub.strokes), pub.live ? (readInk([pub.live])[0] ?? null) : null, fresh);
+        const solved = me !== null && pub.guessed[me]! >= 0;
+        if (solved && priv?.word) plainWord(priv.word);
+        else blanks(pub.mask ?? '');
+        if (pub.idle) sub('Nothing drawn yet. This turn ends soon.', true);
+        else subNamed(who, pub.skipOpen ? ' is drawing.' : ` is drawing. ${lengthText(pub.mask ?? '')}.`);
+        renderFeed(pub);
+        const guessing = of - got;
+        const mayskip = me !== null && !solved && pub.skipOpen && !pub.gone[me];
+        skipBtn.hidden = !mayskip;
+        if (mayskip) {
+          const on = pub.skip.includes(me!);
+          const need = skipNeed(guessing);
+          const text = need > 1 ? `Skip? ${pub.skip.length} of ${need}` : 'Skip';
+          if (skipBtn.textContent !== text) skipBtn.textContent = text;
+          skipBtn.classList.toggle('on', on);
+          skipBtn.setAttribute('aria-pressed', String(on));
+          skipBtn.title = need > 1 ? `Give up on this drawing. It ends when ${need} people want to skip.` : 'Give up on this drawing';
+          skipBtn.setAttribute('aria-label', `${text}. ${skipBtn.title}`);
         }
-        if (me === null) foot('spect', () => [note('Spectating: you can guess next match')]);
-        else if (word) {
-          if (!gotIt) {
-            gotIt = true;
-            ctx.sound('win');
-            burstConfetti(scr.el, { count: 40 });
-          }
-          foot(`got:${tk}`, () => [h('div', { class: 'sr-got', text: `You got it! It's “${word}”` })]);
+        if (priv?.close && priv.close.n !== closeN) {
+          closeN = priv.close.n;
+          if (!fresh) play('near');
+          near.textContent = `“${priv.close.g}” is so close! Only you can see this.`;
+          near.hidden = false;
+        }
+        if (me === null || solved) {
+          near.hidden = true;
+          status.hidden = false;
+          status.classList.toggle('good', solved);
+          const left = guessing;
+          const text = me === null ? 'You are watching. You can play in the next match.' : `You got it! Waiting for ${plural(left, 'more person', 'more people')}.`;
+          if (status.textContent !== text) status.textContent = text;
         } else {
+          entry.el.hidden = false;
           entry.setDisabled(!canAct);
-          foot('entry', () => [entry.el]);
-        }
-        return;
-      }
-
-      case 'reveal':
-      case 'over': {
-        enablePad(false);
-        const r = pub.result;
-        view.set(strokesOf(pub.strokes));
-        if (pub.phase === 'over') {
-          const top = Math.max(0, ...pub.scores);
-          const winners = top > 0 ? pub.scores.map((s, i) => (s === top ? i : -1)).filter((i) => i >= 0) : [];
-          prompt('over', () => promptCard('Game over', winners.length ? `${winners.map(name).join(' & ')} win${winners.length === 1 ? 's' : ''}!` : 'Nobody scored', { sub: r ? `The last word was “${r.word}”` : undefined, tone: 'good' }));
-          body('over', scoreboard(players, pub.scores, { me, limit: 50 }));
-          foot('none', () => []);
-          if (celebrated !== 'over') {
-            celebrated = 'over';
-            burstConfetti(scr.el);
-            ctx.sound(me !== null && winners.includes(me) ? 'win' : 'deal');
+          if (fresh) {
+            entry.clear();
+            if (matchMedia('(hover: hover) and (pointer: fine)').matches) entry.focus();
           }
-          return;
-        }
-        if (!r) return;
-        const right = pub.guessed.filter((g) => g >= 0).length;
-        const sub = r.why === 'left' ? `${name(r.drawer)} left the game` : r.why === 'all' ? 'Everybody got it!' : right ? `Time's up: ${right} of ${live - 1} got it` : "Time's up: nobody got it";
-        prompt(`rev:${tk}`, () => {
-          const c = promptCard('The word was', r.word, { sub, tone: right ? 'good' : 'bad' });
-          c.classList.add('sr-reveal');
-          return c;
-        });
-        const lay = h('div', { class: 'sr-lay sr-small' }, view.el);
-        body(`rev:${tk}`, lay, scoreboard(players, pub.scores, { delta: r.delta, me, limit: 12 }));
-        foot(`rev:${tk}:${canAct}`, () => [canAct || me !== null ? bigButton('Next', () => ctx.act({ t: 'next' }), { variant: 'primary' }) : null]);
-        if (celebrated !== tk) {
-          celebrated = tk;
-          ctx.sound('flip');
-          if (me !== null && (r.delta[me] ?? 0) > 0 && me === r.drawer) burstConfetti(scr.el, { count: 30 });
         }
         return;
       }
-    }
-  }
 
-  function choiceGrid(choices: string[]): HTMLElement {
-    const g = new VoteGrid(players, { onPick: (ids) => ctx.act({ t: 'pick', i: ids[0]! }) });
-    g.el.classList.add('sr-choices');
-    g.update({ options: choices.map((w, i) => ({ id: i, label: w })), selected: [] });
-    return g.el;
-  }
+      case 'reveal': {
+        const r = pub.result;
+        if (!r) return;
+        setNote(pub.strokes.length ? '' : `blank:${sheet}`, () => [h('p', { text: 'A blank sheet.' })]);
+        const first = show('reveal');
+        view.set(readInk(pub.strokes), null, mine || !before);
+        plainWord(r.word);
+        const why: Record<typeof r.why, string> = {
+          all: of > 1 ? 'Everyone got it!' : `${name(pub.guessed.findIndex((g) => g >= 0))} got it!`,
+          time: `Time is up. ${gotText(got, of)}.`,
+          left: `${who} left the class.`,
+          idle: `${who} did not draw anything.`,
+          quit: `${who} gave up on this one. ${gotText(got, of)}.`,
+          skip: `The class skipped this one. ${gotText(got, of)}.`,
+        };
+        sub(why[r.why]);
+        setBoard(`rev:${sheet}:${pub.gone.join()}`, () => standings(players, pub.scores, { delta: r.delta, me, gone: pub.gone, limit: 12 }));
+        const lastTurn = pub.round >= pub.rounds && pub.turn >= pub.turns;
+        nextBtn.hidden = me === null || pub.gone[me]!;
+        const label = lastTurn ? 'See the wall' : 'Next drawing';
+        if (nextBtn.textContent !== label) nextBtn.textContent = label;
+        if (first && endKey !== sheet) {
+          endKey = sheet;
+          play(r.why === 'all' ? 'bell' : r.why === 'time' ? 'bell' : 'end');
+          // The last right guess ends the turn, so its splat belongs here.
+          if (before?.phase === 'draw') {
+            const n = pub.feed[pub.feed.length - 1];
+            if (n?.ok && pub.feedN > before.feedN) {
+              throwSplat(n.s, n.s === me);
+              play(n.s === me ? 'mine' : 'splat');
+            }
+          }
+        }
+        return;
+      }
 
-  /** Re-send what the host is missing (lost actions in big rooms), at most every 2 s. */
-  function resync(pub: SRPub): void {
-    const mine = pad.strokesNow;
-    const now = performance.now();
-    if (pub.strokes.length === mine.length || now - lastFix < 2000) return;
-    if (pub.strokes.length < mine.length) {
-      if (pub.full) return;
-      const i = pub.strokes.length;
-      // Only once the pad's stroke has had time to arrive (lastFix doubles as "last sent").
-      lastFix = now;
-      ctx.act({ t: 'stroke', i, d: encodeStrokes([mine[i]!]) });
-    } else {
-      lastFix = now;
-      ctx.act({ t: 'undo', k: mine.length });
+      case 'over': {
+        if (!show('over')) return;
+        const top = Math.max(0, ...pub.scores);
+        const winners = top > 0 ? pub.scores.flatMap((s, i) => (s === top ? [i] : [])) : [];
+        const names = winners.length > 3 ? `${winners.length} players` : winners.map(name).join(' & ');
+        plainWord('Pencils down!');
+        sub(winners.length ? `${names} ${winners.length === 1 ? 'wins' : 'share the win'} with ${plural(top, 'point')}.` : 'Nobody scored this time.');
+        const best = pub.wall[bestOf(pub.wall)];
+        setNote(best ? '' : 'over', () => [h('p', { text: 'No drawings to hang up.' })]);
+        splats.replaceChildren();
+        view.set([], null, true);
+        if (best) {
+          view.set(strokesOf(best), null, true);
+          view.replay(1600);
+          status.hidden = false;
+          status.classList.remove('good');
+          status.textContent = `${best.word} by ${name(best.s)}. ${gotText(best.got, best.of)}.`;
+        }
+        play('class');
+        return;
+      }
     }
   }
 
   return {
-    update(view, viewer, canAct) {
-      render(view, viewer, canAct);
-    },
+    update: render,
     destroy() {
-      pad.el.removeEventListener('pointerdown', palm, { capture: true });
-      pad.el.removeEventListener('touchmove', noScroll);
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+      vv?.removeEventListener('resize', onViewport);
+      link.stop();
       pad.destroy();
       view.destroy();
       scr.destroy();
-      keys = { prompt: '', body: '', foot: '' };
     },
   };
 }

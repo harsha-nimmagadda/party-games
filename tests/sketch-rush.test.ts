@@ -7,6 +7,10 @@ import {
   GUESS_GAP_MS,
   guessPoints,
   hintsAt,
+  IDLE_AUTO_MS,
+  IDLE_MS,
+  IDLE_WARN_MS,
+  INK,
   init,
   judgeGuess,
   leave,
@@ -19,15 +23,18 @@ import {
   privateView,
   publicView,
   REVEAL_MS,
-  STROKE_CHARS,
+  SKIP_AFTER_MS,
   summary,
   tick,
+  WALL_CHARS,
+  WALL_MAX,
   DEFAULT_SETTINGS,
   type SRAction,
   type SRSettings,
   type SRState,
 } from '../src/games/sketch-rush/engine';
 import { encodeStrokes, simplify, type Stroke } from '../src/party/draw';
+import { inkSize, unpackSmall } from '../src/games/_ink/wire';
 import type { PlayerInfo } from '../src/games/types';
 import { jsonSize } from '../src/games/util';
 import { MatchRunner } from '../src/shell/runner';
@@ -66,7 +73,10 @@ function scribble(rng: ReturnType<typeof makeRng>, pts = 40): Stroke {
   }
   return { c: rng.int(10), s: rng.int(3), p: simplify(p) };
 }
-const strokeAction = (s: SRState, rng: ReturnType<typeof makeRng>, pts = 40): SRAction => ({ t: 'stroke', i: s.strokes.length, d: encodeStrokes([scribble(rng, pts)]) });
+const strokeAction = (s: SRState, rng: ReturnType<typeof makeRng>, pts = 40): SRAction => ({ t: 'ink', q: s.seq + 1, n: s.strokes.length, add: [encodeStrokes([scribble(rng, pts)])], live: null });
+const keep = (s: SRState, n: number): SRAction => ({ t: 'ink', q: s.seq + 1, n, add: [], live: null });
+/** Nobody guesses, but the drawer drew something: the clock runs out. */
+const timeUp = (s: SRState, now: number) => tick(apply(s, s.drawer, strokeAction(s, makeRng(1)), now - DRAW_MS) ?? s, now)!;
 
 describe('sketch rush rules', () => {
   it('starts with a drawer privately picking from 3 distinct words', () => {
@@ -93,7 +103,8 @@ describe('sketch rush rules', () => {
   it('the word shape is public, the word is not; hints reveal letters at 50% and 75% but never all', () => {
     let s = drawing(4, 'ice cream');
     expect(publicView(s).mask).toBe('___ _____');
-    expect(privateView(s, s.drawer)).toEqual({ word: 'ice cream' });
+    expect(privateView(s, s.drawer)).toEqual({ k: 101, word: 'ice cream' });
+    s = must(s, s.drawer, strokeAction(s, makeRng(1)));
     s = tick(s, T0 + DRAW_MS * 0.5)!;
     expect(s.shown).toBe(1);
     expect(tick(s, T0 + DRAW_MS * 0.6)).toBeNull();
@@ -108,22 +119,24 @@ describe('sketch rush rules', () => {
     expect(maskOf("jack-o'-lantern", [0])).toBe("j___-_'-_______");
   });
 
-  it('streams strokes: drawer only, in order, undo / clear, budget refuses past "canvas full"', () => {
+  it('streams ink: drawer only, the line in progress is public, undo / clean sheet, refused past the budget', () => {
     const rng = makeRng(5);
     let s = drawing(3);
     const guesser = others(s)[0]!;
     expect(apply(s, guesser, strokeAction(s, rng), T0)).toBeNull();
     s = must(s, s.drawer, strokeAction(s, rng));
+    const live = encodeStrokes([scribble(rng, 10)]);
+    s = must(s, s.drawer, { t: 'ink', q: s.seq + 1, n: 1, add: [], live });
+    expect(publicView(s)).toMatchObject({ live, ink: 2 });
+    expect(publicView(s).strokes.length).toBe(1);
     s = must(s, s.drawer, strokeAction(s, rng));
-    expect(publicView(s).strokes.length).toBe(2);
-    expect(apply(s, s.drawer, { t: 'stroke', i: 1, d: s.strokes[1]! }, T0)).toBeNull(); // stale resend
-    s = must(s, s.drawer, { t: 'undo', k: 1 });
+    expect(s.live).toBeNull();
+    expect(apply(s, s.drawer, { t: 'ink', q: s.seq, n: 0, add: [], live: null }, T0)).toBeNull(); // late message
+    expect(apply(s, s.drawer, { t: 'ink', q: s.seq + 1, n: 9, add: [], live: null }, T0)).toBeNull(); // gap
+    s = must(s, s.drawer, keep(s, 1));
     expect(s.strokes.length).toBe(1);
-    expect(apply(s, s.drawer, { t: 'undo', k: 1 }, T0)).toBeNull();
-    s = must(s, s.drawer, { t: 'undo', k: 0 });
+    s = must(s, s.drawer, keep(s, 0));
     expect(s.strokes).toEqual([]);
-    expect(s.strokeChars).toBe(0);
-    // Fill it up.
     let guard = 0;
     for (;;) {
       const t = apply(s, s.drawer, strokeAction(s, rng, 120), T0);
@@ -131,12 +144,77 @@ describe('sketch rush rules', () => {
       s = t;
       expect(guard++).toBeLessThan(400);
     }
-    expect(s.strokeChars).toBeLessThanOrEqual(STROKE_CHARS);
-    expect(publicView(s).full || s.strokeChars > STROKE_CHARS - 600).toBe(true);
-    // Not drawing any more after the turn.
+    expect(inkSize(s.strokes)).toBeLessThanOrEqual(INK.chars);
+    expect(inkSize(s.strokes)).toBeGreaterThan(INK.chars - 700);
+    // Not drawing any more after the turn; a line cut off by the clock stays in the picture.
+    s = must(s, s.drawer, { t: 'ink', q: s.seq + 1, n: 3, add: [], live });
     const r = tick(s, T0 + DRAW_MS)!;
     expect(r.phase).toBe('reveal');
+    expect(r.strokes.length).toBe(4);
+    expect(r.live).toBeNull();
     expect(apply(r, r.drawer, strokeAction(r, rng), T0)).toBeNull();
+  });
+
+  it('an absent drawer: nothing drawn ends the turn early, sooner if the word was not even picked', () => {
+    const s = drawing(4);
+    expect(tick(s, T0 + IDLE_MS - IDLE_WARN_MS - 1)).toBeNull();
+    const warned = tick(s, T0 + IDLE_MS - IDLE_WARN_MS)!;
+    expect(publicView(warned)).toMatchObject({ phase: 'draw', idle: true });
+    const drew = must(warned, warned.drawer, strokeAction(warned, makeRng(1)));
+    expect(drew.idle).toBe(false);
+    expect(tick(must(drew, drew.drawer, keep(drew, 0)), T0 + IDLE_MS)?.phase).not.toBe('reveal'); // wiped again: still at work
+    const out = tick(warned, T0 + IDLE_MS)!;
+    expect(out.result).toMatchObject({ why: 'idle', word: 'elephant' });
+    expect(out.album).toEqual([]);
+    const p = init(players(4), settings, 2, T0);
+    const auto = tick(p, T0 + PICK_MS)!;
+    expect(publicView(auto).auto).toBe(true);
+    expect(tick(auto, T0 + PICK_MS + IDLE_AUTO_MS)!.result!.why).toBe('idle');
+  });
+
+  it('the drawer may give up: points already won stay', () => {
+    let s = drawing(4);
+    const [a] = others(s);
+    expect(apply(s, a!, { t: 'quit' }, T0)).toBeNull();
+    s = must(s, a!, { t: 'guess', g: 'elephant' }, T0 + 1000);
+    const won = s.scores[a!]!;
+    s = must(s, s.drawer, { t: 'quit' }, T0 + 2000);
+    expect(s.result).toMatchObject({ why: 'quit' });
+    expect(s.scores[a!]).toBe(won);
+    expect(s.scores[s.drawer]).toBe(2);
+    expect(apply(s, s.drawer, { t: 'quit' }, T0)).toBeNull();
+  });
+
+  it('skipping needs more than half of the people still guessing, and time to try first', () => {
+    let s = drawing(6);
+    s = must(s, s.drawer, strokeAction(s, makeRng(1)));
+    const g = others(s);
+    expect(apply(s, g[0]!, { t: 'skip', on: true }, T0)).toBeNull();
+    s = tick(s, T0 + SKIP_AFTER_MS)!;
+    expect(publicView(s).skipOpen).toBe(true);
+    const now = T0 + SKIP_AFTER_MS;
+    expect(apply(s, s.drawer, { t: 'skip', on: true }, now)).toBeNull();
+    s = must(s, g[0]!, { t: 'skip', on: true }, now);
+    expect(apply(s, g[0]!, { t: 'skip', on: true }, now)).toBeNull();
+    s = must(s, g[0]!, { t: 'skip', on: false }, now);
+    expect(s.skip).toEqual([]);
+    s = must(s, g[0]!, { t: 'skip', on: true }, now);
+    s = must(s, g[1]!, { t: 'skip', on: true }, now);
+    expect(s.phase).toBe('draw'); // 2 of 5
+    // Somebody gets it: that person no longer votes, and cannot.
+    s = must(s, g[1]!, { t: 'guess', g: 'elephant' }, now + 500);
+    expect(s.skip).toEqual([g[0]]);
+    expect(apply(s, g[1]!, { t: 'skip', on: true }, now)).toBeNull();
+    s = must(s, g[2]!, { t: 'skip', on: true }, now);
+    expect(s.phase).toBe('draw'); // 2 of 4
+    const left = leave(s, g[3]!, now)!; // 2 of 3 now
+    expect(left.result!.why).toBe('skip');
+    s = must(s, g[3]!, { t: 'skip', on: true }, now);
+    expect(s.result!.why).toBe('skip');
+    // A lone guesser may simply give up.
+    let two = tick(must(drawing(2), drawing(2).drawer, strokeAction(drawing(2), makeRng(1))), now)!;
+    two = must(two, others(two)[0]!, { t: 'skip', on: true }, now);
+    expect(two.phase).toBe('reveal');
   });
 
   it('wrong guesses go to the feed, correct ones never show the word, near misses stay private', () => {
@@ -147,14 +225,14 @@ describe('sketch rush rules', () => {
     expect(apply(s, a!, { t: 'guess', g: 'rhino' }, T0 + 1000 + GUESS_GAP_MS - 1)).toBeNull(); // anti-spam
     s = must(s, b!, { t: 'guess', g: 'Elephent' }, T0 + 2000); // close
     expect(publicView(s).feed.length).toBe(1);
-    expect(privateView(s, b!)).toEqual({ close: { g: 'Elephent', n: 1 } });
+    expect(privateView(s, b!)).toEqual({ k: 101, close: { g: 'Elephent', n: 1 } });
     expect(privateView(s, a!)).toBeNull();
     s = must(s, c!, { t: 'guess', g: 'is it an elephant?' }, T0 + 2000); // contains the word: never broadcast
     expect(JSON.stringify(publicView(s)).toLowerCase()).not.toContain('eleph');
     s = must(s, d!, { t: 'guess', g: 'The Elephants!' }, T0 + 10_000); // plural + article = right
     expect(s.guessed[d!]).toBe(0);
     expect(publicView(s).feed[publicView(s).feed.length - 1]).toEqual({ s: d, ok: true });
-    expect(privateView(s, d!)).toEqual({ word: 'elephant' });
+    expect(privateView(s, d!)).toEqual({ k: 101, word: 'elephant' });
     expect(s.scores[d!]).toBe(guessPoints((DRAW_MS - 10_000) / DRAW_MS, 0));
     expect(apply(s, d!, { t: 'guess', g: 'elephant' }, T0 + 20_000)).toBeNull(); // already got it
     expect(apply(s, s.drawer, { t: 'guess', g: 'elephant' }, T0 + 20_000)).toBeNull(); // drawer cannot guess
@@ -187,7 +265,7 @@ describe('sketch rush rules', () => {
 
   it('time out ends the turn; a drawer with no correct guesser scores nothing', () => {
     const s = drawing(3);
-    const r = tick(s, T0 + DRAW_MS)!;
+    const r = timeUp(s, T0 + DRAW_MS);
     expect(r.result).toMatchObject({ why: 'time', word: 'elephant' });
     expect(r.scores.every((v) => v === 0)).toBe(true);
   });
@@ -203,7 +281,7 @@ describe('sketch rush rules', () => {
       } else if (s.phase === 'draw') {
         s = must(s, others(s)[0]!, { t: 'guess', g: s.word }, (now += 1000));
         now += DRAW_MS;
-        s = tick(s, now)!;
+        s = timeUp(s, now);
       } else s = must(s, 0, { t: 'next' }, now);
     }
     expect(drawers.length).toBe(8);
@@ -252,7 +330,7 @@ describe('sketch rush rules', () => {
     let f = init(players(3), settings, 9, T0);
     const order = f.plan;
     f = leave(f, order[1]!, T0)!;
-    f = tick(tick(f, T0 + PICK_MS)!, T0 + PICK_MS + DRAW_MS)!;
+    f = timeUp(tick(f, T0 + PICK_MS)!, T0 + PICK_MS + DRAW_MS);
     f = must(f, order[0]!, { t: 'next' });
     expect(f.drawer).toBe(order[2]);
   });
@@ -265,6 +343,14 @@ describe('sketch rush rules', () => {
     expect(judgeGuess('dog', 'cat')).toBe('wrong');
     expect(judgeGuess('my cat', 'cat')).toBe('close');
     expect(judgeGuess('ox', 'ax')).toBe('wrong');
+    // Case, accents, spacing, hyphens, articles and plurals in either direction.
+    for (const [g, w] of [['ICECREAM', 'ice cream'], ['ice-creams', 'ice cream'], ['a jack o lantern', "jack-o'-lantern"], ['crepe', 'crêpe'], ['Crêpes', 'crepe'], ['wolves', 'wolf'], ['knives', 'knife'], ['cookies', 'cookie'], ['cookie', 'cookies'], ['fireman', 'firemen'], ['mice', 'mouse'], ['potatoes', 'potato'], ['axes', 'axe'], ['buses', 'bus'], ['berries', 'berry'], ['shoe', 'shoes']])
+      expect(judgeGuess(g!, w!), `${g} / ${w}`).toBe('right');
+    // The word, or nearly the word, inside a sentence stays private; words that merely contain it are ordinary guesses.
+    expect(judgeGuess('is it my elefant', 'elephant')).toBe('close');
+    expect(judgeGuess('hot air baloon ride', 'hot air balloon')).toBe('close');
+    expect(judgeGuess('itsanelephant', 'elephant')).toBe('close');
+    expect(judgeGuess('caterpillar', 'cat')).toBe('wrong');
     expect(editDistance('kitten', 'sitting')).toBe(3);
   });
 
@@ -291,7 +377,100 @@ describe('sketch rush views', () => {
     expect(JSON.stringify(pub)).not.toContain('hintOrder');
     // Choices of the pick phase are private too, and other choices are never revealed.
     const p = init(players(4), settings, 9, T0);
+    for (const o of others(p)) expect(privateView(p, o)).toBeNull();
     for (const o of others(p)) expect(JSON.stringify({ pub: { ...publicView(p), strokes: [] }, priv: privateView(p, o) })).not.toContain(p.choices[1]!);
+  });
+
+  it('every phase: the word and the choices are in no view but the drawer\'s until the turn is over', () => {
+    let s = init(players(5), settings, 21, T0);
+    let now = T0;
+    for (let guard = 0; s.phase !== 'over' && guard < 200; guard++) {
+      const secrets = s.phase === 'pick' ? s.choices : s.phase === 'draw' ? [s.word] : [];
+      const got = s.guessed.map((g) => g >= 0);
+      const pub = JSON.stringify({ ...publicView(s), strokes: [], live: null, wall: [] });
+      for (const w of secrets) {
+        expect(pub).not.toContain(w);
+        for (const o of others(s)) if (!got[o]) expect(JSON.stringify(privateView(s, o)) ?? '').not.toContain(w);
+      }
+      if (s.phase === 'pick') s = guard % 2 ? must(s, s.drawer, { t: 'pick', i: 1 }, now) : tick(s, (now += PICK_MS))!;
+      else if (s.phase === 'draw') {
+        if (!s.inked) s = must(s, s.drawer, strokeAction(s, makeRng(guard)), now);
+        else if (!got.some(Boolean)) s = must(s, others(s).filter((o) => !s.gone[o])[0]!, { t: 'guess', g: s.word }, (now += 1000));
+        // Whoever leaves takes the secret along: the word only comes out when the turn is over.
+        else if (guard % 5 === 0 && s.gone.filter((g) => !g).length > 3) s = leave(s, s.drawer, now)!;
+        else s = tick(s, (now += DRAW_MS / 4)) ?? s;
+      } else s = must(s, s.gone.indexOf(false), { t: 'next' }, now);
+    }
+    expect(s.phase).toBe('over');
+  });
+
+  it('the wall: every drawing at the end, the best guessed ones when there are too many, all within the budget', () => {
+    const play = (n: number, rounds: 1 | 2 | 3, pts: number) => {
+      const rng = makeRng(n);
+      let s = init(players(n), { ...settings, rounds }, 4, T0);
+      let now = T0;
+      let k = 0;
+      while (s.phase !== 'over') {
+        if (s.phase === 'pick') s = must(s, s.drawer, { t: 'pick', i: 0 }, now);
+        else if (s.phase === 'draw') {
+          for (let i = 0; i < 60; i++) s = apply(s, s.drawer, strokeAction(s, rng, pts), now) ?? s;
+          if (k++ % 3 === 0) s = must(s, others(s)[0]!, { t: 'guess', g: s.word }, (now += 1000));
+          if (s.phase === 'draw') s = tick(s, (now += DRAW_MS))!;
+        } else s = must(s, 0, { t: 'next' }, now);
+        expect(jsonSize(publicView(s))).toBeLessThanOrEqual(24 * 1024);
+      }
+      return publicView(s);
+    };
+    const small = play(3, 1, 12);
+    expect(small.wall.length).toBe(3);
+    expect(small.drawn).toBe(3);
+    for (const w of small.wall) expect(unpackSmall(w.d, WALL_CHARS)!.length).toBe(60);
+    const big = play(50, 3, 80);
+    expect(big.drawn).toBe(48);
+    expect(big.wall.length).toBe(WALL_MAX);
+    expect(big.wall.filter((w) => w.got > 0).length).toBe(16);
+    for (const w of big.wall) expect(unpackSmall(w.d, WALL_CHARS)!.length).toBeGreaterThan(8);
+    // Two rounds of 16: everybody is on the wall.
+    expect(new Set(play(16, 2, 40).wall.map((w) => w.s)).size).toBe(16);
+    const v = JSON.parse(JSON.stringify({ pub: big, priv: null }));
+    expect(parseView(v)).toEqual(v);
+    v.pub.wall[0].d = '!!';
+    expect(parseView(v)).toBeNull();
+  }, 30_000);
+
+  it('people leaving at any moment, even in the middle of a line, never stall the match or leak the word', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const rng = makeRng(seed);
+      const n = 3 + rng.int(6);
+      let s = init(players(n), { ...settings, rounds: 1 }, seed, T0);
+      let now = T0;
+      let steps = 0;
+      while (s.phase !== 'over') {
+        expect(steps++, `seed ${seed}`).toBeLessThan(2000);
+        const here = s.gone.map((g, i) => (g ? -1 : i)).filter((i) => i >= 0);
+        const seat = here[rng.int(here.length)]!;
+        const line = encodeStrokes([scribble(rng, 6)]);
+        const r = rng.int(12);
+        if (r === 0) {
+          const word = s.phase === 'draw' ? s.word : '';
+          s = leave(s, seat, now) ?? s;
+          if (word && s.phase === 'draw') for (const o of others(s)) if (s.guessed[o]! < 0) expect(JSON.stringify([{ ...publicView(s), strokes: [], live: null }, privateView(s, o)])).not.toContain(word);
+          expect(s.phase === 'draw' && s.gone[s.drawer]).toBe(false);
+          expect(s.skip.some((v) => s.gone[v])).toBe(false);
+        } else if (r < 4) s = apply(s, s.drawer, { t: 'ink', q: s.seq + 1, n: s.strokes.length, add: r === 1 ? [line] : [], live: line }, now) ?? s;
+        else if (r === 4) s = apply(s, seat, { t: 'skip', on: true }, now) ?? s;
+        else if (r === 5) s = apply(s, seat, { t: 'guess', g: s.word || 'x' }, now) ?? s;
+        else s = tick(s, (now += rng.int(6000))) ?? s;
+      }
+      expect(jsonSize(publicView(s))).toBeLessThanOrEqual(24 * 1024);
+    }
+  });
+
+  it('nobody scores: no winner to celebrate', () => {
+    let s = init(players(2), { ...settings, rounds: 1 }, 4, T0);
+    let now = T0;
+    while (s.phase !== 'over') s = tick(s, (now += PICK_MS + DRAW_MS))!;
+    expect(summary(publicView(s)).outcome).toMatchObject({ winners: [], text: 'Nobody scored this time.' });
   });
 
   it('parseView accepts real views and rejects malformed ones', () => {
@@ -329,9 +508,14 @@ describe('sketch rush views', () => {
     bad((v) => (v.pub.mask = 'x'.repeat(100)));
     bad((v) => (v.pub.timer = { n: 1, limitMs: -5 }));
     bad((v) => (v.pub.result = { word: 'x' }));
-    bad((v) => (v.priv = { word: 5 }));
-    bad((v) => (v.priv = { choices: [] }));
-    bad((v) => (v.priv = { close: { g: 'x' } }));
+    bad((v) => (v.pub.live = 'AAAA'));
+    bad((v) => (v.pub.ink = -1));
+    bad((v) => (v.pub.skip = [77]));
+    bad((v) => (v.pub.strokes = Array(9).fill('A'.repeat(2600))));
+    bad((v) => (v.priv = { word: 'zebra' })); // no turn
+    bad((v) => (v.priv = { k: 101, word: 5 }));
+    bad((v) => (v.priv = { k: 101, choices: [] }));
+    bad((v) => (v.priv = { k: 101, close: { g: 'x' } }));
     expect(parseView(null)).toBeNull();
     expect(parseView({ pub: 'x', priv: null })).toBeNull();
   });
@@ -340,15 +524,16 @@ describe('sketch rush views', () => {
     expect(parseAction({ t: 'guess', g: '  big​  cat\n ' })).toEqual({ t: 'guess', g: 'big cat' });
     expect(parseAction({ t: 'pick', i: 2 })).toEqual({ t: 'pick', i: 2 });
     const d = encodeStrokes([{ c: 1, s: 1, p: [1, 2, 30, 40] }]);
-    expect(parseAction({ t: 'stroke', i: 0, d })).toEqual({ t: 'stroke', i: 0, d });
+    const ink = { t: 'ink', q: 1, n: 0, add: [d], live: d };
+    expect(parseAction({ ...ink, junk: 1 })).toEqual(ink);
+    expect(parseAction({ t: 'skip', on: true, x: 1 })).toEqual({ t: 'skip', on: true });
     const two = encodeStrokes([
       { c: 1, s: 1, p: [1, 2] },
       { c: 1, s: 1, p: [3, 4] },
     ]);
-    for (const x of [null, 'guess', {}, { t: 'nope' }, { t: 'guess', g: '   ' }, { t: 'guess', g: 5 }, { t: 'pick', i: 3 }, { t: 'pick', i: -1 }, { t: 'stroke', i: 0, d: two }, { t: 'stroke', i: 0, d: '' }, { t: 'stroke', i: 0, d: 'A'.repeat(5000) }, { t: 'stroke', i: -1, d }, { t: 'undo', k: -1 }, { t: 'undo' }]) {
+    for (const x of [null, 'guess', {}, { t: 'nope' }, { t: 'guess', g: '   ' }, { t: 'guess', g: 5 }, { t: 'pick', i: 3 }, { t: 'pick', i: -1 }, { t: 'skip' }, { ...ink, add: [two] }, { ...ink, add: [''] }, { ...ink, add: 'x' }, { ...ink, live: undefined }, { ...ink, live: 'A'.repeat(5000) }, { ...ink, q: 0 }, { ...ink, n: -1 }, { ...ink, add: Array(200).fill(encodeStrokes([scribble(makeRng(1), 40)])) }]) {
       expect(parseAction(x)).toBeNull();
     }
-    expect(jsonSize({ t: 'stroke', i: 0, d: encodeStrokes([scribble(makeRng(1), 400)]) })).toBeLessThan(4096);
   });
 
   it('budgets at 50 players: full canvas + full feed of long guesses <= 24 KB, private views <= 300 bytes', () => {
@@ -364,8 +549,11 @@ describe('sketch rush views', () => {
     for (let k = 0; k < 40; k++) s = must(s, g[k]!, { t: 'guess', g: `${'w'.repeat(36)}${k}` }, (now += 1));
     for (let k = 40; k < 45; k++) s = must(s, g[k]!, { t: 'guess', g: 'hot air balloons' }, (now += 1));
     s = must(s, g[45]!, { t: 'guess', g: 'hot air baloon' }, (now += 1));
+    s = tick(s, T0 + DRAW_MS * 0.8)!;
+    for (let k = 0; k < 20; k++) s = must(s, g[k]!, { t: 'skip', on: true }, now);
     const pub = publicView(s);
-    expect(pub.full).toBe(true);
+    expect(inkSize(pub.strokes)).toBeGreaterThan(INK.chars - 500);
+    expect(pub.skip.length).toBe(20);
     expect(jsonSize(pub)).toBeLessThanOrEqual(24 * 1024);
     for (let seat = 0; seat < 50; seat++) expect(jsonSize(privateView(s, seat))).toBeLessThanOrEqual(300);
     const r = tick(s, now + DRAW_MS)!;
@@ -408,7 +596,7 @@ describe('sketch rush full matches (MatchRunner, manual mode)', () => {
           case 'draw': {
             // Draw a few strokes, undo one, then guesses: vary who gets it by turn.
             for (let k = 0; k < 5; k++) expect(r.submit(s.drawer, strokeAction(st(), rng))).toBe(true);
-            expect(r.submit(s.drawer, { t: 'undo', k: 4 })).toBe(true);
+            expect(r.submit(s.drawer, keep(st(), 4))).toBe(true);
             clock += 1000;
             const g = others(s);
             for (const seat of g) r.submit(seat, { t: 'guess', g: 'definitely wrong' });
