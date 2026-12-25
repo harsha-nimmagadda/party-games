@@ -1,0 +1,383 @@
+/*
+ * Sketch Rush: "Studio Rush". A life-drawing class: clay walls, newsprint on a wooden easel, charcoal and poster paint.
+ * Everything is scoped to html[data-game="sketch-rush"], including the shell pieces. Motion is transform / opacity only.
+ */
+html[data-game="sketch-rush"] {
+  --bg: #d98f60;
+  --bg-2: #cf8252;
+  --panel: #efe8d8;
+  --panel-2: #f7f1e4;
+  --panel-solid: #efe8d8;
+  --input-bg: #fbf7ec;
+  --border: #23252b;
+  --border-soft: rgba(35, 37, 43, .28);
+  --text: #23252b;
+  --dim: #554c41;
+  --accent: #b5321a;
+  --accent-ink: #fff;
+  --pink: #c43a1e;
+  --cyan: #1f5680;
+  --lime: #2f7a3c;
+  --good: #286a34;
+  --danger: #a82b14;
+  --warn: #7d4a00;
+  --clay-ink: #2a1608;
+  --wood: #8a4f2a;
+  --wood-dark: #5c3219;
+  --font: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Cabin Sketch', 'Nunito', system-ui, sans-serif;
+  --shadow: 0 3px 0 rgba(74, 36, 12, .35);
+  --radius: 6px;
+  color-scheme: light;
+  background: #d98f60;
+}
+html[data-game="sketch-rush"] body {
+  background:
+    radial-gradient(circle at 22% 30%, rgba(255, 236, 214, .5) 0 1.5px, transparent 2.5px) 0 0 / 190px 170px,
+    radial-gradient(circle at 70% 64%, rgba(92, 50, 25, .3) 0 1.5px, transparent 2.5px) 0 0 / 230px 260px,
+    radial-gradient(circle at 48% 82%, rgba(43, 101, 147, .45) 0 2px, transparent 3px) 0 0 / 410px 370px,
+    radial-gradient(circle at 12% 74%, rgba(196, 58, 30, .5) 0 2.5px, transparent 3.5px) 0 0 / 530px 470px,
+    #d98f60;
+  color: var(--text);
+}
+
+/* ---- shell pieces ---- */
+html[data-game="sketch-rush"] :focus-visible { outline: 3px solid #1f5680; outline-offset: 2px; }
+html[data-game="sketch-rush"] ::placeholder { color: #6a6156; opacity: 1; }
+html[data-game="sketch-rush"] :is(h2, h3, .sr-plain, .sr-ch, .sr-choice, .sr-logo, .sr-frame-label b, .sr-mark-rank, .turn-banner, .room-code) { -webkit-text-stroke: .5px currentColor; }
+html[data-game="sketch-rush"] .mbar-title h2 { font-weight: 700; font-size: 1.55rem; color: var(--clay-ink); }
+html[data-game="sketch-rush"] .mbar-status { color: var(--clay-ink); }
+html[data-game="sketch-rush"] .modal-title { font-weight: 700; font-size: 1.6rem; color: var(--text); }
+html[data-game="sketch-rush"] .btn { border-radius: 9px 7px 10px 6px; background: var(--panel); border-color: #23252b; color: #23252b; box-shadow: 0 3px 0 rgba(42, 22, 8, .45); }
+html[data-game="sketch-rush"] .btn:hover:not(:disabled) { background: #fbf7ec; border-color: #23252b; }
+html[data-game="sketch-rush"] .btn:active:not(:disabled) { box-shadow: 0 1px 0 rgba(42, 22, 8, .45); }
+html[data-game="sketch-rush"] .btn.primary { background: #c43a1e; color: #fff; border-color: #23252b; box-shadow: 0 4px 0 #6e1c0b; }
+html[data-game="sketch-rush"] .btn.primary:hover:not(:disabled) { background: #b5321a; filter: none; }
+html[data-game="sketch-rush"] .btn.primary:active:not(:disabled) { box-shadow: 0 1px 0 #6e1c0b; }
+html[data-game="sketch-rush"] .btn:disabled { opacity: 1; background: #d9cdb8; color: #5d5447; border-color: #8b7d6a; box-shadow: none; }
+html[data-game="sketch-rush"] .btn.danger { color: #a82b14; border-color: #a82b14; }
+html[data-game="sketch-rush"] .btn.danger:hover:not(:disabled) { background: #fbe3da; }
+html[data-game="sketch-rush"] .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+html[data-game="sketch-rush"] .btn.active { background: #cfdfe9; border-color: #1f5680; color: #174664; }
+html[data-game="sketch-rush"] .btn.small, html[data-game="sketch-rush"] .btn.tiny { min-height: 44px; min-width: 44px; }
+html[data-game="sketch-rush"] .btn.big { border-radius: 11px 9px 13px 8px; }
+html[data-game="sketch-rush"] .big-sub { opacity: 1; }
+html[data-game="sketch-rush"] .icon-btn, html[data-game="sketch-rush"] .modal-close { width: 44px; height: 44px; background: var(--panel); border-color: #23252b; color: #23252b; border-radius: 50% 48% 52% 47%; }
+html[data-game="sketch-rush"] .icon-btn:hover { background: #fbf7ec; border-color: #23252b; }
+html[data-game="sketch-rush"] .badge-count { background: #c43a1e; color: #fff; }
+html[data-game="sketch-rush"] .avatar { filter: saturate(.72); color: #1c1d22; box-shadow: none; border: 1.5px solid #23252b; }
+html[data-game="sketch-rush"] .strip.many .chip .avatar { font-size: .7rem; }
+html[data-game="sketch-rush"] .chip { background: rgba(239, 232, 216, .92); border-color: transparent; color: #23252b; border-radius: 8px; }
+html[data-game="sketch-rush"] .chip-score { color: #8c2410; }
+html[data-game="sketch-rush"] .chip.me { border-color: rgba(35, 37, 43, .55); }
+html[data-game="sketch-rush"] .chip.active { border-color: #23252b; transform: none; box-shadow: inset 0 -3px 0 #2b6593; }
+html[data-game="sketch-rush"] .chip.won { background: #f2b21b; border-color: #23252b; }
+html[data-game="sketch-rush"] .chip.won .chip-score { color: #23252b; }
+html[data-game="sketch-rush"] .chip.gone { opacity: .7; }
+html[data-game="sketch-rush"] .backdrop { background: rgba(42, 22, 8, .66); }
+html[data-game="sketch-rush"] .modal { border: 2px solid #23252b; border-radius: 6px; background: #efe8d8; box-shadow: 0 18px 40px rgba(42, 22, 8, .5); }
+html[data-game="sketch-rush"] .modal-foot { border-top-color: var(--border-soft); }
+html[data-game="sketch-rush"] .turn-banner { top: 40px; border: 3px solid #23252b; border-radius: 8px; background: #f2b21b; color: #23252b; font-weight: 700; font-size: clamp(1.5rem, 7vw, 2.2rem); padding: 4px 24px; }
+html[data-game="sketch-rush"] .confetti i { border-radius: 58% 42% 55% 45%; width: 13px; height: 13px; background: #c43a1e !important; }
+html[data-game="sketch-rush"] .confetti i:nth-child(4n + 1) { background: #2b6593 !important; }
+html[data-game="sketch-rush"] .confetti i:nth-child(4n + 2) { background: #f2b21b !important; }
+html[data-game="sketch-rush"] .confetti i:nth-child(4n + 3) { background: #2f7a3c !important; }
+html[data-game="sketch-rush"] .vote-note { color: var(--clay-ink); }
+html[data-game="sketch-rush"] .panel { border-color: transparent; border-top: 10px solid #2f343a; }
+html[data-game="sketch-rush"] .sub, html[data-game="sketch-rush"] .field-label { color: var(--dim); }
+html[data-game="sketch-rush"] .seg { background: #fbf7ec; border-color: rgba(35, 37, 43, .45); border-radius: 7px; }
+html[data-game="sketch-rush"] .seg.on, html[data-game="sketch-rush"] .seg.on .seg-sub { background: #2b6593; color: #fff; opacity: 1; }
+html[data-game="sketch-rush"] .seg.on { border-color: #23252b; }
+html[data-game="sketch-rush"] .seg:disabled:not(.on) { opacity: .75; }
+html[data-game="sketch-rush"] .switch { background: #d9cdb8; border-color: #23252b; }
+html[data-game="sketch-rush"] .switch::after { background: #23252b; }
+html[data-game="sketch-rush"] .toggle input:checked + .switch { background: #2f7a3c; border-color: #23252b; }
+html[data-game="sketch-rush"] .spinner { border-color: rgba(35, 37, 43, .2); border-top-color: #c43a1e; }
+html[data-game="sketch-rush"] .rules li::marker { color: #c43a1e; }
+html[data-game="sketch-rush"] .room-code { color: var(--clay-ink); text-shadow: none; font-weight: 700; }
+html[data-game="sketch-rush"] .lobby-head .dim, html[data-game="sketch-rush"] .lobby > .hint, html[data-game="sketch-rush"] .lobby-head .hint { color: var(--clay-ink); }
+html[data-game="sketch-rush"] .slot { border-radius: 6px; background: #efe8d8; border-color: rgba(35, 37, 43, .3); border-left-color: var(--ink); }
+html[data-game="sketch-rush"] .slot.me { border-color: #23252b; border-left-color: var(--ink); }
+html[data-game="sketch-rush"] .slot.empty { background: rgba(239, 232, 216, .72); }
+html[data-game="sketch-rush"] .tag, html[data-game="sketch-rush"] .badge { background: rgba(35, 37, 43, .1); color: #3b352d; }
+html[data-game="sketch-rush"] .tag.ok { background: #cfe2cc; color: #1d5427; }
+html[data-game="sketch-rush"] .tag.wait { background: #f7dfa6; color: #5e3a00; }
+html[data-game="sketch-rush"] .tag.voice { background: #cfdfe9; color: #174664; }
+html[data-game="sketch-rush"] .lobby-actions { background: #cf8252; border-top-color: rgba(42, 22, 8, .35); }
+html[data-game="sketch-rush"] .lobby-actions :is(.hint, .dim, .error) { color: var(--clay-ink); }
+html[data-game="sketch-rush"] .chat { background: #efe8d8; border-color: #23252b; border-radius: 6px; }
+html[data-game="sketch-rush"] .chat-input, html[data-game="sketch-rush"] .pk-input, html[data-game="sketch-rush"] .name-input, html[data-game="sketch-rush"] .code-input, html[data-game="sketch-rush"] .game-select, html[data-game="sketch-rush"] .tiny-select { border-color: #23252b; background: #fbf7ec; border-radius: 8px; }
+html[data-game="sketch-rush"] .chat-input, html[data-game="sketch-rush"] .tiny-select { min-height: 44px; }
+html[data-game="sketch-rush"] .roster-row.me { background: rgba(35, 37, 43, .1); }
+html[data-game="sketch-rush"] .banner { background: #2b6593; color: #fff; }
+html[data-game="sketch-rush"] .toast { border-radius: 6px; border-color: #23252b; }
+html[data-game="sketch-rush"] .results-btn { z-index: 8; }
+
+/* ---- the easel ---- */
+html[data-game="sketch-rush"] .sr-easel { position: relative; container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+html[data-game="sketch-rush"] .sr-paper {
+  --side: min(100cqw - 8px, 100cqh - 24px);
+  position: relative; width: var(--side); height: var(--side); margin-top: 4px; background: #efe8d8; border-radius: 2px;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55 .8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .9 -.36'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E"),
+    linear-gradient(97deg, rgba(150, 128, 92, .1), transparent 22% 80%, rgba(150, 128, 92, .13));
+  background-size: 220px 220px, 100% 100%;
+  box-shadow: 0 0 0 1px rgba(92, 50, 25, .5), 3px 3px 0 1px #dcd2bd, 3px 3px 0 2px rgba(92, 50, 25, .5), 0 9px 16px rgba(42, 22, 8, .3);
+}
+html[data-game="sketch-rush"] .sr-paper > :is(.ink-sheet, .sr-note) { position: absolute; inset: 0; }
+/* Legs behind the paper, the clip and the ledge in front of it. */
+html[data-game="sketch-rush"] .sr-easel::before {
+  content: ''; position: absolute; z-index: 0; left: 50%; top: 0; bottom: 0; width: min(100cqw, 82cqh); transform: translateX(-50%);
+  background:
+    linear-gradient(var(--wood), var(--wood)) 50% 0 / 16px 100% no-repeat,
+    linear-gradient(86deg, transparent calc(50% - 8px), var(--wood) calc(50% - 7px) calc(50% + 7px), transparent calc(50% + 8px)) 0 0 / 26% 100% no-repeat,
+    linear-gradient(94deg, transparent calc(50% - 8px), var(--wood) calc(50% - 7px) calc(50% + 7px), transparent calc(50% + 8px)) 100% 0 / 26% 100% no-repeat;
+}
+html[data-game="sketch-rush"] .sr-paper { z-index: 1; }
+html[data-game="sketch-rush"] .sr-clip, html[data-game="sketch-rush"] .sr-ledge { position: absolute; z-index: 3; left: 50%; pointer-events: none; }
+html[data-game="sketch-rush"] .sr-clip { --y: calc(50cqh - min(100cqw - 8px, 100cqh - 24px) / 2 - 9px); top: var(--y); width: min(96px, 26cqw); height: 20px; transform: translateX(-50%); border-radius: 4px; background: radial-gradient(circle at 50% 50%, #aeb4ba 0 4px, transparent 4.5px), linear-gradient(#444a51, #2b2f35); box-shadow: 0 2px 3px rgba(42, 22, 8, .4); }
+html[data-game="sketch-rush"] .sr-ledge { top: calc(50cqh + min(100cqw - 8px, 100cqh - 24px) / 2 - 1px); width: min(100cqw, 100cqh - 8px); height: 11px; transform: translateX(-50%); border-radius: 3px; background: linear-gradient(#a2643a, var(--wood) 40%, var(--wood-dark)); box-shadow: 0 3px 4px rgba(42, 22, 8, .35); }
+html[data-game="sketch-rush"] .ink-pad .ink-canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html[data-game="sketch-rush"] .sr-note { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px 18px 14px; text-align: center; overflow: hidden auto; }
+html[data-game="sketch-rush"] .sr-note p { margin: 0; font-weight: 800; font-size: 1.1rem; }
+html[data-game="sketch-rush"] .sr-note h3 { font-size: 1.5rem; }
+html[data-game="sketch-rush"] .sr-choice {
+  width: min(100%, 340px); min-height: 50px; padding: 6px 14px; border: 2px solid #23252b; border-radius: 9px 7px 11px 6px; background: #fbf7ec; color: #23252b;
+  font-family: var(--font-display); font-weight: 700; font-size: clamp(1.3rem, 6vw, 1.7rem); line-height: 1.1; overflow-wrap: anywhere; box-shadow: 0 3px 0 rgba(42, 22, 8, .4); transition: transform .1s;
+}
+html[data-game="sketch-rush"] .sr-choice:nth-of-type(1) { border-bottom: 5px solid #c43a1e; }
+html[data-game="sketch-rush"] .sr-choice:nth-of-type(2) { border-bottom: 5px solid #2b6593; }
+html[data-game="sketch-rush"] .sr-choice:nth-of-type(3) { border-bottom: 5px solid #2f7a3c; }
+html[data-game="sketch-rush"] .sr-choice:hover, html[data-game="sketch-rush"] .sr-choice.on { background: #fff3cf; transform: rotate(-1deg); }
+html[data-game="sketch-rush"] .sr-rip {
+  position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; background: #efe8d8; transform-origin: 90% 0;
+  clip-path: polygon(0 2%, 7% 0, 13% 2.5%, 21% .5%, 30% 3%, 38% 1%, 47% 2.5%, 55% 0, 63% 2%, 72% .5%, 80% 3%, 89% 1%, 95% 2.5%, 100% 0, 100% 100%, 0 100%);
+  animation: sketch-rush-rip .8s cubic-bezier(.5, 0, .8, .6) forwards;
+}
+@keyframes sketch-rush-rip { 18% { transform: rotate(-5deg); opacity: 1; } 100% { transform: translate(-22%, 75%) rotate(-32deg); opacity: 0; } }
+html[data-game="sketch-rush"] .sr.hurry[data-view="guess"] .sr-easel { animation: sketch-rush-wobble .9s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes sketch-rush-wobble { 25% { transform: rotate(-.7deg); } 75% { transform: rotate(.7deg); } }
+
+/* splats with a name */
+html[data-game="sketch-rush"] .sr-splats { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+html[data-game="sketch-rush"] .sr-splat { position: absolute; left: var(--x); top: var(--y); width: min(38%, 150px); display: grid; place-items: center; animation: sketch-rush-splat 2s both; }
+html[data-game="sketch-rush"] .sr[data-view="paint"] .sr-splat { width: min(27%, 110px); }
+html[data-game="sketch-rush"] .sr-splat.mine { left: 50%; top: 32%; width: min(70%, 240px); margin-left: calc(min(70%, 240px) / -2); animation-duration: 2.6s; }
+html[data-game="sketch-rush"] .sr-splat > * { grid-area: 1 / 1; }
+html[data-game="sketch-rush"] .sr-splat .sr-blot { width: 100%; display: block; }
+html[data-game="sketch-rush"] .sr-splat b { max-width: 74%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; font-size: .95rem; }
+html[data-game="sketch-rush"] .sr[data-view="paint"] .sr-splat b { font-size: .84rem; max-width: 80%; }
+html[data-game="sketch-rush"] .sr-splat.mine b { font-size: 1.35rem; }
+@keyframes sketch-rush-splat { 0% { opacity: 0; transform: scale(.2) rotate(var(--r)); } 9% { opacity: 1; transform: scale(1.14) rotate(var(--r)); } 16%, 78% { opacity: 1; transform: rotate(var(--r)); } 100% { opacity: 0; transform: translateY(10px) rotate(var(--r)); } }
+
+/* ---- match frame: one grid for every phase ---- */
+html[data-game="sketch-rush"] .sr.pk-screen {
+  display: grid; gap: 6px; max-width: 720px; padding-top: 2px; padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  grid-template: 'head' auto 'word' auto 'easel' minmax(0, calc(min(100vw, 720px) + 2px)) 'side' minmax(var(--least, 64px), 1fr) 'act' auto / minmax(0, 1fr);
+}
+html[data-game="sketch-rush"] .sr > .pk-body { display: contents; }
+html[data-game="sketch-rush"] .sr > .pk-head { grid-area: head; flex-wrap: nowrap; }
+html[data-game="sketch-rush"] .sr .sr-word { grid-area: word; }
+html[data-game="sketch-rush"] .sr .sr-easel { grid-area: easel; }
+html[data-game="sketch-rush"] .sr .sr-side { grid-area: side; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+html[data-game="sketch-rush"] .sr .sr-act { grid-area: act; min-width: 0; }
+html[data-game="sketch-rush"] .sr[data-view="paint"] { --least: 142px; }
+html[data-game="sketch-rush"] .sr[data-view="wait"]:has(.sr-guide) { --least: 208px !important; }
+html[data-game="sketch-rush"] .sr:is([data-view="reveal"], [data-view="wait"]) { --least: 118px; }
+html[data-game="sketch-rush"] .sr[data-view="choose"] { --least: 44px; }
+html[data-game="sketch-rush"] .sr[data-view="over"] { --least: 0px; }
+
+html[data-game="sketch-rush"] .sr .pk-round { color: var(--clay-ink); white-space: nowrap; }
+html[data-game="sketch-rush"] .sr .pk-phase { background: #23252b; color: #fff; border-radius: 6px; white-space: nowrap; }
+html[data-game="sketch-rush"] .sr .pk-cd { min-width: 70px; flex: 1 1 70px; }
+html[data-game="sketch-rush"] .sr .pk-cd-bar { background: rgba(42, 22, 8, .28); border-radius: 3px; }
+html[data-game="sketch-rush"] .sr .pk-cd-fill { background: #2b6593; border-radius: 3px; }
+html[data-game="sketch-rush"] .sr .pk-cd-text { color: var(--clay-ink); }
+html[data-game="sketch-rush"] .sr .pk-cd.low .pk-cd-fill { background: #a82b14; }
+html[data-game="sketch-rush"] .sr .pk-cd.low .pk-cd-text { color: #fff; background: #a82b14; border-radius: 5px; padding: 1px 6px; text-align: center; animation: none; }
+
+/* the word on a strip of card */
+html[data-game="sketch-rush"] .sr-word { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; background: #f7e9d0; border: 2px solid #23252b; border-radius: 4px; min-width: 0; }
+html[data-game="sketch-rush"] .sr-word-text { flex: 1; min-width: 0; container-type: inline-size; }
+html[data-game="sketch-rush"] .sr-word-main { min-height: 32px; display: flex; align-items: center; }
+html[data-game="sketch-rush"] .sr-plain { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.35rem, 6.6cqw, 1.9rem); line-height: 1.05; overflow-wrap: anywhere; }
+html[data-game="sketch-rush"] .sr-word-sub { font-weight: 800; font-size: .86rem; line-height: 1.25; color: var(--dim); }
+html[data-game="sketch-rush"] .sr-word-sub.names { display: flex; white-space: nowrap; }
+html[data-game="sketch-rush"] .sr-word-sub.names > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-game="sketch-rush"] .sr-word-sub.names > :last-child { flex: none; white-space: pre; }
+html[data-game="sketch-rush"] .sr-word-sub.warn { color: #a82b14; }
+html[data-game="sketch-rush"] .sr-blanks { --cell: min(30px, (100cqw - 4px) / var(--n, 10)); display: flex; flex-wrap: wrap; gap: 3px var(--cell); }
+html[data-game="sketch-rush"] .sr-w { display: inline-flex; }
+html[data-game="sketch-rush"] .sr-ch { width: var(--cell); height: 31px; padding: 0 1.5px; display: inline-flex; align-items: flex-end; justify-content: center; font-family: var(--font-display); font-weight: 700; font-size: min(1.6rem, calc(var(--cell) * 1.15)); line-height: 1; text-transform: uppercase; }
+html[data-game="sketch-rush"] .sr-ch::after { content: ''; }
+html[data-game="sketch-rush"] .sr-ch:not(.mark) { background: linear-gradient(#23252b, #23252b) 50% 100% / calc(100% - 4px) 3px no-repeat; padding-bottom: 5px; }
+html[data-game="sketch-rush"] .sr-ch.hint { color: #9c2612; }
+html[data-game="sketch-rush"] .sr-ch.new { animation: sketch-rush-pop .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes sketch-rush-pop { from { opacity: 0; transform: translateY(-14px) scale(1.7); } }
+html[data-game="sketch-rush"] .sr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-game="sketch-rush"] .sr-quit, html[data-game="sketch-rush"] .sr-skip { flex: none; padding: 4px 10px; font-size: .86rem; }
+html[data-game="sketch-rush"] .sr-quit.sure { background: #a82b14; color: #fff; }
+html[data-game="sketch-rush"] .sr-skip.on { background: #2b6593; color: #fff; }
+
+/* guesses */
+/* Reversed, so the newest guess stays at the bottom whatever happens to the height. */
+html[data-game="sketch-rush"] .sr-feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column-reverse; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html[data-game="sketch-rush"] .sr-feed ol { list-style: none; margin: 0; padding: 0; flex: none; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="sketch-rush"] .sr-feed:has(ol:empty)::before { content: 'Guesses show up here.'; margin: auto; color: var(--clay-ink); font-weight: 800; font-size: .95rem; }
+html[data-game="sketch-rush"] .sr-feed li { flex: none; display: flex; align-items: baseline; gap: 8px; max-width: 100%; align-self: flex-start; padding: 3px 11px 4px; border-radius: 3px 11px 11px 11px; background: #efe8d8; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+html[data-game="sketch-rush"] .sr-feed li > b { flex: none; max-width: 7.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; }
+html[data-game="sketch-rush"] .sr-feed li.ok { align-items: center; background: #cfe2cc; border: 1.5px solid #286a34; color: #1d4f26; font-weight: 800; }
+html[data-game="sketch-rush"] .sr-feed .sr-blot { width: 26px; height: 18px; flex: none; }
+html[data-game="sketch-rush"] .sr-feed li.new { animation: sketch-rush-in .22s ease-out; }
+@keyframes sketch-rush-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* paint tray */
+html[data-game="sketch-rush"] .ink-tools { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; padding: 5px 4px; border-radius: 5px; background: linear-gradient(#9a5d34, var(--wood)); border: 2px solid var(--wood-dark); }
+html[data-game="sketch-rush"] .ink-colors { display: flex; justify-content: center; width: 100%; }
+html[data-game="sketch-rush"] .ink-brushes, html[data-game="sketch-rush"] .ink-acts { display: flex; gap: 2px; }
+html[data-game="sketch-rush"] .ink-tools button { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; border-radius: 8px; color: #fff6e6; }
+html[data-game="sketch-rush"] .ink-color i { width: 34px; height: 34px; border-radius: 7px 9px 6px 10px; background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .34), transparent 46%), var(--ink); border: 2px solid rgba(35, 20, 8, .75); transition: transform .12s; }
+html[data-game="sketch-rush"] .ink-color.on i { transform: scale(1.12); box-shadow: 0 0 0 2.5px #fff6e6; }
+html[data-game="sketch-rush"] .ink-brush i { border-radius: 50%; background: #fff6e6; }
+html[data-game="sketch-rush"] .ink-tools svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html[data-game="sketch-rush"] .ink-tools :is(.ink-brush, .ink-act).on { background: #fff6e6; color: #23252b; }
+html[data-game="sketch-rush"] .ink-brush.on i { background: #23252b; }
+html[data-game="sketch-rush"] .ink-tools button:disabled { opacity: .45; }
+html[data-game="sketch-rush"] .ink-tools :focus-visible { outline-color: #fff; }
+
+/* actions */
+html[data-game="sketch-rush"] .sr-act { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="sketch-rush"] .sr-act:not(:has(> :not([hidden]))) { display: none; }
+html[data-game="sketch-rush"] .sr .pk-input { min-height: 50px; padding: 8px 60px 8px 14px; font-size: 1.1rem; font-weight: 800; }
+html[data-game="sketch-rush"] .sr .pk-input:focus { border-color: #1f5680; box-shadow: 0 0 0 3px rgba(31, 86, 128, .35); }
+html[data-game="sketch-rush"] .sr .pk-send { border-radius: 8px; }
+html[data-game="sketch-rush"] .sr .pk-count { color: #6a6156; bottom: 14px; }
+html[data-game="sketch-rush"] .sr-tip { margin: 0; padding: 9px 12px; text-align: center; font-weight: 800; background: #efe8d8; border-radius: 4px; }
+html[data-game="sketch-rush"] .sr-near { flex: none; margin: 0; padding: 5px 12px; border-radius: 4px; background: #f2b21b; border: 2px solid #23252b; font-weight: 800; font-size: .95rem; line-height: 1.25; overflow-wrap: anywhere; animation: sketch-rush-in .22s ease-out; }
+html[data-game="sketch-rush"] .sr-status { margin: 0; padding: 10px 12px; text-align: center; font-weight: 800; background: #efe8d8; border-radius: 4px; }
+html[data-game="sketch-rush"] .sr-status.good { background: #cfe2cc; border: 2px solid #286a34; color: #1d4f26; }
+
+/* marks */
+html[data-game="sketch-rush"] .sr-board { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html[data-game="sketch-rush"] .sr-marks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="sketch-rush"] .sr-mark { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 12px 3px 6px; border-radius: 4px; background: #efe8d8; animation: sketch-rush-in .25s ease-out both; animation-delay: calc(var(--k) * 35ms); }
+html[data-game="sketch-rush"] .sr-mark-rank { width: 1.7em; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
+html[data-game="sketch-rush"] .sr-mark-name { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="sketch-rush"] .sr-mark-score { font-weight: 900; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+html[data-game="sketch-rush"] .sr-mark-delta { font-weight: 900; font-size: .88rem; padding: 0 8px; border-radius: 10px 8px 11px 7px; background: #286a34; color: #fff; }
+html[data-game="sketch-rush"] .sr-mark-delta.none { background: none; }
+html[data-game="sketch-rush"] .sr-mark.me { box-shadow: inset 0 0 0 2px #23252b; }
+html[data-game="sketch-rush"] .sr-mark.top { background: #f7d98a; }
+html[data-game="sketch-rush"] .sr-mark.gone { color: #5d5447; }
+html[data-game="sketch-rush"] .sr-more { text-align: center; font-weight: 800; color: var(--dim); }
+html[data-game="sketch-rush"] .sr-side .sr-more { color: var(--clay-ink); }
+
+/* ---- start page ---- */
+html[data-game="sketch-rush"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 10px; }
+html[data-game="sketch-rush"] .gamepage-blurb { text-align: center; font-weight: 800; color: var(--clay-ink); text-wrap: balance; }
+html[data-game="sketch-rush"] .sr-hero-art { display: flex; align-items: center; justify-content: center; gap: 14px; height: 214px; }
+html[data-game="sketch-rush"] .sr-hero-easel { flex: 0 0 auto; width: min(50%, 210px); height: 100%; }
+html[data-game="sketch-rush"] .sr-logo { display: flex; flex-direction: column; font-family: var(--font-display); font-weight: 700; font-size: clamp(2.7rem, 13.5vw, 4.4rem); line-height: .86; color: #23252b; }
+html[data-game="sketch-rush"] .sr-logo span:nth-child(2) { color: #fff6e6; margin-left: .35em; text-shadow: 0 2px 0 #6e1c0b; }
+html[data-game="sketch-rush"] .sr-logo small { align-self: flex-start; margin-top: 14px; padding: 4px 9px 5px; font-size: clamp(.95rem, 4.3vw, 1.3rem); line-height: 1; background: #f7e9d0; border: 2px solid #23252b; border-radius: 3px; white-space: nowrap; }
+html[data-game="sketch-rush"] .sr-hero-guide { margin-top: 12px; display: flex; justify-content: center; }
+html[data-game="sketch-rush"] .sr-guide { width: 100%; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 12px; background: #fbf7ec; border: 2px solid #23252b; border-radius: 5px; color: #23252b; }
+html[data-game="sketch-rush"] .sr-guide-art { height: 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+html[data-game="sketch-rush"] .sr-guide-art > svg { width: 100%; min-height: 0; flex: 1; }
+html[data-game="sketch-rush"] .sr-guide-blanks { font-weight: 900; font-size: .95rem; white-space: nowrap; }
+html[data-game="sketch-rush"] .sr-guide-splat { position: relative; display: grid; place-items: center; width: 92px; color: #fff; }
+html[data-game="sketch-rush"] .sr-guide-splat > * { grid-area: 1 / 1; }
+html[data-game="sketch-rush"] .sr-guide h3 { font-size: 1.3rem; font-weight: 700; }
+html[data-game="sketch-rush"] .sr-guide p { margin: 3px 0 0; font-size: .95rem; font-weight: 600; line-height: 1.35; }
+html[data-game="sketch-rush"] .sr-guide-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+html[data-game="sketch-rush"] .sr-guide-count { margin-right: auto; font-weight: 800; font-size: .9rem; color: var(--dim); }
+
+/* ---- results: the wall ---- */
+html[data-game="sketch-rush"] .sr-results { display: grid; gap: 14px; }
+html[data-game="sketch-rush"] .sr-results > * { min-width: 0; }
+html[data-game="sketch-rush"] .sr-results h3 { font-weight: 700; font-size: 1.25rem; margin-bottom: 6px; }
+html[data-game="sketch-rush"] .sr-results .sr-mark { background: #fbf7ec; }
+html[data-game="sketch-rush"] .sr-results .sr-mark.top { background: #f7d98a; }
+html[data-game="sketch-rush"] .sr-res-wall { padding: 10px; background: #d98f60; border-radius: 4px; color: var(--clay-ink); }
+html[data-game="sketch-rush"] .sr-frame { display: block; padding: 5px; border: 0; background: #efe8d8; border-radius: 2px; box-shadow: 0 2px 5px rgba(42, 22, 8, .45); color: #23252b; }
+html[data-game="sketch-rush"] .sr-frame .sr-frame-paper { display: block; position: relative; aspect-ratio: 1; }
+html[data-game="sketch-rush"] .sr-frame .ink-sheet { position: absolute; inset: 0; }
+html[data-game="sketch-rush"] .sr-frame.big { width: min(100%, 270px, 42dvh); margin: 0 auto; padding: 8px 8px 10px; }
+html[data-game="sketch-rush"] .sr-frame-label { display: block; padding-top: 4px; font-size: .9rem; font-weight: 700; line-height: 1.25; border-top: 1.5px solid rgba(35, 37, 43, .3); }
+html[data-game="sketch-rush"] .sr-frame-label b { display: block; font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; line-height: 1.1; overflow-wrap: anywhere; }
+html[data-game="sketch-rush"] .sr-thumbs { display: flex; gap: 8px; margin-top: 10px; padding: 4px 4px 8px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #5c3219 transparent; }
+html[data-game="sketch-rush"] .sr-thumbs .sr-frame { flex: none; width: 66px; }
+html[data-game="sketch-rush"] .sr-thumbs .sr-frame:nth-child(odd) { transform: rotate(-2deg); }
+html[data-game="sketch-rush"] .sr-thumbs .sr-frame:nth-child(3n) { transform: rotate(1.5deg); }
+html[data-game="sketch-rush"] .sr-thumbs .sr-frame.on { box-shadow: 0 0 0 3px #23252b; }
+html[data-game="sketch-rush"] .sr-wall-note { margin: 6px 0 0; text-align: center; font-weight: 800; font-size: .88rem; }
+html[data-game="sketch-rush"] .sr-empty { margin: 0; font-weight: 700; }
+
+/* ---- phone keyboard open ---- */
+html[data-game="sketch-rush"] .sr.kb.pk-screen { --least: 0px; padding-bottom: calc(var(--kb, 0px) + 6px); }
+html[data-game="sketch-rush"] .match:has(.sr.kb) :is(.mbar, .strip),
+html[data-game="sketch-rush"] .sr.kb .sr-side { display: none; }
+
+/* ---- wide: easel left, everything else right ---- */
+@media (orientation: landscape) {
+  html[data-game="sketch-rush"] .sr.pk-screen {
+    max-width: 1220px; gap: 6px 16px;
+    grid-template: 'easel head' auto 'easel word' auto 'easel side' minmax(0, 1fr) 'easel act' auto / minmax(0, min(56vw, 100dvh - 100px)) minmax(0, 1fr);
+  }
+  html[data-game="sketch-rush"] .sr-frame.big { width: min(100%, 400px, 44dvh); }
+  html[data-game="sketch-rush"] .modal.results { width: min(980px, 100%); max-height: calc(100dvh - 24px); }
+  html[data-game="sketch-rush"] .sr-results { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+}
+@media (orientation: landscape) and (min-height: 521px) {
+  html[data-game="sketch-rush"] .sr.pk-screen { gap: 12px 24px; padding: 8px 20px 20px; grid-template-columns: minmax(0, min(56vw, 100dvh - 130px)) minmax(0, 1fr); }
+  html[data-game="sketch-rush"] .sr-word { padding: 12px 14px 12px 18px; }
+  html[data-game="sketch-rush"] .sr-word-main { min-height: 42px; }
+  html[data-game="sketch-rush"] .sr-blanks { --cell: min(38px, (100cqw - 4px) / var(--n, 10)); }
+  html[data-game="sketch-rush"] .sr-ch { height: 40px; font-size: min(2.1rem, calc(var(--cell) * 1.15)); }
+  html[data-game="sketch-rush"] .sr-plain { font-size: 2.3rem; }
+  html[data-game="sketch-rush"] .sr-word-sub { font-size: 1rem; }
+  html[data-game="sketch-rush"] .ink-tools { padding: 10px; gap: 8px 18px; }
+  html[data-game="sketch-rush"] .sr-choice { font-size: 2rem; min-height: 68px; }
+  html[data-game="sketch-rush"] .sr-note { gap: 18px; }
+  html[data-game="sketch-rush"] .sr-note h3 { font-size: 2.2rem; }
+  html[data-game="sketch-rush"] .sr-note p { font-size: 1.4rem; }
+  html[data-game="sketch-rush"] .sr-thumbs { flex-wrap: wrap; overflow: visible; }
+  html[data-game="sketch-rush"] .sr-thumbs .sr-frame { width: 74px; }
+  html[data-game="sketch-rush"] .sr-res-wall { position: sticky; top: 0; }
+  html[data-game="sketch-rush"] .sr-hero-art { height: 250px; gap: 30px; }
+  html[data-game="sketch-rush"] .sr-hero-easel { width: 230px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  /* The game's grid, not the shell's two areas. */
+  html[data-game="sketch-rush"] .sr.pk-screen:has(> .pk-prompt-wrap[hidden]):has(> .pk-foot[hidden]) {
+    padding: 0 12px calc(6px + env(safe-area-inset-bottom));
+    grid-template: 'easel head' auto 'easel word' auto 'easel side' minmax(0, 1fr) 'easel act' auto / minmax(0, calc(100dvh - 54px)) minmax(0, 1fr);
+  }
+  html[data-game="sketch-rush"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="sketch-rush"] .sr-word { padding: 3px 6px 3px 10px; }
+  html[data-game="sketch-rush"] .sr-word-main { min-height: 28px; }
+  html[data-game="sketch-rush"] .sr-ch { height: 27px; }
+  html[data-game="sketch-rush"] .sr-plain { font-size: 1.4rem; }
+  html[data-game="sketch-rush"] .sr-choice { min-height: 46px; font-size: 1.3rem; }
+  html[data-game="sketch-rush"] .sr-note { gap: 8px; }
+  html[data-game="sketch-rush"] .sr-note h3 { font-size: 1.25rem; }
+  html[data-game="sketch-rush"] .btn.big { min-height: 46px; }
+  html[data-game="sketch-rush"] .ink-tools { gap: 2px 12px; padding: 3px; }
+  html[data-game="sketch-rush"] .modal-close { width: 44px; height: 44px; }
+  html[data-game="sketch-rush"] .mbar-title h2 { font-family: var(--font); font-weight: 900; -webkit-text-stroke: 0; }
+  html[data-game="sketch-rush"] .modal.results { width: 100%; }
+  html[data-game="sketch-rush"] .results .result-text, html[data-game="sketch-rush"] .sr-res-wall h3 { display: none; }
+  html[data-game="sketch-rush"] .sr-frame.big { width: 100%; padding: 6px; display: flex; align-items: center; gap: 10px; text-align: left; }
+  html[data-game="sketch-rush"] .sr-frame.big .sr-frame-paper { flex: none; width: min(52%, 44dvh); }
+  html[data-game="sketch-rush"] .sr-frame.big .sr-frame-label { flex: 1; min-width: 0; border: 0; padding: 0; }
+  html[data-game="sketch-rush"] .sr-hero-art { height: 190px; }
+  html[data-game="sketch-rush"] .sr-ch { font-size: min(1.3rem, calc(var(--cell) * 1.05)); }
+  html[data-game="sketch-rush"] .sr.kb .sr-word-sub { display: none; }
+}
+@media (max-width: 480px) {
+  html[data-game="sketch-rush"] .icon-btn { width: 44px; height: 44px; }
+  html[data-game="sketch-rush"] .sr.pk-screen { padding-left: 10px; padding-right: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="sketch-rush"] .sr.hurry .sr-easel { animation: none !important; }
+}

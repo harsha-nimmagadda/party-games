@@ -4,25 +4,27 @@
  * Turns rotate: each live player draws once per round (in very big rooms at most MAX_DRAWERS_PER_ROUND people draw
  * per round, the rotation carries on in the next round). A turn:
  *  - pick   : the drawer privately chooses 1 of 3 words (PICK_MS, then the first choice is taken).
- *  - draw   : the drawer draws; every finished stroke is an action and is appended to the PUBLIC stroke list, so
- *             guessers watch the picture grow live. Everyone else types guesses. Wrong guesses go to a public feed;
- *             a correct guess is never broadcast as text (the feed says "Mia got it!"); a near miss (edit distance
- *             1-2, or containing the word) is hidden from the feed and gives only that guesser a private "so close!".
+ *  - draw   : the drawer draws; the picture, including the line being drawn, is public (src/games/_ink/wire.ts).
+ *             Everyone else types guesses. Wrong guesses go to a public feed; a correct guess is never broadcast as text
+ *             (the feed says who got it); a near miss is hidden from the feed and only that guesser is told.
  *             The word's shape (blanks) is public from the start; a letter is revealed at 50% and another at 75% of
- *             the clock (never the last letters). The turn ends when every guesser got it, or on time.
- *  - reveal : the word is shown with the points of the turn (REVEAL_MS or {t:'next'} from anyone).
+ *             the clock.
+ *             The turn ends when every guesser got it, on time, when the drawer gives up, when nothing at all was drawn
+ *             for IDLE_MS (IDLE_AUTO_MS if the drawer did not even pick the word), or when, after SKIP_AFTER_MS, more
+ *             than half of the people still guessing want to skip it. Points already won stay.
+ *  - reveal : the word is shown with the points of the turn (REVEAL_MS or {t:'next'}).
  * Scoring: a correct guesser gets 3 + up to 5 for speed + 3/2/1 for being 1st/2nd/3rd; the drawer gets 2 per
  * correct guesser (max 16).
  *
- * Size: strokes are kept encoded (src/party/draw.ts encodeStrokes, one string per stroke) and capped at
- * STROKE_CHARS / MAX_PUB_STROKES so the public view stays <= 24 KB at 50 players ("canvas full" past that).
+ * Size: the ink of a turn is capped at INK.chars so the public view stays <= 24 KB at 50 players; the pad knows the same
+ * cap. At the end the view carries a wall of up to WALL_MAX drawings as small copies that share WALL_CHARS.
  * Pure and deterministic: seeded rng in the state, `now` passed in.
  */
 import { wordPool, pickDistinct, type CategoryId, type Difficulty } from '../../content/words';
-import { decodeStrokes } from '../../party/draw';
+import { applyInk, inkSize, liftPen, packShare, parseInk, readInk, strokeOk, unpackSmall, type InkLimits, type InkMsg } from '../_ink/wire';
 import { makeRng, shuffle } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
-import { bool, cleanText, isInt, isObj, isStr, normalizeWord, pick, sameWord } from '../util';
+import { bool, cleanText, isInt, isObj, isStr, normalizeWord, pick } from '../util';
 
 // ---- settings ---------------------------------------------------------------------------------
 
@@ -77,18 +79,23 @@ export const GUESS_GAP_MS = 400;
 export const GUESS_MAX = 40;
 export const WORD_MAX = 32;
 export const FEED_MAX = 30;
-/** Budget for the encoded strokes in the public view (sum of string lengths) and their count. */
-export const STROKE_CHARS = 15_000;
-export const MAX_PUB_STROKES = 300;
-/** One stroke action: encoded size cap (an action must stay <= 4 KB) and points cap. */
-export const STROKE_ACTION_CHARS = 3_500;
+/** Ink of one turn. Far more than a hand can draw in 100 seconds, and small enough to send again and again. */
+export const INK: InkLimits = { chars: 12_000, strokes: 300, stroke: 2600, message: 3400 };
+/** Nothing drawn at all: the turn ends. A warning (`idle`) shows IDLE_WARN_MS before. */
+export const IDLE_MS = 25_000;
+export const IDLE_AUTO_MS = 14_000;
+export const IDLE_WARN_MS = 10_000;
+/** From here the people still guessing may vote to skip the turn. */
+export const SKIP_AFTER_MS = 20_000;
+export const WALL_MAX = 24;
+export const WALL_CHARS = 18_000;
 export const MAX_DRAWERS_PER_ROUND = 16;
 export const CHOICES = 3;
 
 // ---- state ------------------------------------------------------------------------------------
 
 export type Phase = 'pick' | 'draw' | 'reveal' | 'over';
-export type EndWhy = 'all' | 'time' | 'left';
+export type EndWhy = 'all' | 'time' | 'left' | 'idle' | 'quit' | 'skip';
 
 export interface FeedItem {
   s: Seat;
@@ -103,6 +110,15 @@ export interface TurnResult {
   drawer: Seat;
   why: EndWhy;
   delta: number[];
+}
+
+/** A drawing on the wall at the end: `d` is a small copy (unpackSmall), `got` of `of` people guessed it. */
+export interface WallItem {
+  word: string;
+  s: Seat;
+  got: number;
+  of: number;
+  d: string;
 }
 
 export interface Clock {
@@ -130,7 +146,16 @@ export interface SRState {
   hintOrder: number[];
   shown: number;
   strokes: string[];
-  strokeChars: number;
+  live: string | null;
+  seq: number;
+  /** Something was drawn this turn (even if it was wiped away again). */
+  inked: boolean;
+  /** The clock picked the word, not the drawer. */
+  auto: boolean;
+  idle: boolean;
+  /** People still guessing who want to skip this turn. */
+  skip: Seat[];
+  skipOpen: boolean;
   /** Order in which each seat guessed this turn (0 = first), -1 = not yet. */
   guessed: number[];
   feed: FeedItem[];
@@ -145,31 +170,33 @@ export interface SRState {
   scores: number[];
   gone: boolean[];
   used: string[];
+  album: { word: string; s: Seat; got: number; of: number; strokes: string[] }[];
+  wall: WallItem[];
 }
 
 // ---- actions ----------------------------------------------------------------------------------
 
 export type SRAction =
   | { t: 'pick'; i: number }
-  | { t: 'stroke'; i: number; d: string }
-  | { t: 'undo'; k: number }
+  | ({ t: 'ink' } & InkMsg)
+  | { t: 'quit' }
+  | { t: 'skip'; on: boolean }
   | { t: 'guess'; g: string }
   | { t: 'next' };
-
-const B64URL = /^[A-Za-z0-9_-]+$/;
 
 export function parseAction(x: unknown): SRAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
   switch (x.t) {
     case 'pick':
       return isInt(x.i, 0, CHOICES - 1) ? { t: 'pick', i: x.i } : null;
-    case 'stroke': {
-      if (!isInt(x.i, 0, MAX_PUB_STROKES - 1) || typeof x.d !== 'string' || x.d.length > STROKE_ACTION_CHARS || !B64URL.test(x.d)) return null;
-      const st = decodeStrokes(x.d, { maxStrokes: 1, maxPoints: 1500 });
-      return st && st.length === 1 ? { t: 'stroke', i: x.i, d: x.d } : null;
+    case 'ink': {
+      const m = parseInk(x, INK);
+      return m && { t: 'ink', ...m };
     }
-    case 'undo':
-      return isInt(x.k, 0, MAX_PUB_STROKES) ? { t: 'undo', k: x.k } : null;
+    case 'quit':
+      return { t: 'quit' };
+    case 'skip':
+      return typeof x.on === 'boolean' ? { t: 'skip', on: x.on } : null;
     case 'guess': {
       const g = cleanText(x.g, GUESS_MAX);
       return g ? { t: 'guess', g } : null;
@@ -195,18 +222,30 @@ export interface SRPub {
   /** The word's shape: '_' per hidden letter, revealed letters, spaces / punctuation as is. null outside draw. */
   mask: string | null;
   strokes: string[];
-  /** The canvas hit its size budget: no new strokes until undo / clear. */
-  full: boolean;
+  /** The line being drawn right now, and the counter of the last ink message. */
+  live: string | null;
+  ink: number;
+  /** The clock picked the word; nothing was drawn yet and the turn is about to end. */
+  auto: boolean;
+  idle: boolean;
+  /** Who wants to skip, and whether that is possible yet. */
+  skip: Seat[];
+  skipOpen: boolean;
   guessed: number[];
   feed: FeedItem[];
   feedN: number;
   result: TurnResult | null;
   scores: number[];
   gone: boolean[];
+  /** When it is over: drawings of the match, and how many there were in all. */
+  wall: WallItem[];
+  drawn: number;
 }
 
 /** Small per-seat secrets (<= 300 bytes). */
 export interface SRPriv {
+  /** The turn this belongs to (turnId): in big rooms a private view can arrive later than the public one. */
+  k: number;
   /** Drawer while picking. */
   choices?: string[];
   /** Drawer while drawing; guessers who already got it. */
@@ -237,22 +276,30 @@ export function publicView(s: SRState): SRPub {
     drawer: s.drawer,
     timer: clk ? { n: clk.n, limitMs: clk.limitMs } : null,
     mask: s.phase === 'draw' ? maskOf(s.word, s.hintOrder.slice(0, s.shown)) : null,
-    strokes: s.strokes.slice(),
-    full: isFull(s),
+    strokes: s.phase === 'over' ? [] : s.strokes.slice(),
+    live: s.live,
+    ink: s.seq,
+    auto: s.auto,
+    idle: s.idle,
+    skip: s.skip.slice(),
+    skipOpen: s.skipOpen,
     guessed: s.guessed.slice(),
-    feed: s.feed.slice(),
+    feed: s.phase === 'over' ? [] : s.feed.slice(),
     feedN: s.feedN,
     result: s.result,
     scores: s.scores.slice(),
     gone: s.gone.slice(),
+    wall: s.wall,
+    drawn: s.album.length,
   };
 }
 
-const isFull = (s: SRState) => s.strokes.length >= MAX_PUB_STROKES || s.strokeChars >= STROKE_CHARS - 300;
+/** Which turn a view shows. */
+export const turnId = (p: { round: number; turn: number }): number => p.round * 100 + p.turn;
 
 export function privateView(s: SRState, seat: Seat): SRPriv | null {
   if (seat < 0 || seat >= s.n || s.phase === 'over' || s.phase === 'reveal') return null;
-  const out: SRPriv = {};
+  const out: SRPriv = { k: turnId({ round: s.round, turn: s.pos + 1 }) };
   if (seat === s.drawer) {
     if (s.phase === 'pick') out.choices = s.choices.slice();
     else out.word = s.word;
@@ -265,21 +312,28 @@ export function privateView(s: SRState, seat: Seat): SRPriv | null {
 }
 
 const PHASES: Phase[] = ['pick', 'draw', 'reveal', 'over'];
-const WHYS: EndWhy[] = ['all', 'time', 'left'];
+const WHYS: EndWhy[] = ['all', 'time', 'left', 'idle', 'quit', 'skip'];
 const boolArr = (x: unknown, n: number): x is boolean[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === 'boolean');
 const intArr = (x: unknown, n: number, min: number, max: number): x is number[] => Array.isArray(x) && x.length === n && x.every((v) => isInt(v, min, max));
 
-/** Remembers stroke strings that decoded fine (parseView runs on every update; strokes rarely change). */
+/** Remembers finished strokes that were fine (parseView runs on every update; they rarely change). */
 const okStrokes = new Set<string>();
-function strokeOk(d: unknown): d is string {
-  if (typeof d !== 'string' || d.length === 0 || d.length > STROKE_ACTION_CHARS) return false;
-  if (okStrokes.has(d)) return true;
-  if (!B64URL.test(d)) return false;
-  const st = decodeStrokes(d, { maxStrokes: 1, maxPoints: 1500 });
-  if (!st || st.length !== 1) return false;
+function knownStroke(d: unknown): d is string {
+  if (typeof d === 'string' && okStrokes.has(d)) return true;
+  if (!strokeOk(d, INK.stroke)) return false;
   if (okStrokes.size > 4000) okStrokes.clear();
   okStrokes.add(d);
   return true;
+}
+
+function parseWall(x: unknown, n: number): WallItem[] | null {
+  if (!Array.isArray(x) || x.length > WALL_MAX) return null;
+  const out: WallItem[] = [];
+  for (const w of x) {
+    if (!isObj(w) || !isStr(w.word, WORD_MAX) || !isInt(w.s, 0, n - 1) || !isInt(w.got, 0, 99) || !isInt(w.of, 0, 99) || !unpackSmall(w.d, WALL_CHARS)) return null;
+    out.push({ word: w.word, s: w.s, got: w.got, of: w.of, d: w.d as string });
+  }
+  return out;
 }
 
 export function parseView(x: unknown): SRView | null {
@@ -296,9 +350,14 @@ export function parseView(x: unknown): SRView | null {
     timer = { n: t.n, limitMs: t.limitMs };
   }
   if (!(p.mask === null || (isStr(p.mask, WORD_MAX * 2) && p.mask.length > 0))) return null;
-  if (!Array.isArray(p.strokes) || p.strokes.length > MAX_PUB_STROKES || !p.strokes.every(strokeOk)) return null;
-  if (p.strokes.reduce((a: number, d: string) => a + d.length, 0) > STROKE_CHARS + STROKE_ACTION_CHARS) return null;
-  if (typeof p.full !== 'boolean' || !intArr(p.guessed, n, -1, 99) || !boolArr(p.gone, n) || !intArr(p.scores, n, 0, 100_000)) return null;
+  if (!Array.isArray(p.strokes) || p.strokes.length > INK.strokes + 1 || !p.strokes.every(knownStroke)) return null;
+  if (!(p.live === null || strokeOk(p.live, INK.stroke)) || !isInt(p.ink, 0, 1e9)) return null;
+  if (inkSize(p.strokes as string[], p.live) > INK.chars) return null;
+  if (typeof p.auto !== 'boolean' || typeof p.idle !== 'boolean' || typeof p.skipOpen !== 'boolean') return null;
+  if (!Array.isArray(p.skip) || p.skip.length > n || !p.skip.every((v) => isInt(v, 0, n - 1))) return null;
+  const wall = parseWall(p.wall, n);
+  if (!wall || !isInt(p.drawn, 0, 1000)) return null;
+  if (!intArr(p.guessed, n, -1, 99) || !boolArr(p.gone, n) || !intArr(p.scores, n, 0, 100_000)) return null;
   if (!Array.isArray(p.feed) || p.feed.length > FEED_MAX || !isInt(p.feedN, 0, 1e9)) return null;
   const feed: FeedItem[] = [];
   for (const f of p.feed) {
@@ -324,19 +383,26 @@ export function parseView(x: unknown): SRView | null {
     timer,
     mask: p.mask as string | null,
     strokes: p.strokes as string[],
-    full: p.full,
+    live: p.live,
+    ink: p.ink,
+    auto: p.auto,
+    idle: p.idle,
+    skip: p.skip as Seat[],
+    skipOpen: p.skipOpen,
     guessed: p.guessed,
     feed,
     feedN: p.feedN,
     result,
     scores: p.scores,
     gone: p.gone,
+    wall,
+    drawn: p.drawn,
   };
   let priv: SRPriv | null = null;
   if (x.priv !== null && x.priv !== undefined) {
     const q = x.priv;
-    if (!isObj(q)) return null;
-    priv = {};
+    if (!isObj(q) || !isInt(q.k, 0, 1000)) return null;
+    priv = { k: q.k };
     if (q.choices !== undefined) {
       if (!Array.isArray(q.choices) || q.choices.length < 1 || q.choices.length > CHOICES || !q.choices.every((c) => isStr(c, WORD_MAX) && c.length > 0)) return null;
       priv.choices = q.choices as string[];
@@ -373,17 +439,52 @@ export function editDistance(a: string, b: string): number {
   return prev[b.length]!;
 }
 
+const IRREGULAR: [RegExp, string][] = [
+  [/men$/, 'man'],
+  [/mice$/, 'mouse'],
+  [/geese$/, 'goose'],
+  [/teeth$/, 'tooth'],
+  [/feet$/, 'foot'],
+  [/children$/, 'child'],
+  [/people$/, 'person'],
+];
+
+/** The word and every singular it could be a plural of, so "wolves", "cookies" and "snowmen" count like "cats". */
+function forms(x: string): Set<string> {
+  const w = normalizeWord(x);
+  const out = new Set([w, normalizeWord(x, { plural: true })]);
+  for (const [re, to] of IRREGULAR) if (re.test(w)) out.add(w.replace(re, to));
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) {
+    out.add(w.slice(0, -1));
+    if (w.endsWith('es') && w.length > 4) out.add(w.slice(0, -2));
+    if (w.endsWith('ies')) out.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('ves')) out.add(`${w.slice(0, -3)}f`).add(`${w.slice(0, -3)}fe`);
+  }
+  out.delete('');
+  return out;
+}
+
 /** How a guess relates to the word: correct, a near miss (kept private), or plainly wrong (shown in the feed). */
 export function judgeGuess(guess: string, word: string): 'right' | 'close' | 'wrong' {
-  if (sameWord(guess, word)) return 'right';
-  const g = normalizeWord(guess, { plural: true });
+  const right = forms(word);
+  const matches = (x: string) => [...forms(x)].some((f) => right.has(f));
+  if (matches(guess)) return 'right';
   const w = normalizeWord(word, { plural: true });
-  if (!g || !w) return 'wrong';
-  // Containing the word ("is it a cat?") must never be broadcast.
-  if (w.length >= 3 && g.includes(w)) return 'close';
-  const d = editDistance(g, w);
   const tol = w.length >= 6 ? 2 : w.length >= 3 ? 1 : 0;
-  return d <= tol ? 'close' : 'wrong';
+  const near = (x: string) => {
+    const g = normalizeWord(x, { plural: true });
+    return !!g && editDistance(g, w) <= tol;
+  };
+  if (near(guess)) return 'close';
+  // The word inside a longer guess ("is it a cat?", "my elefant") must never be broadcast.
+  const parts = guess.split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j <= parts.length; j++) {
+      const run = parts.slice(i, j).join(' ');
+      if (matches(run) || (w.length >= 5 && near(run))) return 'close';
+    }
+  }
+  return w.length >= 5 && normalizeWord(guess).includes(w) ? 'close' : 'wrong';
 }
 
 /** Letters revealed at a fraction of the clock: 1 at 50% (4+ letters), 2 at 75% (6+ letters; 1 for 3-5). */
@@ -413,15 +514,27 @@ function planRound(s: SRState, round: number): SRState {
   return { ...s, round, plan, pos: -1, rot };
 }
 
+const FRESH = { strokes: [] as string[], live: null, seq: 0, inked: false, auto: false, idle: false, skip: [] as Seat[], skipOpen: false };
+
+/** The match is over: hang up the drawings. Everybody's best guessed one first, then the best of the rest. */
+function finish(s: SRState): SRState {
+  const rank = s.album.map((a, i) => ({ i, a })).sort((x, y) => y.a.got / Math.max(1, y.a.of) - x.a.got / Math.max(1, x.a.of) || x.i - y.i);
+  const seen = new Set<Seat>();
+  const first = rank.filter(({ a }) => !seen.has(a.s) && !!seen.add(a.s));
+  const chosen = [...first, ...rank.filter((r) => !first.includes(r))].slice(0, WALL_MAX).sort((x, y) => x.i - y.i);
+  const small = packShare(chosen.map(({ a }) => readInk(a.strokes)), WALL_CHARS);
+  return { ...s, phase: 'over', live: null, wall: chosen.map(({ a }, k) => ({ word: a.word, s: a.s, got: a.got, of: a.of, d: small[k]! })) };
+}
+
 /** Start the next turn (next live drawer of the plan; new round / game over when the plan is done). */
 function startTurn(s: SRState, now: number): SRState {
-  if (liveSeats(s).length < 2) return { ...s, phase: 'over' };
+  if (liveSeats(s).length < 2) return finish(s);
   let pos = s.pos + 1;
   while (pos < s.plan.length && s.gone[s.plan[pos]!]) pos++;
   if (pos >= s.plan.length) {
-    if (s.round >= s.settings.rounds) return { ...s, phase: 'over' };
+    if (s.round >= s.settings.rounds) return finish(s);
     const t = planRound(s, s.round + 1);
-    return t.plan.length ? startTurn(t, now) : { ...t, phase: 'over' };
+    return t.plan.length ? startTurn(t, now) : finish(t);
   }
   const drawer = s.plan[pos]!;
   const rng = makeRng(s.rng);
@@ -443,8 +556,7 @@ function startTurn(s: SRState, now: number): SRState {
     word: '',
     hintOrder: [],
     shown: 0,
-    strokes: [],
-    strokeChars: 0,
+    ...FRESH,
     guessed: Array<number>(s.n).fill(-1),
     feed: [],
     close: Array(s.n).fill(null),
@@ -455,7 +567,7 @@ function startTurn(s: SRState, now: number): SRState {
   };
 }
 
-function chooseWord(s: SRState, i: number, now: number): SRState {
+function chooseWord(s: SRState, i: number, now: number, auto = false): SRState {
   const word = s.choices[i] ?? s.choices[0]!;
   const rng = makeRng(s.rng);
   const letters = Array.from(word)
@@ -463,10 +575,11 @@ function chooseWord(s: SRState, i: number, now: number): SRState {
     .filter((k) => k >= 0);
   const hintOrder = shuffle(letters, rng);
   const ms = s.settings.seconds * 1000;
-  return { ...s, rng: rng.state(), phase: 'draw', word, choices: [], hintOrder, shown: 0, clock: { n: s.clock.n + 1, limitMs: ms, endsAt: now + ms } };
+  return { ...s, rng: rng.state(), phase: 'draw', word, auto, choices: [], hintOrder, shown: 0, clock: { n: s.clock.n + 1, limitMs: ms, endsAt: now + ms } };
 }
 
 function endTurn(s: SRState, why: EndWhy, now: number): SRState {
+  const { strokes } = liftPen(s);
   const delta = s.delta.slice();
   const right = s.guessed.filter((g) => g >= 0).length;
   if (why !== 'left' && !s.gone[s.drawer]) delta[s.drawer] = Math.min(DRAWER_MAX, DRAWER_PER_GUESS * right);
@@ -474,6 +587,12 @@ function endTurn(s: SRState, why: EndWhy, now: number): SRState {
   return {
     ...s,
     phase: 'reveal',
+    strokes,
+    live: null,
+    skip: [],
+    skipOpen: false,
+    idle: false,
+    album: strokes.length ? [...s.album, { word: s.word, s: s.drawer, got: right, of: guessers(s).length, strokes }] : s.album,
     delta,
     scores: s.scores.map((v, i) => v + (i === s.drawer ? delta[i]! : 0)),
     result: { word: s.word || s.choices[0] || '?', drawer: s.drawer, why, delta },
@@ -505,8 +624,7 @@ export function init(players: PlayerInfo[], settings: SRSettings, seed: number, 
     word: '',
     hintOrder: [],
     shown: 0,
-    strokes: [],
-    strokeChars: 0,
+    ...FRESH,
     guessed: Array<number>(n).fill(-1),
     feed: [],
     feedN: 0,
@@ -518,6 +636,8 @@ export function init(players: PlayerInfo[], settings: SRSettings, seed: number, 
     scores: Array<number>(n).fill(0),
     gone: Array<boolean>(n).fill(false),
     used: [],
+    album: [],
+    wall: [],
   };
   return startTurn(planRound(base, 1), now);
 }
@@ -533,16 +653,19 @@ export function apply(s: SRState, seat: Seat, a: SRAction, now: number): SRState
     case 'pick':
       if (s.phase !== 'pick' || seat !== s.drawer || a.i >= s.choices.length) return null;
       return chooseWord(s, a.i, now);
-    case 'stroke': {
+    case 'ink': {
       if (s.phase !== 'draw' || seat !== s.drawer) return null;
-      // `i` is the stroke's index on the drawer's pad: a stale resend of a stroke we already have is ignored.
-      if (a.i < s.strokes.length || s.strokes.length >= MAX_PUB_STROKES || s.strokeChars + a.d.length > STROKE_CHARS) return null;
-      return { ...s, strokes: [...s.strokes, a.d], strokeChars: s.strokeChars + a.d.length };
+      const t = applyInk(s, a, INK);
+      if (!t) return null;
+      const inked = s.inked || t.strokes.length > 0 || t.live !== null;
+      return { ...s, strokes: t.strokes, live: t.live, seq: t.seq, inked, idle: s.idle && !inked };
     }
-    case 'undo': {
-      if (s.phase !== 'draw' || seat !== s.drawer || a.k >= s.strokes.length) return null;
-      const strokes = s.strokes.slice(0, a.k);
-      return { ...s, strokes, strokeChars: strokes.reduce((x, d) => x + d.length, 0) };
+    case 'quit':
+      return s.phase === 'draw' && seat === s.drawer ? endTurn(s, 'quit', now) : null;
+    case 'skip': {
+      if (s.phase !== 'draw' || !s.skipOpen || !stillGuessing(s).includes(seat) || s.skip.includes(seat) === a.on) return null;
+      const skip = a.on ? [...s.skip, seat] : s.skip.filter((x) => x !== seat);
+      return settle({ ...s, skip }, now);
     }
     case 'guess': {
       if (s.phase !== 'draw' || seat === s.drawer || s.guessed[seat]! >= 0 || now - s.lastGuess[seat]! < GUESS_GAP_MS) return null;
@@ -567,7 +690,7 @@ export function apply(s: SRState, seat: Seat, a: SRAction, now: number): SRState
       const close = s.close.slice();
       close[seat] = null;
       const t: SRState = { ...s, lastGuess, guessed, delta, scores, close, ...pushFeed(s, { s: seat, ok: true }) };
-      return allGuessed(t) ? endTurn(t, 'all', now) : t;
+      return settle({ ...t, skip: t.skip.filter((x) => x !== seat) }, now);
     }
     case 'next':
       return s.phase === 'reveal' ? afterReveal(s, now) : null;
@@ -579,16 +702,31 @@ const allGuessed = (s: SRState) => {
   return g.length > 0 && g.every((i) => s.guessed[i]! >= 0);
 };
 
+const stillGuessing = (s: SRState): Seat[] => guessers(s).filter((i) => s.guessed[i]! < 0);
+/** Votes needed to skip: more than half of the people still guessing. */
+export const skipNeed = (guessing: number): number => Math.floor(guessing / 2) + 1;
+
+/** Ends the turn if everybody got it, or enough of the others gave up. */
+function settle(s: SRState, now: number): SRState {
+  if (allGuessed(s)) return endTurn(s, 'all', now);
+  return s.skip.length > 0 && s.skip.length >= skipNeed(stillGuessing(s).length) ? endTurn(s, 'skip', now) : s;
+}
+
 export function tick(s: SRState, now: number): SRState | null {
   const end = s.clock.endsAt;
   switch (s.phase) {
     case 'pick':
-      return end !== null && now >= end ? chooseWord(s, 0, now) : null;
+      return end !== null && now >= end ? chooseWord(s, 0, now, true) : null;
     case 'draw': {
       if (end !== null && now >= end) return endTurn(s, 'time', now);
       const frac = s.clock.limitMs > 0 && end !== null ? 1 - (end - now) / s.clock.limitMs : 0;
       const want = Math.min(hintsAt(s.hintOrder.length, frac), s.hintOrder.length);
-      return want > s.shown ? { ...s, shown: want } : null;
+      const used = end !== null ? s.clock.limitMs - (end - now) : 0;
+      const limit = s.auto ? IDLE_AUTO_MS : IDLE_MS;
+      if (!s.inked && used >= limit) return endTurn(s, 'idle', now);
+      const idle = !s.inked && used >= limit - IDLE_WARN_MS;
+      const skipOpen = used >= SKIP_AFTER_MS;
+      return want > s.shown || idle !== s.idle || skipOpen !== s.skipOpen ? { ...s, shown: Math.max(want, s.shown), idle, skipOpen } : null;
     }
     case 'reveal':
       return end !== null && now >= end ? afterReveal(s, now) : null;
@@ -603,44 +741,45 @@ export function leave(s: SRState, seat: Seat, now: number): SRState | null {
   gone[seat] = true;
   const t: SRState = { ...s, gone };
   if (s.phase === 'over' || s.phase === 'reveal') return t;
-  if (liveSeats(t).length < 2) return { ...endTurn(t, 'left', now), phase: 'over' };
+  if (liveSeats(t).length < 2) return finish(s.phase === 'draw' ? endTurn(t, 'left', now) : t);
   if (seat === s.drawer) {
     // No word was chosen yet: skip straight on; otherwise show the word.
     if (s.phase === 'pick') return startTurn(t, now);
     return endTurn(t, 'left', now);
   }
-  if (s.phase === 'draw' && allGuessed(t)) return endTurn(t, 'all', now);
-  return t;
+  return s.phase === 'draw' ? settle({ ...t, skip: t.skip.filter((x) => x !== seat) }, now) : t;
 }
 
 export function summary(p: SRPub): ViewSummary {
   const all = Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]);
   let toAct: Seat[] = [];
   let status = `Round ${p.round} of ${p.rounds}`;
+  let turnText: string | undefined;
   switch (p.phase) {
     case 'pick':
       toAct = p.gone[p.drawer] ? [] : [p.drawer];
-      status += ' · choosing a word';
+      status += ', picking a word';
+      turnText = 'You draw!';
       break;
     case 'draw':
       toAct = all.filter((i) => i === p.drawer || p.guessed[i]! < 0);
-      status += ' · guess the drawing!';
+      status += ', drawing';
       break;
     case 'reveal':
       toAct = all;
-      status += ' · reveal';
+      status += ', the word is out';
       break;
     case 'over':
-      status = 'Game over';
+      status = 'Class is over';
       break;
   }
-  return { toAct, status, scores: p.scores, outcome: p.phase === 'over' ? outcome(p) : null };
+  return { toAct, status, turnText, quiet: p.phase !== 'pick', scores: p.scores, endMs: 2800, outcome: p.phase === 'over' ? outcome(p) : null };
 }
 
 function outcome(p: SRPub): Outcome {
   const top = Math.max(0, ...p.scores);
   const winners = top > 0 ? p.scores.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0) : [];
-  return { winners, text: top > 0 ? `Top score: ${top} points` : 'Nobody scored this time' };
+  return { winners, text: top > 0 ? `Top score: ${top} point${top === 1 ? '' : 's'}` : 'Nobody scored this time.' };
 }
 
 export const engine: GameEngine<SRState, SRAction, SRPub, SRPriv, SRSettings> = {

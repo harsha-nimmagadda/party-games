@@ -2,30 +2,41 @@ import { h } from '../../ui/dom';
 import { adultToggle, segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, WORD_SETS, type Level, type SRAction, type SRPriv, type SRPub, type SRSettings, type SRState, type WordSet } from './engine';
+import { guide } from './guide';
+import { renderHero } from './hero';
+import { renderResults } from './results';
+import '@fontsource/cabin-sketch/400.css';
+import '@fontsource/cabin-sketch/700.css';
+import '@fontsource/nunito/600.css';
+import '@fontsource/nunito/800.css';
+import '@fontsource/nunito/900.css';
+import './theme.css';
 import { createUI } from './ui';
 
-/** Home-card icon: a sketch pad with a doodled star and a pencil. viewBox 0 0 100 100. */
+/** Home-card icon: a sheet on an easel with a painted umbrella. viewBox 0 0 100 100. */
 const icon = `
-  <rect x="12" y="14" width="62" height="62" rx="8" fill="#fffdf6" stroke="#1b1035" stroke-width="4"/>
-  <path d="M43 26 l6 13 14 1 -11 9 4 14 -13 -8 -12 8 4 -14 -11 -9 14 -1z" fill="#ffd23f" stroke="#1b1035" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M22 68 q10 -8 20 0 t20 0" fill="none" stroke="#ff4fa3" stroke-width="4" stroke-linecap="round"/>
-  <g transform="rotate(45 74 70)">
-    <rect x="66" y="40" width="16" height="44" rx="3" fill="#2de2e6" stroke="#1b1035" stroke-width="3.5"/>
-    <path d="M66 84 l8 12 8 -12z" fill="#ffc48a" stroke="#1b1035" stroke-width="3.5" stroke-linejoin="round"/>
-    <rect x="66" y="36" width="16" height="9" rx="3" fill="#ff7ad9" stroke="#1b1035" stroke-width="3.5"/>
-  </g>`;
+  <path d="M30 60 18 96M70 60l12 36M50 4v10" stroke="#1b1035" stroke-width="11" stroke-linecap="round"/>
+  <path d="M30 60 18 96M70 60l12 36M50 4v10" stroke="#8a4f2a" stroke-width="5" stroke-linecap="round"/>
+  <rect x="14" y="12" width="72" height="62" rx="4" fill="#efe8d8" stroke="#1b1035" stroke-width="4"/>
+  <path d="M26 48q2-24 24-25 22 1 24 25-6-7-12 0-6-7-12 0-6-7-12 0-6-7-12 0z" fill="#d9442a" stroke="#1b1035" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M50 46v14q0 7-7 5" fill="none" stroke="#1b1035" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="38" y="6" width="24" height="12" rx="3" fill="#2f343a" stroke="#1b1035" stroke-width="3"/>
+  <rect x="9" y="70" width="82" height="12" rx="4" fill="#8a4f2a" stroke="#1b1035" stroke-width="4"/>
+  <circle cx="28" cy="76" r="4.5" fill="#f2b21b"/><circle cx="43" cy="76" r="4.5" fill="#5fae62"/><circle cx="58" cy="76" r="4.5" fill="#4d9bd6"/>`;
 
 const game: GameDef<SRState, SRAction, SRPub, SRPriv, SRSettings> = {
   id: 'sketch-rush',
   name: 'Sketch Rush',
-  blurb: 'One person draws, everyone races to guess. No letters, no numbers, just doodles!',
+  blurb: 'One person draws, everyone races to guess. No letters, no numbers, just drawings!',
   rules: [
-    'Players take turns drawing. The drawer secretly picks one of three words and sketches it on their phone.',
-    'Everyone else watches the drawing appear live and types guesses. No letters or numbers in the drawing!',
-    'Wrong guesses show up for all to see. Get it right and only your name pops up, never the word.',
-    'A near miss gives you a private "so close!" hint. The blanks show the word length; letters appear as time runs down.',
-    'Faster guesses score more (bonus for the first three). The drawer scores for every player who gets it.',
-    'Everyone draws once per round (in very big rooms up to 16 people draw per round). Most points wins!',
+    'Players take turns drawing. The artist secretly picks one of three words and draws it. No letters or numbers!',
+    'Everyone else sees the lines appear and types guesses. Wrong guesses show up for all to see.',
+    'Guess right and only your name shows, never the word. Capitals, accents, spaces and plurals do not matter.',
+    'If you are very close, only you are told.',
+    'The blanks show the letters of the word. A letter is filled in at half time, and long words get one more later.',
+    'A right guess is worth 4 to 8 points, the sooner the better, plus 3, 2 or 1 for the first three. The artist gets 2 points for each person who guessed it, 16 at most.',
+    'A turn also ends if the artist gives up or draws nothing at all. After 20 seconds, the people still guessing can vote to skip.',
+    'Everyone draws once per round (in very big rooms 16 people draw per round). Most points wins.',
   ],
   minPlayers: 2,
   maxPlayers: 16,
@@ -37,7 +48,7 @@ const game: GameDef<SRState, SRAction, SRPub, SRPriv, SRSettings> = {
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.rounds} round${s.rounds === 1 ? '' : 's'} · ${s.seconds}s · ${s.level} · ${WORD_SETS[s.words].name}${s.adult ? ' · 18+' : ''}`,
+    summary: (s) => `${s.rounds} round${s.rounds === 1 ? '' : 's'} · ${s.seconds}s · ${s.level === 'hard' ? 'tricky' : s.level} words · ${WORD_SETS[s.words].name}${s.adult ? ' · 18+' : ''}`,
     form(get, set, disabled) {
       return h(
         'div',
@@ -62,6 +73,9 @@ const game: GameDef<SRState, SRAction, SRPub, SRPriv, SRSettings> = {
   },
   engine,
   createUI,
+  renderHero,
+  renderHelp: () => guide(() => {}),
+  renderResults,
 };
 
 export default game;
