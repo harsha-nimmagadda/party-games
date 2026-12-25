@@ -212,6 +212,8 @@ export interface GameDef<S = any, A = any, P = any, Q = any, St = any> {
   settings: SettingsDef<St>;
   engine: GameEngine<S, A, P, Q, St>;
   createUI(ctx: UICtx<A, St>): GameUI<P, Q>;
+  /** Own team names and colours (index = team), e.g. `{ name: 'Coral crew', color: '#e8604c' }`; default: "Pink team"... */
+  teamStyle?: { name: string; color: string }[];
   /** Pass & play: the line under "Pass the phone to X" (default "Everyone else: no peeking!"). */
   curtainNote?: string;
   /**

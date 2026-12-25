@@ -326,7 +326,7 @@ export class MatchScreen {
           h('span', { class: 'chip-name', text: (me ? 'You' : p.name) + (p.kind === 'bot' ? ' 🤖' : '') }),
           sum.scores && sum.scores[p.seat] !== undefined ? h('span', { class: 'chip-score', text: String(sum.scores[p.seat]) }) : null,
         );
-        chip.style.setProperty('--ink', team !== undefined ? teamColor(team) : seatColor(p.seat));
+        chip.style.setProperty('--ink', team !== undefined ? this.team(team).color : seatColor(p.seat));
         return chip;
       }),
     );
@@ -365,6 +365,10 @@ export class MatchScreen {
     this.showResults(sum.outcome, sum, pub);
   }
 
+  private team(t: number): { name: string; color: string } {
+    return this.opts.game.teamStyle?.[t] ?? { name: `${teamName(t)} team`, color: teamColor(t) };
+  }
+
   private titleFor(outcome: Outcome, teams?: number[]): string {
     const { players, localSeats } = this.opts;
     const w = outcome.winners;
@@ -373,7 +377,7 @@ export class MatchScreen {
     if (teams) {
       const won = [...new Set(w.map((s) => teams[s]!))];
       const wholeTeams = players.every((p) => won.includes(teams[p.seat]!) === w.includes(p.seat));
-      if (wholeTeams && won.length === 1) return `${teamName(won[0]!)} team wins!`;
+      if (wholeTeams && won.length === 1) return `${this.team(won[0]!).name} wins!`;
       if (wholeTeams) return "It's a tie!";
     }
     if (w.length === 1) return localSeats.length === 1 && localSeats[0] === w[0] ? 'You win!' : `${players[w[0]!]!.name} wins!`;
@@ -390,7 +394,7 @@ export class MatchScreen {
         console.error(e);
       }
     }
-    return sum.scores && !outcome.noRanking ? scoreboard(players, sum.scores, outcome.winners, localSeats, sum.teams) : null;
+    return sum.scores && !outcome.noRanking ? scoreboard(players, sum.scores, outcome.winners, localSeats, sum.teams, (t) => this.team(t)) : null;
   }
 
   private showResults(outcome: Outcome, sum: ViewSummary, pub: unknown): void {
@@ -449,7 +453,7 @@ export class MatchScreen {
 }
 
 /** Score list, best first. Ties share a rank; teams get one row each; text scores (no numbers) are not ranked. */
-function scoreboard(players: PlayerInfo[], scores: (number | string)[], winners: Seat[], local: Seat[], teams?: number[]): HTMLElement {
+function scoreboard(players: PlayerInfo[], scores: (number | string)[], winners: Seat[], local: Seat[], teams: number[] | undefined, style: (t: number) => { name: string; color: string }): HTMLElement {
   const ranked = scores.every((s) => typeof s === 'number');
   const me = local.length === 1 ? local[0]! : -1;
   const list = h('ol', { class: 'scoreboard' });
@@ -471,8 +475,8 @@ function scoreboard(players: PlayerInfo[], scores: (number | string)[], winners:
     ids.sort((a, b) => val(b) - val(a) || a.t - b.t);
     ids.forEach((g, i) => {
       const dot = h('i', { class: 'ink-dot' });
-      dot.style.background = teamColor(g.t);
-      row(i, 1 + ids.filter((o) => val(o) > val(g)).length, { won: g.seats.some((s) => winners.includes(s)), mine: g.seats.includes(me), icon: dot, name: teamName(g.t), sub: g.seats.map((s) => players[s]!.name).join(', '), score: String(val(g)) });
+      dot.style.background = style(g.t).color;
+      row(i, 1 + ids.filter((o) => val(o) > val(g)).length, { won: g.seats.some((s) => winners.includes(s)), mine: g.seats.includes(me), icon: dot, name: style(g.t).name, sub: g.seats.map((s) => players[s]!.name).join(', '), score: String(val(g)) });
     });
     return list;
   }
