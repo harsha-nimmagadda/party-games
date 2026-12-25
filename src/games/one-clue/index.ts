@@ -1,5 +1,6 @@
 import { h } from '../../ui/dom';
 import { adultToggle, segmented } from '../../ui/widgets';
+import { guide } from './guide';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, type OCAction, type OCPriv, type OCPub, type OCSettings, type OCState } from './engine';
 import { renderHero } from './hero';
@@ -70,6 +71,7 @@ const game: GameDef<OCState, OCAction, OCPub, OCPriv, OCSettings> = {
   createUI,
   curtainNote: 'Everyone else: look away, no peeking!',
   renderHero,
+  renderHelp: () => guide(() => {}),
   renderResults,
 };
 

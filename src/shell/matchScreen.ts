@@ -89,7 +89,7 @@ export class MatchScreen {
   private destroyed = false;
   private wake = new WakeLock();
   private keyHandler = (e: KeyboardEvent) => {
-    if (e.key === 'Enter' && this.opts.chat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+    if (e.key === 'Enter' && this.opts.chat && !document.activeElement?.matches('input, textarea, select, button, a, summary, [role="slider"]')) {
       e.preventDefault();
       this.opts.chat.focus();
     }
@@ -308,7 +308,7 @@ export class MatchScreen {
 
   private renderStrip(sum: ViewSummary, viewer: Seat | null): void {
     const { players, localSeats } = this.opts;
-    const gone = this.opts.source.gone?.() ?? new Set<Seat>();
+    const gone = this.opts.source.gone?.() ?? goneFrom(this.opts.source.view(null).pub);
     const sig = JSON.stringify([sum.toAct, sum.scores, sum.teams, sum.outcome?.winners, viewer, [...gone], players.map((p) => p.kind)]);
     if (sig === this.stripSig) return;
     this.stripSig = sig;
@@ -428,7 +428,7 @@ export class MatchScreen {
 
   showRules(): void {
     const g = this.opts.game;
-    openModal({ title: `How to play ${g.name}`, body: [h('ul', { class: 'rules' }, ...g.rules.map((r) => h('li', { text: r })))], transient: true });
+    openModal({ title: `How to play ${g.name}`, body: [g.renderHelp?.() ?? null, h('ul', { class: 'rules' }, ...g.rules.map((r) => h('li', { text: r })))].filter((x) => x !== null), transient: true });
   }
 
   destroy(): void {
@@ -514,4 +514,13 @@ export function runnerSource(r: import('./runner').MatchRunner): MatchSource {
 export function runnerVotes(r: import('./runner').MatchRunner, seat?: Seat): { have: number; need: number; mine?: boolean } | null {
   const v = r.nextVotes();
   return v ? { have: v.seats.length, need: v.need, ...(seat !== undefined ? { mine: v.seats.includes(seat) } : {}) } : null;
+}
+
+/** Guests are not told separately who left: every game's public view says so, as `gone` (flags per seat, or a "0100" string). */
+export function goneFrom(pub: unknown): Set<Seat> {
+  const g = (pub as { gone?: unknown } | null)?.gone;
+  const out = new Set<Seat>();
+  if (typeof g === 'string') [...g].forEach((c, i) => c === '1' && out.add(i));
+  else if (Array.isArray(g)) g.forEach((v, i) => v === true && out.add(i));
+  return out;
 }

@@ -1,8 +1,9 @@
 /** Shell rules shared by every game: majority "Next", timers for people who rejoin, and seats held for lost guests. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getGame } from '../src/games/registry';
+import { GAMES, getGame } from '../src/games/registry';
 import type { PlayerInfo } from '../src/games/types';
 import { createMemoryHub, type HostSession, type MatchStart } from '../src/net';
+import { goneFrom } from '../src/shell/matchScreen';
 import { MatchRunner } from '../src/shell/runner';
 
 const people = (n: number): PlayerInfo[] => Array.from({ length: n }, (_, i) => ({ seat: i, name: `P${i}`, kind: 'human' }));
@@ -130,5 +131,18 @@ describe('a guest that loses its connection', () => {
     expect(a.token).not.toBe(b.token);
     expect(JSON.stringify(b.lobby)).not.toContain(a.token!);
     host.close();
+  });
+});
+
+describe('players who left', () => {
+  it('guests read them from the public view of every game', () => {
+    for (const g of GAMES) {
+      const n = Math.max(g.minPlayers, 6);
+      const players = Array.from({ length: n }, (_, i) => ({ seat: i, name: `P${i}`, kind: 'human' as const }));
+      const s = g.engine.init(players, g.settings.defaults, 5, 0, 'online');
+      expect([...goneFrom(g.engine.publicView(s))], g.id).toEqual([]);
+      const t = g.engine.leave?.(s, 1, 10);
+      if (t) expect([...goneFrom(g.engine.publicView(t))], g.id).toEqual([1]);
+    }
   });
 });

@@ -61,7 +61,7 @@ All names and content are original (never use the branded games' names, art or t
 | `forbidden-words` | Forbidden Words | Taboo | 4-16 (2 teams) | 40 | yes | |
 | `act-it-out` | Act It Out | Charades | 3-16 | | yes | |
 | `on-your-head` | On Your Head | Heads Up | 2-16 | | yes | |
-| `one-clue` | One Clue | Just One | 3-12 | | | |
+| `one-clue` | One Clue | Just One | 3-16 | | yes | |
 | `punchline-duel` | Punchline Duel | Quiplash | 3-16 (audience past 10) | 100 | | |
 | `big-fat-fib` | Big Fat Fib | Fibbage | 3-12 | | | simple |
 | `doodle-telephone` | Doodle Telephone | Telestrations | 4-12 | | | |
