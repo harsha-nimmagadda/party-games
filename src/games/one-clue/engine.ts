@@ -2,14 +2,22 @@
  * ONE CLUE engine: a co-operative one-word-clue game.
  *
  * The team plays a deck of 9 / 13 / 17 cards. Each card has a secret word. One player (the guesser, rotating) does
- * not see it; everybody else does and secretly writes exactly ONE word as a clue.
- *  1. clue:  every clue giver writes one word (public view only shows who has submitted).
+ * not see it; everybody else does and secretly writes a one-word clue (TWO clues each while only 3 people play, because
+ * one pair of twins would otherwise wipe out everything).
+ *  1. clue:  every clue giver writes (the public view only shows how many clues each has handed in).
  *  2. check: clues that are equal, near-equal (plural / simple stem), too close to the secret word, or not a single
- *            word are cancelled automatically. The clue givers (never the guesser) see all clues, can tap to cancel
- *            more (same word family, a translation...) and press "Looks good" (majority) or wait for the timer.
- *  3. guess: the guesser sees only the surviving clues and types a guess or passes.
+ *            word are put out automatically. The clue givers (never the guesser) see all clues, can put out more (same
+ *            word family, a translation...) and press "Looks good" (majority) or wait for the timer.
+ *  3. guess: the guesser gets only the surviving clues, shuffled and without names, and types a guess or passes.
  *            right: +1 card won. wrong: this card AND the next card of the deck are lost. pass: this card is lost.
- *  4. reveal, then the next card with the next guesser. Score = cards won out of the deck, with a rating line.
+ *  4. reveal, then the next card with the next guesser. Result = cards won out of the deck, with a rating line.
+ *
+ * Players leaving: 4 players becoming 3 while clues are written means one more clue each, with a fresh clock; later in a
+ * card nothing changes until the next card. If the guesser leaves, the card gets a NEW word (the next guesser had already
+ * seen the old one). Fewer than 3 players ends the match.
+ *
+ * Pass & play: no timers, the phone goes round the clue givers, the last one checks the clues together with the others
+ * (one "Looks good" is enough), then the guesser gets the phone, then everyone looks at the result.
  *
  * Pure and deterministic (seeded rng in the state, `now` passed in). Secrets: the word and every clue live in
  * privateView (givers) until the card is revealed; the guesser only ever gets the surviving clues of the guess phase.
@@ -18,7 +26,7 @@ import { pickDistinct } from '../../content/pick';
 import { wordPool, type Difficulty } from '../../content/words';
 import { makeRng, shuffle } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
-import { cleanText, isInt, isIntArray, isObj, isStr, normalizeWord, pick, bool, sameWord } from '../util';
+import { cleanText, isInt, isIntArray, isObj, isStr, isStrArray, normalizeWord, pick, bool, sameWord } from '../util';
 
 // ---- settings ---------------------------------------------------------------------------------
 
@@ -45,6 +53,8 @@ const DIFF: Record<OCSettings['difficulty'], Difficulty[]> = { easy: ['easy'], m
 
 export const CLUE_MS = 60_000;
 export const CHECK_MS = 20_000;
+/** Extra checking time per clue after the first four. */
+export const CHECK_EXTRA_MS = 1_500;
 export const GUESS_MS = 90_000;
 export const REVEAL_MS = 20_000;
 export const MAX_CLUE = 24;
@@ -74,6 +84,15 @@ function stem(w: string): string {
 
 const norm = (x: string) => normalizeWord(x, { plural: true });
 
+/** What makes two clues "the same". Scripts and symbols normalizeWord() drops are compared as they were typed. */
+function clueKey(clue: string): string {
+  const n = norm(clue);
+  return n ? stem(n) : clue.normalize('NFKC').toLowerCase().trim();
+}
+
+/** Two clues that would put each other out. */
+export const sameClue = (a: string, b: string): boolean => clueKey(a) === clueKey(b);
+
 /** True if `clue` is the secret word, a close variant, or contains it (or is a big part of it). */
 export function tooClose(clue: string, word: string): boolean {
   const c = norm(clue);
@@ -86,7 +105,7 @@ export function tooClose(clue: string, word: string): boolean {
 }
 
 /**
- * Reason per seat: -1 no clue, R_OK, R_DUP (same word as another clue), R_SECRET (too close to the secret word),
+ * Reason per clue (one flat list for the card): -1 no clue, R_OK, R_DUP (same word as another clue), R_SECRET (too close to the secret word),
  * R_MULTI (not a single word), R_MANUAL (cancelled by the clue givers).
  */
 export function judge(clues: (string | null)[], manual: boolean[], word: string): number[] {
@@ -94,7 +113,7 @@ export function judge(clues: (string | null)[], manual: boolean[], word: string)
   const groups = new Map<string, number[]>();
   clues.forEach((c, i) => {
     if (c === null || out[i] !== R_OK) return;
-    const k = stem(norm(c));
+    const k = clueKey(c);
     groups.set(k, [...(groups.get(k) ?? []), i]);
   });
   for (const g of groups.values()) if (g.length > 1) for (const i of g) out[i] = R_DUP;
@@ -120,6 +139,8 @@ export type Res = 'w' | 'l' | 'p' | 'b';
 
 export interface ClueRow {
   s: Seat;
+  /** Which of that player's clues (0, or 1 for a second one). */
+  i: number;
   t: string;
   r: number;
 }
@@ -128,6 +149,8 @@ export interface HistRow {
   w: string;
   r: Res;
   g: string | null;
+  /** Who was guessing (null for a card lost without play). */
+  s: Seat | null;
 }
 
 export interface Reveal {
@@ -148,29 +171,35 @@ interface Clock {
 export interface OCState {
   n: number;
   settings: OCSettings;
+  pass: boolean;
   rng: number;
   deck: string[];
+  /** Words kept back to replace a card whose guesser left. */
+  spare: string[];
   pos: number;
   won: number;
   guesser: Seat;
   phase: Phase;
-  clues: (string | null)[];
-  manual: boolean[];
+  /** Clues each giver writes for this card. */
+  per: number;
+  /** Per seat: the clues handed in so far. */
+  clues: string[][];
+  /** Per seat, per clue: put out by the clue givers. */
+  manual: boolean[][];
   ok: boolean[];
-  /** Order in which the guesser sees the surviving clues (seats). */
-  order: Seat[];
+  /** Guess phase: the surviving clues, shuffled so their order says nothing about who wrote them. */
+  jar: string[];
   clock: Clock | null;
   clockN: number;
   reveal: Reveal | null;
   history: HistRow[];
-  scores: number[];
   gone: boolean[];
   aborted: boolean;
 }
 
 // ---- actions ----------------------------------------------------------------------------------
 
-export type OCAction = { t: 'clue'; text: string } | { t: 'cancel'; seat: Seat } | { t: 'ok' } | { t: 'guess'; text: string } | { t: 'pass' } | { t: 'next' };
+export type OCAction = { t: 'clue'; text: string } | { t: 'cancel'; seat: Seat; i: number; on: boolean } | { t: 'ok' } | { t: 'guess'; text: string } | { t: 'pass' } | { t: 'next' };
 
 export function parseAction(x: unknown): OCAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
@@ -188,7 +217,8 @@ export function parseAction(x: unknown): OCAction | null {
       return text ? { t: 'guess', text } : null;
     }
     case 'cancel':
-      return isInt(x.seat, 0, 99) ? { t: 'cancel', seat: x.seat } : null;
+      // `on` says what is wanted (put out / light again), so two people tapping at once do not undo each other.
+      return isInt(x.seat, 0, 99) && isInt(x.i, 0, 1) && typeof x.on === 'boolean' ? { t: 'cancel', seat: x.seat, i: x.i, on: x.on } : null;
     default:
       return null;
   }
@@ -198,11 +228,15 @@ export function parseAction(x: unknown): OCAction | null {
 
 const live = (s: OCState): Seat[] => Array.from({ length: s.n }, (_, i) => i).filter((i) => !s.gone[i]);
 const givers = (s: OCState): Seat[] => live(s).filter((i) => i !== s.guesser);
-const need = (s: OCState): number => Math.floor(givers(s).length / 2) + 1;
+const need = (s: OCState): number => (s.pass ? 1 : Math.floor(givers(s).length / 2) + 1);
+const perFor = (s: OCState): number => (live(s).length === 3 ? 2 : 1);
+const allIn = (s: OCState): boolean => givers(s).every((g) => s.clues[g]!.length >= s.per);
+const okEnough = (s: OCState): boolean => givers(s).filter((g) => s.ok[g]).length >= need(s);
 const word = (s: OCState): string => s.deck[s.pos] ?? '';
 
 function withClock(s: OCState, ms: number, now: number): OCState {
   const n = s.clockN + 1;
+  if (s.pass) return { ...s, clockN: n, clock: null }; // the phone is going round: nobody is rushed
   return { ...s, clockN: n, clock: { n, limitMs: ms, endsAt: now + ms } };
 }
 
@@ -221,30 +255,31 @@ function abort(s: OCState): OCState {
 /** Start the clue phase of the current card with `guesser`. */
 function startCard(s: OCState, guesser: Seat, now: number): OCState {
   if (live(s).length < 3) return abort(s);
-  return withClock({ ...s, guesser, phase: 'clue', clues: Array(s.n).fill(null), manual: Array(s.n).fill(false), ok: Array(s.n).fill(false), order: [], reveal: null }, CLUE_MS, now);
+  const none = () => Array.from({ length: s.n }, () => []);
+  return withClock({ ...s, guesser, phase: 'clue', per: perFor(s), clues: none(), manual: none(), ok: Array(s.n).fill(false), jar: [], reveal: null }, CLUE_MS, now);
 }
 
 export function rows(s: OCState): ClueRow[] {
-  const r = judge(s.clues, s.manual, word(s));
-  const out: ClueRow[] = [];
-  s.clues.forEach((t, i) => {
-    if (t !== null) out.push({ s: i, t, r: r[i]! });
-  });
-  return out;
+  const flat = s.clues.flatMap((list, seat) => list.map((t, i) => ({ s: seat, i, t, m: !!s.manual[seat]?.[i] })));
+  const r = judge(flat.map((x) => x.t), flat.map((x) => x.m), word(s));
+  return flat.map((x, k) => ({ s: x.s, i: x.i, t: x.t, r: r[k]! }));
 }
 
 function enterCheck(s: OCState, now: number): OCState {
-  return withClock({ ...s, phase: 'check', ok: Array(s.n).fill(false), manual: Array(s.n).fill(false) }, CHECK_MS, now);
+  const count = s.clues.reduce((k, l) => k + l.length, 0);
+  if (count === 0) return enterGuess(s, now); // nothing to check
+  return withClock({ ...s, phase: 'check', ok: Array(s.n).fill(false), manual: s.clues.map((l) => l.map(() => false)) }, CHECK_MS + Math.max(0, count - 4) * CHECK_EXTRA_MS, now);
 }
 
 function enterGuess(s: OCState, now: number): OCState {
-  const r = rows(s).filter((x) => x.r === R_OK);
   const rng = makeRng(s.rng);
-  const order = shuffle(
-    r.map((x) => x.s),
+  const jar = shuffle(
+    rows(s)
+      .filter((x) => x.r === R_OK)
+      .map((x) => x.t),
     rng,
   );
-  return withClock({ ...s, phase: 'guess', order, rng: rng.state() }, GUESS_MS, now);
+  return withClock({ ...s, phase: 'guess', jar, rng: rng.state() }, GUESS_MS, now);
 }
 
 /** Resolve the card with `guess` (null = pass / timeout) and enter the reveal. */
@@ -252,18 +287,16 @@ function resolve(s: OCState, guess: string | null, now: number): OCState {
   const w = word(s);
   const correct = guess !== null && sameWord(guess, w);
   const res: 'w' | 'l' | 'p' = correct ? 'w' : guess === null ? 'p' : 'l';
-  const history: HistRow[] = [...s.history, { w, r: res, g: guess }];
+  const history: HistRow[] = [...s.history, { w, r: res, g: guess, s: s.guesser }];
   let pos = s.pos + 1;
   let burned: string | null = null;
   if (res === 'l' && pos < s.deck.length) {
     burned = s.deck[pos]!;
-    history.push({ w: burned, r: 'b', g: null });
+    history.push({ w: burned, r: 'b', g: null, s: null });
     pos++;
   }
-  const scores = s.scores.slice();
-  if (correct) scores[s.guesser] = (scores[s.guesser] ?? 0) + 1;
   const reveal: Reveal = { word: w, clues: rows(s), guess, res, burned, guesser: s.guesser };
-  return withClock({ ...s, phase: 'reveal', history, pos, won: s.won + (correct ? 1 : 0), scores, reveal }, REVEAL_MS, now);
+  return withClock({ ...s, phase: 'reveal', history, pos, won: s.won + (correct ? 1 : 0), reveal }, REVEAL_MS, now);
 }
 
 function advance(s: OCState, now: number): OCState {
@@ -274,30 +307,33 @@ function advance(s: OCState, now: number): OCState {
 
 // ---- init -------------------------------------------------------------------------------------
 
-export function init(players: PlayerInfo[], settings: OCSettings, seed: number, now: number, _mode: PlayMode = 'online'): OCState {
+export function init(players: PlayerInfo[], settings: OCSettings, seed: number, now: number, mode: PlayMode = 'online'): OCState {
   const n = players.length;
   const rng = makeRng(seed);
   const pool = wordPool({ difficulty: DIFF[settings.difficulty], adult: settings.adult }).map((e) => e.w);
-  const deck = pickDistinct(rng, pool, settings.cards);
+  const words = pickDistinct(rng, pool, settings.cards + n);
+  const deck = words.slice(0, settings.cards);
   const guesser = rng.int(n);
   const base: OCState = {
     n,
     settings,
+    pass: mode === 'pass',
     rng: rng.state(),
     deck,
+    spare: words.slice(settings.cards),
     pos: 0,
     won: 0,
     guesser,
     phase: 'clue',
+    per: 1,
     clues: [],
     manual: [],
     ok: [],
-    order: [],
+    jar: [],
     clock: null,
     clockN: 0,
     reveal: null,
     history: [],
-    scores: Array(n).fill(0),
     gone: Array(n).fill(false),
     aborted: false,
   };
@@ -311,18 +347,22 @@ export function apply(s: OCState, seat: Seat, a: OCAction, now: number): OCState
   const isGiver = seat !== s.guesser;
   switch (a.t) {
     case 'clue': {
-      if (s.phase !== 'clue' || !isGiver || s.clues[seat] !== null) return null;
+      const mine = s.clues[seat]!;
+      if (s.phase !== 'clue' || !isGiver || mine.length >= s.per) return null;
+      // Your own two clues must differ: ask for another one instead of letting them put each other out.
+      if (mine.some((c) => sameClue(c, a.text))) return null;
       const clues = s.clues.slice();
-      clues[seat] = a.text;
+      clues[seat] = [...mine, a.text];
       const t = { ...s, clues };
-      return givers(t).every((g) => t.clues[g] !== null) ? enterCheck(t, now) : t;
+      return allIn(t) ? enterCheck(t, now) : t;
     }
     case 'cancel': {
-      if (s.phase !== 'check' || !isGiver || !isInt(a.seat, 0, s.n - 1) || s.clues[a.seat] === null) return null;
-      const r = judge(s.clues, s.manual.map((m, i) => (i === a.seat ? false : m)), word(s))[a.seat];
-      if (r !== R_OK) return null; // already cancelled automatically
-      const manual = s.manual.slice();
-      manual[a.seat] = !manual[a.seat];
+      if (s.phase !== 'check' || !isGiver) return null;
+      const row = rows(s).find((x) => x.s === a.seat && x.i === a.i);
+      // Clues that went out by themselves stay out.
+      if (!row || row.r !== (a.on ? R_OK : R_MANUAL)) return null;
+      const manual = s.manual.map((l) => l.slice());
+      manual[a.seat]![a.i] = a.on;
       // Changing the list asks for a fresh "looks good".
       return { ...s, manual, ok: Array(s.n).fill(false) };
     }
@@ -331,7 +371,7 @@ export function apply(s: OCState, seat: Seat, a: OCAction, now: number): OCState
       const ok = s.ok.slice();
       ok[seat] = true;
       const t = { ...s, ok };
-      return givers(t).filter((g) => ok[g]).length >= need(t) ? enterGuess(t, now) : t;
+      return okEnough(t) ? enterGuess(t, now) : t;
     }
     case 'guess':
       if (s.phase !== 'guess' || seat !== s.guesser) return null;
@@ -368,12 +408,22 @@ export function leave(s: OCState, seat: Seat, now: number): OCState | null {
   if (live(t).length < 3) return abort(t);
   if (s.phase === 'reveal') return t;
   if (seat === s.guesser) {
-    // The guesser vanished: same card, fresh clues, next guesser.
+    // The guesser vanished: fresh clues with the next guesser, and a new word, since that player had seen this one.
     const g = nextLive(t, seat);
-    return g === null ? abort(t) : startCard(t, g, now);
+    if (g === null) return abort(t);
+    const [fresh, ...spare] = t.spare;
+    const deck = t.deck.slice();
+    if (fresh !== undefined) deck[t.pos] = fresh;
+    return startCard({ ...t, deck, spare }, g, now);
   }
-  if (s.phase === 'clue') return givers(t).every((g) => t.clues[g] !== null) ? enterCheck(t, now) : t;
-  if (s.phase === 'check') return givers(t).filter((g) => t.ok[g]).length >= need(t) ? enterGuess(t, now) : t;
+  if (s.phase === 'clue') {
+    const per = Math.max(t.per, perFor(t));
+    const u = { ...t, per };
+    if (allIn(u)) return enterCheck(u, now);
+    // Down to 3 people: one more clue each, so everybody gets the full time again.
+    return per > t.per ? withClock(u, CLUE_MS, now) : u;
+  }
+  if (s.phase === 'check') return okEnough(t) ? enterGuess(t, now) : t;
   return t;
 }
 
@@ -382,12 +432,17 @@ export function leave(s: OCState, seat: Seat, now: number): OCState | null {
 export interface OCPub {
   n: number;
   cards: number;
-  /** Index of the card in play (0-based, = deck position). */
+  /** Pass & play: one shared phone. */
+  pass: boolean;
+  /** Index (0-based) of the card on the table; during a reveal that is still the card just played. */
   pos: number;
   won: number;
   guesser: Seat;
   phase: Phase;
-  submitted: boolean[];
+  /** Clues each giver writes for this card (2 with three players). */
+  per: number;
+  /** How many clues each seat has handed in. */
+  submitted: number[];
   ok: boolean[];
   need: number;
   /** Guess phase: how many clues survived (the guesser sees them). */
@@ -395,12 +450,11 @@ export interface OCPub {
   timer: { n: number; limitMs: number } | null;
   reveal: Reveal | null;
   history: HistRow[];
-  scores: number[];
   gone: boolean[];
   aborted: boolean;
 }
 
-export type OCPriv = { role: 'giver'; word: string; mine: string | null; rows: ClueRow[]; ok: boolean } | { role: 'guesser'; clues: string[] };
+export type OCPriv = { role: 'giver'; word: string; mine: string[]; rows: ClueRow[]; ok: boolean } | { role: 'guesser'; clues: string[] };
 
 export type OCView = PartyView<OCPub, OCPriv>;
 
@@ -408,18 +462,19 @@ export function publicView(s: OCState): OCPub {
   return {
     n: s.n,
     cards: s.deck.length,
-    pos: Math.min(s.pos, s.deck.length),
+    pass: s.pass,
+    pos: s.phase === 'reveal' && s.reveal ? s.pos - (s.reveal.burned === null ? 1 : 2) : Math.min(s.pos, s.deck.length),
     won: s.won,
     guesser: s.guesser,
     phase: s.phase,
-    submitted: s.clues.map((c) => c !== null),
+    per: s.per,
+    submitted: s.clues.map((c) => c.length),
     ok: s.ok.slice(),
     need: need(s),
-    survivors: s.phase === 'guess' ? s.order.length : null,
+    survivors: s.phase === 'guess' ? s.jar.length : null,
     timer: s.clock ? { n: s.clock.n, limitMs: s.clock.limitMs } : null,
     reveal: s.phase === 'reveal' || s.phase === 'over' ? s.reveal : null,
     history: s.history.map((h) => ({ ...h })),
-    scores: s.scores.slice(),
     gone: s.gone.slice(),
     aborted: s.aborted,
   };
@@ -429,20 +484,20 @@ export function privateView(s: OCState, seat: Seat): OCPriv | null {
   if (!isInt(seat, 0, s.n - 1) || s.gone[seat] || s.phase === 'over' || s.phase === 'reveal') return null;
   if (seat === s.guesser) {
     if (s.phase !== 'guess') return null;
-    return { role: 'guesser', clues: s.order.map((i) => s.clues[i]!) };
+    return { role: 'guesser', clues: s.jar.slice() };
   }
-  return { role: 'giver', word: word(s), mine: s.clues[seat] ?? null, rows: s.phase === 'clue' ? [] : rows(s), ok: !!s.ok[seat] };
+  return { role: 'giver', word: word(s), mine: s.clues[seat]!.slice(), rows: s.phase === 'clue' ? [] : rows(s), ok: !!s.ok[seat] };
 }
 
 const PHASES: Phase[] = ['clue', 'check', 'guess', 'reveal', 'over'];
 const boolArr = (x: unknown, n: number): x is boolean[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === 'boolean');
 
 function parseRows(x: unknown, n: number): ClueRow[] | null {
-  if (!Array.isArray(x) || x.length > n) return null;
+  if (!Array.isArray(x) || x.length > n * 2) return null;
   const out: ClueRow[] = [];
   for (const r of x) {
-    if (!isObj(r) || !isInt(r.s, 0, n - 1) || !isStr(r.t, MAX_CLUE * 4) || !isInt(r.r, 0, 4)) return null;
-    out.push({ s: r.s, t: r.t, r: r.r });
+    if (!isObj(r) || !isInt(r.s, 0, n - 1) || !isInt(r.i, 0, 1) || !isStr(r.t, MAX_CLUE * 4) || !isInt(r.r, 0, 4)) return null;
+    out.push({ s: r.s, i: r.i, t: r.t, r: r.r });
   }
   return out;
 }
@@ -454,9 +509,9 @@ export function parseView(x: unknown): OCView | null {
   const n = p.n;
   const cards = p.cards;
   if (!isInt(p.pos, 0, cards) || !isInt(p.won, 0, cards) || !isInt(p.guesser, 0, n - 1) || !PHASES.includes(p.phase as Phase)) return null;
-  if (!boolArr(p.submitted, n) && !(Array.isArray(p.submitted) && p.submitted.length === 0)) return null;
-  if (!boolArr(p.ok, n) || !isInt(p.need, 1, 100) || !boolArr(p.gone, n) || !isIntArray(p.scores, n, 0, 100) || typeof p.aborted !== 'boolean') return null;
-  if (!(p.survivors === null || isInt(p.survivors, 0, n))) return null;
+  if (!isInt(p.per, 1, 2) || !isIntArray(p.submitted, n, 0, 2) || typeof p.pass !== 'boolean') return null;
+  if (!boolArr(p.ok, n) || !isInt(p.need, 1, 100) || !boolArr(p.gone, n) || typeof p.aborted !== 'boolean') return null;
+  if (!(p.survivors === null || isInt(p.survivors, 0, n * 2))) return null;
   let timer: OCPub['timer'] = null;
   if (p.timer !== null) {
     const t = p.timer;
@@ -475,24 +530,25 @@ export function parseView(x: unknown): OCView | null {
   if (!Array.isArray(p.history) || p.history.length > cards) return null;
   const history: HistRow[] = [];
   for (const h of p.history) {
-    if (!isObj(h) || !isStr(h.w, 60) || !['w', 'l', 'p', 'b'].includes(h.r as string) || !(h.g === null || isStr(h.g, MAX_GUESS * 4))) return null;
-    history.push({ w: h.w, r: h.r as Res, g: h.g as string | null });
+    if (!isObj(h) || !isStr(h.w, 60) || !['w', 'l', 'p', 'b'].includes(h.r as string) || !(h.g === null || isStr(h.g, MAX_GUESS * 4)) || !(h.s === null || isInt(h.s, 0, n - 1))) return null;
+    history.push({ w: h.w, r: h.r as Res, g: h.g as string | null, s: h.s as Seat | null });
   }
   const pub: OCPub = {
     n,
     cards,
+    pass: p.pass,
     pos: p.pos,
     won: p.won,
     guesser: p.guesser,
     phase: p.phase as Phase,
-    submitted: p.submitted as boolean[],
+    per: p.per,
+    submitted: p.submitted,
     ok: p.ok,
     need: p.need,
     survivors: p.survivors as number | null,
     timer,
     reveal,
     history,
-    scores: p.scores,
     gone: p.gone,
     aborted: p.aborted,
   };
@@ -502,32 +558,42 @@ export function parseView(x: unknown): OCView | null {
     if (!isObj(q)) return null;
     if (q.role === 'giver') {
       const rws = parseRows(q.rows, n);
-      if (!rws || !isStr(q.word, 60) || !(q.mine === null || isStr(q.mine, MAX_CLUE * 4)) || typeof q.ok !== 'boolean') return null;
-      priv = { role: 'giver', word: q.word, mine: q.mine as string | null, rows: rws, ok: q.ok };
+      if (!rws || !isStr(q.word, 60) || !isStrArray(q.mine, null, MAX_CLUE * 4) || q.mine.length > 2 || typeof q.ok !== 'boolean') return null;
+      priv = { role: 'giver', word: q.word, mine: q.mine, rows: rws, ok: q.ok };
     } else if (q.role === 'guesser') {
-      if (!Array.isArray(q.clues) || q.clues.length > n || !q.clues.every((c) => isStr(c, MAX_CLUE * 4))) return null;
+      if (!Array.isArray(q.clues) || q.clues.length > n * 2 || !q.clues.every((c) => isStr(c, MAX_CLUE * 4))) return null;
       priv = { role: 'guesser', clues: q.clues as string[] };
     } else return null;
   }
   return { pub, priv };
 }
 
+/** Clue givers in the order the phone goes round (pass & play), starting after the guesser. */
+export function writers(p: OCPub): Seat[] {
+  return Array.from({ length: p.n - 1 }, (_, k) => (p.guesser + 1 + k) % p.n).filter((i) => !p.gone[i]);
+}
+
 export function summary(p: OCPub): ViewSummary {
   const all = Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]);
   const giv = all.filter((i) => i !== p.guesser);
+  const round = writers(p);
   let toAct: Seat[] = [];
+  let passTo: Seat | null = null;
   let status = `Card ${Math.min(p.pos + 1, p.cards)} of ${p.cards} · ${p.won} won`;
   switch (p.phase) {
     case 'clue':
-      toAct = giv.filter((i) => !p.submitted[i]);
+      toAct = giv.filter((i) => p.submitted[i]! < p.per);
+      passTo = round.find((i) => p.submitted[i]! < p.per) ?? null;
       status += ' · writing clues';
       break;
     case 'check':
       toAct = giv.filter((i) => !p.ok[i]);
+      passTo = round[round.length - 1] ?? null;
       status += ' · checking clues';
       break;
     case 'guess':
       toAct = [p.guesser];
+      passTo = p.guesser;
       status += ' · guess!';
       break;
     case 'reveal':
@@ -538,14 +604,29 @@ export function summary(p: OCPub): ViewSummary {
       status = `Final: ${p.won} of ${p.cards}`;
       break;
   }
-  return { toAct, status, scores: p.scores, outcome: p.phase === 'over' ? outcome(p) : null };
+  // No scores: it is a team game, a number per player would mean nothing.
+  return {
+    toAct,
+    status,
+    outcome: p.phase === 'over' ? outcome(p) : null,
+    ...(p.pass ? { passTo } : {}),
+    ...(p.phase === 'clue' ? { lingerMs: 1100 } : {}),
+    ...(p.phase === 'guess' ? { turnText: 'Your turn to guess!' } : {}),
+    ...(p.phase === 'reveal' ? { quiet: true } : {}),
+  };
 }
 
 function outcome(p: OCPub): Outcome {
-  const text = `${rating(p.won, p.cards)}: ${p.won} of ${p.cards} cards`;
+  const cards = (k: number) => `${k} card${k === 1 ? '' : 's'}`;
+  if (p.aborted) {
+    const played = p.history.length;
+    const text = played ? `Too few players were left. You won ${p.won} of the ${cards(played)} so far.` : 'Too few players were left.';
+    return { winners: [], title: 'The match stopped early', text, noRanking: true };
+  }
   // Co-op: the whole table wins together when at least half the deck was guessed.
   const winners = p.won * 2 >= p.cards ? Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]) : [];
-  return { winners, text: `${text}.`, title: winners.length ? 'You did it together!' : 'Not this time', noRanking: true };
+  const title = p.won === 0 ? 'No lanterns lit tonight' : `${p.won} lantern${p.won === 1 ? '' : 's'} lit`;
+  return { winners, title, text: `${rating(p.won, p.cards)}. You won ${p.won} of ${cards(p.cards)}.`, noRanking: true };
 }
 
 export const engine: GameEngine<OCState, OCAction, OCPub, OCPriv, OCSettings> = {

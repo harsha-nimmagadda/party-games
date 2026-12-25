@@ -2,33 +2,43 @@ import { h } from '../../ui/dom';
 import { adultToggle, segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, type OCAction, type OCPriv, type OCPub, type OCSettings, type OCState } from './engine';
+import { renderHero } from './hero';
+import { renderResults } from './results';
+import '@fontsource/fraunces/600.css';
+import '@fontsource/fraunces/800.css';
+import '@fontsource/nunito-sans/500.css';
+import '@fontsource/nunito-sans/700.css';
+import '@fontsource/nunito-sans/900.css';
+import './theme.css';
 import { createUI } from './ui';
 
-/** Home-card icon: a speech bubble holding a single big word-card with a crossed-out duplicate. */
+/** Home-card icon: a jar of fireflies. */
 const icon = `
-  <rect x="12" y="14" width="64" height="44" rx="10" fill="#ffd23f" stroke="#1b1035" stroke-width="4"/>
-  <path d="M30 58 l-6 16 l22 -16z" fill="#ffd23f" stroke="#1b1035" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M30 58 l-4 -2 h22z" fill="#ffd23f"/>
-  <path d="M26 36 h36" stroke="#1b1035" stroke-width="6" stroke-linecap="round"/>
-  <circle cx="74" cy="66" r="18" fill="#2de2e6" stroke="#1b1035" stroke-width="4"/>
-  <path d="M65 66 h18 M74 57 v18" stroke="#1b1035" stroke-width="5" stroke-linecap="round" transform="rotate(45 74 66)"/>`;
+  <rect x="16" y="24" width="68" height="70" rx="18" fill="#17443f" stroke="#1b1035" stroke-width="4"/>
+  <path d="M30 24h40v6c0 5 14 7 14 20v28c0 10-6 16-16 16H32c-10 0-16-6-16-16V50c0-13 14-15 14-20z" fill="#2a6b66" stroke="#1b1035" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="26" y="9" width="48" height="16" rx="5" fill="#e8a04a" stroke="#1b1035" stroke-width="4"/>
+  <circle cx="50" cy="60" r="19" fill="#ffd447" opacity=".35"/><circle cx="50" cy="60" r="11" fill="#ffe98a" stroke="#1b1035" stroke-width="3.5"/>
+  <path d="M43 49c-9-9-15-3-11 2 2 3 7 3 11-2zM57 49c9-9 15-3 11 2-2 3-7 3-11-2z" fill="#cfeaf2" stroke="#1b1035" stroke-width="3"/>
+  <circle cx="31" cy="77" r="5" fill="#ffd447" stroke="#1b1035" stroke-width="3"/><circle cx="70" cy="78" r="4" fill="#ffd447" stroke="#1b1035" stroke-width="3"/>
+  <path d="M25 52v14" stroke="#cfeaf2" stroke-width="4" stroke-linecap="round"/>`;
 
 const game: GameDef<OCState, OCAction, OCPub, OCPriv, OCSettings> = {
   id: 'one-clue',
   name: 'One Clue',
-  blurb: 'Teamwork! One word each to help a friend guess, but twin clues cancel out.',
+  blurb: 'Teamwork! Write a one-word clue to help a friend guess, but twin clues put each other out.',
   rules: [
-    'You all play together against a deck of cards. Each card hides a secret word, and one player (the guesser, rotating) must not see it.',
-    'Everyone else sees the word and secretly writes ONE single-word clue. Do not be too obvious: identical clues cancel each other.',
-    'Clues that match, are close variants (plurals, "jump" and "jumping"), contain the secret word, or are more than one word are cancelled automatically.',
-    'The clue givers then review the clues together. Tap any clue that is a look-alike (same word family, a translation) to cancel it, then press "Looks good".',
-    'The guesser sees only the surviving clues and types a guess, or passes.',
-    'Right: you win the card. Wrong: that card and the next one are lost. Pass: only this card is lost.',
-    'At the end your score out of the deck earns a rating. Can you reach a perfect mind meld?',
+    'You all play together against a deck of cards. Each card hides a secret word. One player, the guesser, must not see it. The guesser changes every card.',
+    'Everyone else sees the word and secretly writes a clue of ONE word. Every clue is a firefly in the jar.',
+    'With 3 players, each clue giver writes TWO different clues.',
+    'Two clues that are the same put each other out. So do close forms like "jump" and "jumping". A clue that contains the secret word or has more than one word goes out too.',
+    'The clue givers then check the clues together and can put out any that are nearly the same, like a translation. More than half must press "Looks good" (on one shared phone, one press is enough).',
+    'The guesser opens the jar, sees only the clues still glowing, and types one guess or passes.',
+    'Right: you win the card and light a lantern. Wrong: that card and the next one are lost. Pass: only that card is lost.',
+    'At the end your team gets a rating for the lanterns you lit.',
   ],
   minPlayers: 3,
-  maxPlayers: 12,
-  passAndPlay: false,
+  maxPlayers: 16,
+  passAndPlay: true,
   hiddenInfo: true,
   order: 70,
   icon,
@@ -58,6 +68,9 @@ const game: GameDef<OCState, OCAction, OCPub, OCPriv, OCSettings> = {
   },
   engine,
   createUI,
+  curtainNote: 'Everyone else: look away, no peeking!',
+  renderHero,
+  renderResults,
 };
 
 export default game;
