@@ -33,6 +33,24 @@ const ADULT = [
 
 /** Category names: the shared bank's families, then ours. */
 export const CAT_NAMES: readonly string[] = [...CATEGORIES.map((c) => c.name), 'Sayings', 'Scenarios', 'After dark'];
+/** A nudge for the guessers, in the order of CAT_NAMES. It says what the category can hold, never anything about the card. */
+export const CAT_TIPS: readonly string[] = [
+  'Pets, farm, jungle, sea or sky? Big or small?',
+  'Sweet or savoury? Eaten, cooked or poured?',
+  'Which room is it in? What do you do with it?',
+  'Indoors or outdoors? Near or far away?',
+  'What do they wear? What do they hold?',
+  'Say what you see: a doing word, then the rest.',
+  'With a ball? In a team? On water or on ice?',
+  'Weather, plants, land or sky?',
+  'Wheels, wings or water? Who drives?',
+  'Where on the body is it?',
+  'A hero, a monster, a place or magic?',
+  'Played, watched or danced to?',
+  'A saying: find the small words first.',
+  'Who is it, and what is happening to them?',
+  'Something for the grown-ups.',
+];
 const PHRASE_CAT = CATEGORIES.length;
 const SCENE_CAT = CATEGORIES.length + 1;
 const ADULT_CAT = CATEGORIES.length + 2;
