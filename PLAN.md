@@ -18,7 +18,9 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Decisions: "Next" on a reveal needs more than half of the table; Fill the Blank's written card works once per match;
   Mind Dial on one phone becomes co-op with a team rating; One Clue with 3 players: two clues each; fix the bots of
   Clue Grid and Big Fat Fib, add no new ones; each game names its own teams.
-- Order: ~~shared shell~~ (done 2026-12-25), **Clue Grid (next, ask first)**, Mind Dial, One Clue, Sketch Rush,
+- 2026-12-25: the user asked for three games in parallel: Clue Grid, Mind Dial, One Clue (worktrees `../pg-worktrees/polish-<id>`).
+- One Clue gained pass & play and 16 players with its polish.
+- Order: ~~shared shell~~, Clue Grid (in work), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done), Sketch Rush,
   Doodle Telephone, Forbidden Words, Act It Out, On Your Head, Punchline Duel, Big Fat Fib, Fill the Blank, Undercover,
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
@@ -33,7 +35,7 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - **Theme scope**: `<html data-game="<id>">` is set on the game page, in lobbies and in matches (`src/shell/theme.ts`).
   Import the game's stylesheet from its `index.ts` and scope every rule under `html[data-game="<id>"]`; it may restyle the
   shell (`.mbar`, `.strip .chip`, `.modal`, `.btn`, `.curtain`, `.turn-banner`, `.vote-note`, `.lobby`).
-- **`renderHero()`** (title art), **`renderResults(ctx)`** (own results panel), **`curtainNote`**, and on the summary
+- **`renderHero()`** (title art), **`renderHelp()`** (the first-time guide, above the rules in "?"), **`teamStyle`** (own team names), **`renderResults(ctx)`** (own results panel), **`curtainNote`**, and on the summary
   `quiet`, `turnText`, `lingerMs`, `endMs`; on the outcome `title` and `noRanking`.
 - **Sounds**: `SampleBank` in `src/audio/samples.ts` (mp3 from `assets/`, follows mute and volume).
 - **Fonts**: `@fontsource/*` imported by the game. **Assets**: CC0 or equivalent only, listed in the game's `CREDITS.md`,

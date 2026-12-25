@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMemoryMesh, type MeshChat } from '../src/mesh';
-import type { MeshNode } from '../src/mesh/node';
+import { GOSSIP_TTL, type MeshNode } from '../src/mesh/node';
 import { MemoryMesh } from '../src/mesh/memory';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +54,9 @@ describe('mesh (memory hub)', () => {
     const hops = r.players.map((p) => p.hops);
     const maxHops = Math.max(...hops);
     const avgHops = hops.reduce((a, b) => a + b, 0) / hops.length;
-    expect(maxHops).toBeLessThanOrEqual(8);
+    // The topology is random: 6 to 8 hops is usual, 9 happens. Past GOSSIP_TTL chat and heartbeats would get lost.
+    expect(maxHops).toBeLessThanOrEqual(GOSSIP_TTL);
+    expect(avgHops).toBeLessThanOrEqual(5);
     // each player delivered each rev at most once, never out of order
     for (const p of r.players) {
       const ns = (r.states.get(p) as Array<{ n: number }>).map((s) => s.n);

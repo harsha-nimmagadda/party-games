@@ -2,6 +2,7 @@ import { h } from '../../ui/dom';
 import { adultToggle, segmented, toggle } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, TEAMS, type MDAction, type MDPriv, type MDPub, type MDSettings, type MDState } from './engine';
+import { guideCard } from './guide';
 import { renderHero } from './hero';
 import { renderResults } from './results';
 import { createUI } from './ui';
@@ -61,6 +62,11 @@ const game: GameDef<MDState, MDAction, MDPub, MDPriv, MDSettings> = {
   engine,
   createUI,
   renderHero,
+  renderHelp() {
+    const host = h('div');
+    host.append(guideCard(() => host.remove()));
+    return host;
+  },
   renderResults,
   teamStyle: TEAMS,
   curtainNote: 'You are the Reader. Everyone else: eyes off the radio!',
