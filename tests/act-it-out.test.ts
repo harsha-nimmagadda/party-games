@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/act-it-out';
 import { CARDS, CAT_NAMES, pool, wordCount } from '../src/games/act-it-out/cards';
-import { apply, DEFAULT_SETTINGS, init, leave, parseAction, parseSettings, parseView, privateView, publicView, READY_MS, RECAP_MS, summary, tick, type AAction, type ASettings, type AState } from '../src/games/act-it-out/engine';
+import { apply, DEFAULT_SETTINGS, init, leave, openGuessing, parseAction, parseSettings, parseView, privateView, publicView, READY_MS, RECAP_MS, summary, tick, WHO_MS, winners, type AAction, type ASettings, type AState } from '../src/games/act-it-out/engine';
 import type { PlayerInfo } from '../src/games/types';
 import { jsonSize } from '../src/games/util';
 import { MatchRunner } from '../src/shell/runner';
@@ -16,6 +16,8 @@ function must(s: AState, seat: number, a: AAction, now = T0): AState {
   expect(t, `${JSON.stringify(a)} by ${seat} in ${s.phase}`).not.toBeNull();
   return t!;
 }
+/** Free-for-all: "Got it", then the ticket of whoever guessed it. */
+const guessed = (s: AState, by: number, now = T0): AState => must(must(s, s.actor, { t: 'got', by: null }, now), s.actor, { t: 'got', by }, now);
 const word = (s: AState) => CARDS[s.card]!.w;
 
 describe('content', () => {
@@ -52,12 +54,16 @@ describe('act it out rules: free-for-all', () => {
     s = must(s, s.actor, { t: 'start' });
     expect(s.phase).toBe('play');
     expect(apply(s, other, { t: 'got', by: s.actor }, T0)).toBeNull();
-    expect(apply(s, s.actor, { t: 'got', by: s.actor }, T0)).toBeNull(); // cannot guess own
-    expect(apply(s, s.actor, { t: 'got', by: null }, T0)).toBeNull();
-    expect(apply(s, s.actor, { t: 'got', by: 9 }, T0)).toBeNull();
+    expect(apply(s, s.actor, { t: 'got', by: other }, T0)).toBeNull(); // first "Got it", then who
     const w = word(s);
     const actor = s.actor;
-    const t = must(s, actor, { t: 'got', by: other });
+    const who = must(s, actor, { t: 'got', by: null });
+    expect(who.phase).toBe('who');
+    expect(apply(who, actor, { t: 'got', by: actor }, T0)).toBeNull(); // cannot guess own
+    expect(apply(who, actor, { t: 'got', by: 9 }, T0)).toBeNull();
+    expect(apply(who, actor, { t: 'got', by: null }, T0)).toBeNull();
+    expect(JSON.stringify(publicView(who))).not.toContain(JSON.stringify(w));
+    const t = must(who, actor, { t: 'got', by: other });
     expect(t.phase).toBe('recap');
     expect(t.scores[other]).toBe(1);
     expect(t.scores[actor]).toBe(1);
@@ -88,7 +94,8 @@ describe('act it out rules: free-for-all', () => {
   });
 
   it('the clock starts by itself if the actor dithers (online), but never in pass & play', () => {
-    const s = init(players(4), ffa, 9, T0);
+    const s0 = init(players(4), ffa, 9, T0);
+    const s = must(s0, s0.actor, { t: 'here' });
     expect(tick(s, T0 + READY_MS - 1)).toBeNull();
     expect(tick(s, T0 + READY_MS)!.phase).toBe('play');
     const p = init(players(4), ffa, 9, T0, 'pass');
@@ -105,7 +112,7 @@ describe('act it out rules: free-for-all', () => {
     while (s.phase !== 'over') {
       actors.push(s.actor);
       s = must(s, s.actor, { t: 'start' });
-      s = must(s, s.actor, { t: 'got', by: (s.actor + 1) % 3 });
+      s = guessed(s, (s.actor + 1) % 3);
       s = must(s, 0, { t: 'next' });
     }
     expect(actors.length).toBe(6);
@@ -115,17 +122,17 @@ describe('act it out rules: free-for-all', () => {
     expect(sum.toAct).toEqual([]);
   });
 
-  it('target score ends the match after the turn', () => {
+  it('target score ends the match once the round is complete', () => {
     let s = init(players(3), { ...ffa, turns: 3, target: 5 }, 12, T0);
     let guard = 0;
     while (s.phase !== 'over' && guard++ < 50) {
       s = must(s, s.actor, { t: 'start' });
-      s = must(s, s.actor, { t: 'got', by: (s.actor + 1) % 3 });
-      if (s.phase === 'recap' && Math.max(...s.scores) >= 5) expect(s.final).toBe(true);
+      s = guessed(s, (s.actor + 1) % 3);
+      if (s.final) expect(s.acted.every((a) => a === s.acted[0])).toBe(true);
       s = must(s, 0, { t: 'next' });
     }
     expect(s.phase).toBe('over');
-    expect(s.turn + 1).toBeLessThan(9);
+    expect((s.turn + 1) % 3).toBe(0);
     expect(Math.max(...s.scores)).toBeGreaterThanOrEqual(5);
   });
 
@@ -149,7 +156,7 @@ describe('act it out rules: teams', () => {
     let s = init(players(6), teams, 21, T0);
     expect(s.teamsOn).toBe(true);
     expect(s.teamOf.filter((t) => t === 0).length).toBe(3);
-    expect(s.total).toBe(4);
+    expect(s.total).toBe(6); // every member of both teams acts once
     s = must(s, s.actor, { t: 'start' });
     const team = s.team;
     const seen = new Set<string>();
@@ -177,16 +184,214 @@ describe('act it out rules: teams', () => {
     expect(init(players(8), { ...teams, teams: 4 }, 1, T0).teamCount).toBe(4);
   });
 
-  it('winner team and target ending', () => {
-    let s = init(players(4), { ...teams, target: 5 }, 22, T0);
+  it('target score: a team that gets there first plays its clock out, and the others still have their turn', () => {
+    let s = init(players(4), { ...teams, target: 5, turns: 3 }, 22, T0);
+    const first = s.team;
     s = must(s, s.actor, { t: 'start' });
     for (let i = 0; i < 5; i++) s = must(s, s.actor, { t: 'got', by: null });
-    expect(s.phase).toBe('recap');
-    expect(s.final).toBe(true);
+    expect(s.phase).toBe('play'); // their clock is not cut short
+    s = tick(s, T0 + 60_000)!;
+    expect(s.final).toBe(false);
+    expect(publicView(s).roundLeft).toBe(1);
+    s = must(s, 0, { t: 'next' });
+    expect(s.team).toBe(1 - first);
+    s = must(s, s.actor, { t: 'start' });
+    for (let i = 0; i < 7; i++) s = must(s, s.actor, { t: 'got', by: null });
+    s = tick(s, T0 + 60_000)!;
+    expect(s.final).toBe(true); // overtaken in the last turn of the round
     const o = must(s, 0, { t: 'next' });
     expect(o.phase).toBe('over');
+    expect(o.why).toBe('target');
     const out = summary(publicView(o)).outcome!;
-    expect(out.winners.sort()).toEqual(o.teamOf.map((t, i) => (t === s.team ? i : -1)).filter((i) => i >= 0));
+    expect(out.winners.sort()).toEqual(o.teamOf.map((t, i) => (t === 1 - first ? i : -1)).filter((i) => i >= 0));
+    expect(out.text).toBe('Top score: 7 points.');
+  });
+
+  it('target score: a tie at the top plays another round; a tie after the last turn is a shared win', () => {
+    let s = init(players(4), { ...teams, target: 5, turns: 1 }, 23, T0);
+    const turn = (k: number) => {
+      s = must(s, s.actor, { t: 'start' });
+      for (let i = 0; i < k; i++) s = must(s, s.actor, { t: 'got', by: null });
+      s = tick(s, T0 + 60_000)!;
+    };
+    const next = () => (s = must(s, 0, { t: 'next' }));
+    turn(5);
+    next();
+    turn(5);
+    expect(s.final).toBe(false); // 5:5, one more round
+    expect(s.phase).toBe('recap');
+    next();
+    turn(1);
+    next();
+    turn(1);
+    expect(s.final).toBe(true); // 6:6 and no turns left
+    next();
+    const out = summary(publicView(s)).outcome!;
+    expect(out.winners).toEqual([0, 1, 2, 3]);
+    expect(out.text).toBe('Moon Studio and Star Studio share the win with 6 points.');
+  });
+
+  it('everybody acts equally often in a full team match, whatever the team sizes', () => {
+    for (const n of [4, 5, 7, 16]) {
+      let s = init(players(n), { ...teams, teams: 3, turns: 2 }, n, T0);
+      while (s.phase !== 'over') {
+        s = must(s, s.actor, { t: 'start' });
+        s = tick(s, T0 + 60_000)!;
+        s = must(s, 0, { t: 'next' });
+      }
+      expect(Math.min(...s.acted)).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...s.acted) - Math.min(...s.acted)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('a team with one player left: everyone may guess on its turn', () => {
+    let s = init(players(4), teams, 24, T0);
+    const mate = s.teamOf.findIndex((t, i) => t === s.team && i !== s.actor);
+    s = leave(s, mate, T0)!;
+    expect(s.phase).toBe('ready');
+    expect(openGuessing(publicView(s))).toBe(true);
+    s = must(must(s, s.actor, { t: 'start' }), s.actor, { t: 'got', by: null });
+    expect(s.teamScores[s.team]).toBe(1);
+  });
+});
+
+describe('act it out: who guessed it', () => {
+  const playing = (settings = ffa) => {
+    const s = init(players(4), settings, 3, T0);
+    return must(s, s.actor, { t: 'start' });
+  };
+  it('the clock cannot run out while the actor picks a ticket', () => {
+    const s = playing();
+    const w = must(s, s.actor, { t: 'got', by: null }, T0 + 59_000);
+    expect(tick(w, T0 + 61_000)).toBeNull();
+    const t = must(w, s.actor, { t: 'got', by: (s.actor + 1) % 4 }, T0 + 65_000);
+    expect(t.scores.reduce((a, b) => a + b)).toBe(2);
+    expect(t.best[s.actor]).toMatchObject({ ok: true, ms: 59_000, by: (s.actor + 1) % 4 });
+  });
+  it('"Back" goes on with the time that is left, and cannot stop the clock', () => {
+    const s = playing();
+    const w = must(s, s.actor, { t: 'got', by: null }, T0 + 20_000);
+    const b = must(w, s.actor, { t: 'back' }, T0 + 30_000);
+    expect(b.phase).toBe('play');
+    expect(publicView(b).timer!.limitMs).toBe(30_000);
+    expect(b.card).toBe(s.card);
+    expect(tick(b, T0 + 60_000)!.end).toBe('time');
+    const late = must(w, s.actor, { t: 'back' }, T0 + 61_000);
+    expect(late.phase).toBe('recap');
+    expect(late.scores.every((x) => x === 0)).toBe(true);
+  });
+  it('nobody named in time: the word is shown, no points', () => {
+    const s = playing();
+    const w = must(s, s.actor, { t: 'got', by: null }, T0 + 1000);
+    const t = tick(w, T0 + 1000 + WHO_MS)!;
+    expect(t.phase).toBe('recap');
+    expect(t.cards).toEqual([{ w: word(s), c: CARDS[s.card]!.c, r: 0, by: -1 }]);
+    expect(t.scores.every((x) => x === 0)).toBe(true);
+  });
+});
+
+describe('act it out: absent and leaving actors', () => {
+  const holders = (s: AState) => Array.from({ length: s.n }, (_, i) => i).filter((i) => privateView(s, i) !== null);
+
+  it('free-for-all: an actor who never looks is skipped, unseen card and all', () => {
+    const s = init(players(4), ffa, 9, T0);
+    const w = word(s);
+    const t = tick(s, T0 + READY_MS)!;
+    expect(t.phase).toBe('recap');
+    expect(t.end).toBe('away');
+    expect(JSON.stringify(publicView(t))).not.toContain(JSON.stringify(w));
+    expect(tick(t, T0 + READY_MS + RECAP_MS)!.actor).not.toBe(s.actor);
+  });
+
+  it('teams: a team-mate takes over with a new card; with nobody left to try the turn is skipped', () => {
+    let s = init(players(4), teams, 9, T0);
+    const { team, actor, card } = s;
+    s = tick(s, T0 + READY_MS)!;
+    expect([s.phase, s.team]).toEqual(['ready', team]);
+    expect(s.actor).not.toBe(actor);
+    expect(s.card).not.toBe(card);
+    expect(holders(s)).toEqual([s.actor]);
+    s = tick(s, T0 + 2 * READY_MS)!;
+    expect([s.phase, s.end]).toEqual(['recap', 'away']);
+  });
+
+  it('a match nobody plays still ends by itself', () => {
+    for (const set of [ffa, teams, { ...ffa, target: 5 as const, turns: 3 as const }]) {
+      let s = init(players(5), set, 10, T0);
+      let now = T0;
+      let guard = 0;
+      while (s.phase !== 'over' && guard++ < 200) {
+        now += 1000 * 60;
+        s = tick(s, now) ?? s;
+      }
+      expect(s.phase).toBe('over');
+      expect(summary(publicView(s)).outcome!.text).toBe('Nobody scored.');
+    }
+  });
+
+  it('the actor leaving at any moment ends or passes on the turn, and the prompt goes to nobody else', () => {
+    for (const set of [ffa, teams]) {
+      for (const stage of ['ready', 'here', 'play', 'who']) {
+        if (stage === 'who' && set.mode === 'teams') continue;
+        let s = init(players(6), set, 17, T0);
+        const old = s.actor;
+        const w = word(s);
+        if (stage === 'here') s = must(s, old, { t: 'here' });
+        if (stage === 'play' || stage === 'who') s = must(s, old, { t: 'start' });
+        if (stage === 'who') s = must(s, old, { t: 'got', by: null });
+        const t = leave(s, old, T0)!;
+        for (let seat = 0; seat < 6; seat++) expect(privateView(t, seat)?.w).not.toBe(w);
+        if (stage === 'ready' || stage === 'here') expect(JSON.stringify(publicView(t))).not.toContain(JSON.stringify(w));
+        expect(t.phase).toBe(set.mode === 'teams' && stage !== 'play' ? 'ready' : 'recap');
+        expect(t.clock.endsAt).not.toBeNull();
+        expect(privateView(t, old)).toBeNull();
+      }
+    }
+  });
+
+  it('target score with leavers: the rest still get equal turns, and a leaver cannot win', () => {
+    let s = init(players(4), { ...ffa, turns: 3, target: 5 }, 12, T0);
+    const star = s.order[0]!;
+    // Every scene is guessed by the first actor, who races ahead and then leaves.
+    while (s.scores[star]! < 5) {
+      s = must(s, s.actor, { t: 'start' });
+      s = guessed(s, s.actor === star ? s.order[1]! : star);
+      if (s.scores[star]! < 5) s = must(s, 0, { t: 'next' });
+    }
+    expect(s.final).toBe(false);
+    s = leave(s, star, T0)!;
+    expect(s.final).toBe(false); // the leader is gone: play on
+    const left = s.order.slice(1);
+    while (s.phase !== 'over') {
+      if (s.phase === 'ready') s = must(s, s.actor, { t: 'start' });
+      if (s.phase === 'play') s = guessed(s, left.find((x) => x !== s.actor)!);
+      if (s.final) expect(new Set(left.map((x) => s.acted[x])).size).toBe(1);
+      s = must(s, left[0]!, { t: 'next' });
+    }
+    expect(summary(publicView(s)).outcome!.winners).not.toContain(star);
+  });
+
+  it('the last player of a round leaves during the recap: the match is decided then', () => {
+    let s = init(players(4), { ...teams, target: 5, turns: 3 }, 22, T0);
+    s = must(s, s.actor, { t: 'start' });
+    for (let i = 0; i < 5; i++) s = must(s, s.actor, { t: 'got', by: null });
+    s = tick(s, T0 + 60_000)!;
+    const others = s.teamOf.map((t, i) => (t !== s.team ? i : -1)).filter((i) => i >= 0);
+    s = leave(leave(s, others[0]!, T0)!, others[1]!, T0)!;
+    expect(s.phase).toBe('over');
+    expect(summary(publicView(s)).outcome!.text).toBe('Too few players left to go on. Top score: 5 points.');
+  });
+  it('hanging up after the last scene does not cost the win', () => {
+    let s = init(players(3), ffa, 12, T0);
+    while (!s.final) {
+      if (s.phase === 'recap') s = must(s, 0, { t: 'next' });
+      s = guessed(must(s, s.actor, { t: 'start' }), s.actor === 0 ? 1 : 0);
+    }
+    const before = winners(publicView(s));
+    s = leave(s, 0, T0)!;
+    s = must(s, 1, { t: 'next' });
+    expect(before).toContain(0);
+    expect(summary(publicView(s)).outcome!.winners).toEqual(before);
   });
 });
 
@@ -235,6 +440,10 @@ describe('act it out views', () => {
     bad((v) => (v.pub.card = { cat: 99, words: 1 }));
     bad((v) => (v.pub.cards = [{ w: 'x', c: 0, r: 5, by: -1 }]));
     bad((v) => (v.pub.cards = Array(61).fill({ w: 'x', c: 0, r: 0, by: -1 })));
+    bad((v) => (v.pub.end = 'boom'));
+    bad((v) => (v.pub.early = [true]));
+    bad((v) => (v.pub.next = 40));
+    bad((v) => (v.pub.best = [null]));
     bad((v) => (v.pub.timer = { n: -1, limitMs: 5 }));
     bad((v) => (v.priv = { w: '', c: 0 }));
     bad((v) => (v.priv = { w: 'x', c: 99 }));
@@ -315,7 +524,10 @@ describe('act it out full matches (MatchRunner, manual mode)', () => {
             } else if (s.turn % 3 === 2) {
               clock += 61_000;
               r.tick();
-            } else expect(r.submit(s.actor, { t: 'got', by: (s.actor + 1) % n })).toBe(true);
+            } else expect(r.submit(s.actor, { t: 'got', by: null })).toBe(true);
+            break;
+          case 'who':
+            expect(r.submit(s.actor, { t: 'got', by: (s.actor + 1) % n })).toBe(true);
             break;
           case 'recap':
             expect(r.submit(1 % n, { t: 'next' })).toBe(true);
@@ -326,6 +538,9 @@ describe('act it out full matches (MatchRunner, manual mode)', () => {
       }
       expect(r.over).toBe(true);
       expect(r.summary().outcome!.winners.length).toBeGreaterThan(0);
+      const end = JSON.parse(JSON.stringify(r.view(0)));
+      expect(end.pub.best.some(Boolean)).toBe(true); // the closing credits have something to show
+      expect(parseView(end)).toEqual(end);
       for (let seat = 0; seat < n; seat++) expect(r.view(seat).priv).toBeNull();
       r.stop();
     });
