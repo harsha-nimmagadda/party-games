@@ -1,0 +1,323 @@
+/* Forbidden Words, "Red Tape": olive office, manila files, black bars, one red button. Everything is scoped. */
+html[data-game="forbidden-words"] {
+  --bg: #2f4236; --bg-2: #26372d; --panel: #26372d; --panel-2: #33493c; --panel-solid: #26372d; --input-bg: #1b2820;
+  --border: #8f9a72; --border-soft: rgba(233, 219, 178, .28);
+  --text: #f6ecd2; --dim: #d3cba8; --accent: #e9c46a; --accent-ink: #1d1b16;
+  --pink: #e02d33; --cyan: #e9c46a; --lime: #e9c46a; --good: #b9d59a; --danger: #ffb3a6; --warn: #f3cf78;
+  --font: 'Courier Prime', 'Courier New', monospace; --font-display: 'Anton', Impact, 'Arial Narrow', sans-serif;
+  --radius: 4px; --shadow: 0 4px 10px rgba(10, 16, 12, .35);
+  --fw-ink: #1d1b16; --fw-manila: #efe3c4; --fw-red: #c81f27; --fw-green: #22562f;
+}
+html[data-game="forbidden-words"] body {
+  background-color: #2f4236;
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 3px), linear-gradient(#35493c, #28392f);
+  background-size: auto; background-attachment: scroll;
+}
+html[data-game="forbidden-words"] ::placeholder { color: #aeb08c; }
+html[data-game="forbidden-words"] h1, html[data-game="forbidden-words"] h2, html[data-game="forbidden-words"] h3 { font-weight: 400; letter-spacing: .02em; }
+html[data-game="forbidden-words"] :focus-visible { outline: 3px solid #fff3c4; outline-offset: 2px; }
+
+/* ---- shell ---- */
+html[data-game="forbidden-words"] .btn { border: 2px solid var(--fw-ink); border-radius: 4px; background: var(--fw-manila); color: var(--fw-ink); font-weight: 700; box-shadow: 0 3px 0 #14120e; }
+html[data-game="forbidden-words"] .btn:hover:not(:disabled) { background: #f8efd6; border-color: var(--fw-ink); }
+html[data-game="forbidden-words"] .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #14120e; }
+html[data-game="forbidden-words"] .btn.primary { background: #e9c46a; color: var(--fw-ink); border-color: var(--fw-ink); box-shadow: 0 3px 0 #14120e; }
+html[data-game="forbidden-words"] .btn.primary:hover:not(:disabled) { background: #f3d27e; filter: none; }
+html[data-game="forbidden-words"] .btn.good { background: #22562f; color: #fff8e4; border-color: #14120e; box-shadow: 0 3px 0 #14120e; }
+html[data-game="forbidden-words"] .btn.good:hover:not(:disabled) { background: #2a6839; }
+html[data-game="forbidden-words"] .btn.danger { background: #c81f27; color: #fff; border-color: #14120e; }
+html[data-game="forbidden-words"] .btn.danger:hover:not(:disabled) { background: #d92a32; border-color: #14120e; }
+html[data-game="forbidden-words"] .btn.ghost { background: transparent; border-color: transparent; color: inherit; box-shadow: none; text-decoration: underline; }
+html[data-game="forbidden-words"] .btn.small, html[data-game="forbidden-words"] .btn.tiny { min-height: 44px; font-size: .95rem; }
+html[data-game="forbidden-words"] .btn.tiny { min-width: 44px; }
+html[data-game="forbidden-words"] .btn.big { border-radius: 4px; min-height: 58px; }
+html[data-game="forbidden-words"] .btn.big .big-main { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; letter-spacing: .03em; line-height: 1.1; }
+html[data-game="forbidden-words"] .btn:disabled { opacity: 1; background: #a9a27f; color: #37331f; box-shadow: none; }
+html[data-game="forbidden-words"] .big-sub { font-size: .85rem; font-weight: 700; opacity: 1; }
+html[data-game="forbidden-words"] .icon-btn { width: 44px; height: 44px; border-radius: 4px; border: 2px solid #14120e; background: var(--fw-manila); color: var(--fw-ink); font-weight: 700; }
+html[data-game="forbidden-words"] .icon-btn:hover { background: #f8efd6; border-color: #14120e; }
+html[data-game="forbidden-words"] .mbar { background: #1f2d25; border-bottom: 3px solid #c81f27; padding-bottom: 7px; }
+html[data-game="forbidden-words"] .mbar-title h2 { font-weight: 400; color: var(--text); letter-spacing: .04em; }
+html[data-game="forbidden-words"] .strip { padding: 7px 10px 3px; }
+html[data-game="forbidden-words"] .chip { border-radius: 3px; background: #1f2d25; border: 2px solid transparent; border-bottom-color: var(--ink); font-size: .85rem; }
+html[data-game="forbidden-words"] .chip.me { border-color: rgba(246, 236, 210, .45); border-bottom-color: var(--ink); }
+html[data-game="forbidden-words"] .chip.active { background: #46604f; border-color: var(--ink); transform: none; }
+html[data-game="forbidden-words"] .chip-name { font-weight: 700; }
+html[data-game="forbidden-words"] .chip-score { color: var(--text); font-weight: 700; }
+html[data-game="forbidden-words"] .chip.gone { opacity: .6; }
+html[data-game="forbidden-words"] .chip.won { background: #e9c46a; color: var(--fw-ink); }
+html[data-game="forbidden-words"] .chip.won .chip-score { color: var(--fw-ink); }
+html[data-game="forbidden-words"] .chip .avatar { background: var(--ink) !important; }
+html[data-game="forbidden-words"] .avatar { border-radius: 3px; color: var(--fw-ink); font-weight: 700; box-shadow: none; }
+html[data-game="forbidden-words"] .av-xl { border-radius: 4px; }
+html[data-game="forbidden-words"] .banner { background: #1f2d25; color: var(--accent); font-weight: 700; }
+html[data-game="forbidden-words"] .vote-note { background: #1f2d25; color: var(--accent); font-weight: 700; padding-top: 8px; }
+html[data-game="forbidden-words"] .turn-banner { border: 5px solid #c81f27; border-radius: 6px; background: var(--fw-manila); color: #a8141c; font-weight: 400; text-transform: uppercase; letter-spacing: .04em; padding: 6px 22px; }
+html[data-game="forbidden-words"] .curtain { background: #2f4236; }
+html[data-game="forbidden-words"] .curtain-card { background: var(--fw-manila); color: var(--fw-ink); border: 2px solid #14120e; border-radius: 4px; }
+html[data-game="forbidden-words"] .curtain-big { color: var(--fw-ink); font-weight: 400; }
+html[data-game="forbidden-words"] .curtain-big b { color: #a8141c !important; font-weight: 400; }
+html[data-game="forbidden-words"] .curtain-card .dim { color: #4b4229; }
+html[data-game="forbidden-words"] .backdrop { background: rgba(14, 20, 16, .8); }
+html[data-game="forbidden-words"] .modal { background: #2f4236; border: 2px solid #14120e; border-top: 8px solid #c81f27; border-radius: 4px; }
+html[data-game="forbidden-words"] .backdrop.sheet .modal { border-radius: 4px 4px 0 0; }
+html[data-game="forbidden-words"] .strip.many .chip .avatar { font-size: .72rem; }
+html[data-game="forbidden-words"] .modal-title { color: var(--text); font-weight: 400; line-height: 1.1; }
+html[data-game="forbidden-words"] .modal-close { width: 44px; height: 44px; border-radius: 4px; border: 2px solid var(--border); font-size: 1.5rem; line-height: 1; }
+html[data-game="forbidden-words"] .modal-foot .btn { flex: 1; }
+html[data-game="forbidden-words"] .panel, html[data-game="forbidden-words"] .chat, html[data-game="forbidden-words"] .slot { background: #26372d; border: 1px solid rgba(233, 219, 178, .35); }
+html[data-game="forbidden-words"] .slot { border-left: 6px solid var(--ink); border-radius: 4px; }
+html[data-game="forbidden-words"] .tag { font-size: .82rem; border-radius: 3px; background: #1b2820; color: var(--dim); font-weight: 700; }
+html[data-game="forbidden-words"] .tag.ok { background: #1d4728; color: #dff0c8; }
+html[data-game="forbidden-words"] .tag.wait { background: #4e3d12; color: #ffe09a; }
+html[data-game="forbidden-words"] .tag.voice { background: #1b2820; color: var(--accent); }
+html[data-game="forbidden-words"] .field-label, html[data-game="forbidden-words"] .sub { color: var(--accent); font-size: .92rem; letter-spacing: .03em; font-weight: 700; }
+html[data-game="forbidden-words"] .seg { border-radius: 4px; background: #1b2820; border: 2px solid #6e7a5a; }
+html[data-game="forbidden-words"] .seg-main { font-weight: 700; }
+html[data-game="forbidden-words"] .seg-sub, html[data-game="forbidden-words"] .toggle-text small, html[data-game="forbidden-words"] .fold-line, html[data-game="forbidden-words"] .slot-ctl.dim, html[data-game="forbidden-words"] .mesh-stats { font-size: .85rem; color: var(--dim); }
+html[data-game="forbidden-words"] .seg.on { background: var(--fw-manila); border-color: #14120e; color: var(--fw-ink); }
+html[data-game="forbidden-words"] .seg.on .seg-sub { color: var(--fw-ink); opacity: 1; }
+html[data-game="forbidden-words"] .seg.on .seg-main::before { content: '✓ '; color: #22562f; }
+html[data-game="forbidden-words"] .seg:disabled:not(.on) { opacity: .75; }
+html[data-game="forbidden-words"] .switch { background: #1b2820; border-color: #8f9a72; border-radius: 4px; }
+html[data-game="forbidden-words"] .switch::after { border-radius: 2px; background: #d3cba8; }
+html[data-game="forbidden-words"] .toggle input:checked + .switch { background: #c81f27; border-color: #14120e; }
+html[data-game="forbidden-words"] .name-input, html[data-game="forbidden-words"] .code-input, html[data-game="forbidden-words"] .seat-name, html[data-game="forbidden-words"] .game-select, html[data-game="forbidden-words"] .seat-kind, html[data-game="forbidden-words"] .chat-input, html[data-game="forbidden-words"] .tiny-select { background: #1b2820; border: 2px solid #8f9a72; border-radius: 4px; min-height: 46px; font-weight: 700; }
+html[data-game="forbidden-words"] .name-input:focus, html[data-game="forbidden-words"] .code-input:focus, html[data-game="forbidden-words"] .seat-name:focus, html[data-game="forbidden-words"] .game-select:focus, html[data-game="forbidden-words"] .chat-input:focus, html[data-game="forbidden-words"] .seat-kind:focus, html[data-game="forbidden-words"] .tiny-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(233, 196, 106, .3); }
+html[data-game="forbidden-words"] .room-code { color: var(--accent); font-weight: 400; text-shadow: none; }
+html[data-game="forbidden-words"] .lobby-actions { background: #1f2d25; border-top: 3px solid #c81f27; }
+html[data-game="forbidden-words"] .toast { border-radius: 4px; border-color: #14120e; border-left-color: #c81f27; background: var(--fw-manila); color: var(--fw-ink); }
+html[data-game="forbidden-words"] .badge-count { background: #c81f27; }
+html[data-game="forbidden-words"] .spinner { border-color: rgba(233, 196, 106, .25); border-top-color: var(--accent); }
+html[data-game="forbidden-words"] .rules { font-size: .98rem; line-height: 1.4; }
+html[data-game="forbidden-words"] .rules li::marker { color: var(--accent); content: '§ '; }
+html[data-game="forbidden-words"] .result-text { font-size: 1rem; line-height: 1.35; }
+html[data-game="forbidden-words"] .chat.in-game { background: #26372d; }
+html[data-game="forbidden-words"] .chat-close { width: 44px; height: 44px; }
+html[data-game="forbidden-words"] .confetti i { border-radius: 0 !important; background: #efe3c4 !important; }
+html[data-game="forbidden-words"] .confetti i:nth-child(3n) { background: #c81f27 !important; }
+html[data-game="forbidden-words"] .confetti i:nth-child(4n) { background: #e9c46a !important; }
+
+/* ---- start page ---- */
+html[data-game="forbidden-words"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 12px; }
+html[data-game="forbidden-words"] .gamepage-blurb { text-align: center; font-size: 1.02rem; }
+html[data-game="forbidden-words"] .fw-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+html[data-game="forbidden-words"] .fw-hero-art { width: min(100%, 480px); }
+html[data-game="forbidden-words"] .fw-hero-art svg { display: block; width: 100%; height: auto; overflow: hidden; }
+html[data-game="forbidden-words"] .fw-h-dome { animation: forbidden-words-press .5s ease-in-out .7s 2; }
+@keyframes forbidden-words-press { 40%, 60% { transform: translateY(12px); } }
+html[data-game="forbidden-words"] .fw-hero-guide { width: 100%; display: flex; justify-content: center; }
+html[data-game="forbidden-words"] .fw-guide { width: 100%; background: var(--fw-manila); color: var(--fw-ink); border: 2px solid #14120e; padding: 12px; margin-bottom: 10px; }
+html[data-game="forbidden-words"] .fw-g-main { display: flex; gap: 14px; align-items: center; min-height: 118px; }
+html[data-game="forbidden-words"] .fw-g-art { flex: 0 0 104px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+html[data-game="forbidden-words"] .fw-g-word { font-family: var(--font-display); font-weight: 400; text-transform: uppercase; font-size: 1.6rem; line-height: 1.1; }
+html[data-game="forbidden-words"] .fw-g-bar { width: 100%; text-align: center; background: var(--fw-ink); color: #f6ecd2; font-weight: 700; text-transform: uppercase; padding: 2px 0; }
+html[data-game="forbidden-words"] .fw-g-buzz { width: 88px; height: 88px; border-radius: 50%; background: #d3232a; color: #fff; border: 6px solid #14120e; display: grid; place-items: center; font-family: var(--font-display); text-transform: uppercase; font-size: 1.5rem; }
+html[data-game="forbidden-words"] .fw-g-text { flex: 1; min-width: 0; }
+html[data-game="forbidden-words"] .fw-guide h3 { font-size: 1.2rem; }
+html[data-game="forbidden-words"] .fw-guide p { margin: 4px 0 0; line-height: 1.3; font-size: .95rem; }
+html[data-game="forbidden-words"] .fw-g-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+html[data-game="forbidden-words"] .fw-g-count { margin-right: auto; font-weight: 700; }
+
+/* ---- match frame ---- */
+html[data-game="forbidden-words"] .fw { flex: 1; min-height: 0; width: 100%; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
+html[data-game="forbidden-words"] .fw-top { flex: none; display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 4px; min-height: 0; }
+html[data-game="forbidden-words"] .fw-line { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: .92rem; }
+html[data-game="forbidden-words"] .fw-round { color: var(--accent); }
+html[data-game="forbidden-words"] .fw-phase { color: var(--dim); }
+/* The clock: red tape pulled back towards the roll on its left. */
+html[data-game="forbidden-words"] .fw-tape { display: flex; align-items: center; gap: 8px; height: 30px; }
+html[data-game="forbidden-words"] .fw-tape-track { position: relative; flex: 1; height: 20px; overflow: hidden; background: #1b2820; border: 1px solid #14120e; }
+html[data-game="forbidden-words"] .fw-tape-strip { position: absolute; inset: 0; background: linear-gradient(rgba(255, 255, 255, .28) 0 2px, transparent 2px 16px, rgba(0, 0, 0, .25) 16px), repeating-linear-gradient(115deg, #c81f27 0 26px, #b0161e 26px 28px); border-right: 4px double #ffd9c9; transition: transform .25s linear; will-change: transform; }
+html[data-game="forbidden-words"] .fw-tape.quiet .fw-tape-strip { background: #8f9a72; }
+html[data-game="forbidden-words"] .fw-tape .pk-cd { flex: none; min-width: 3.1ch; max-width: none; margin: 0; }
+html[data-game="forbidden-words"] .fw-tape .pk-cd-bar { display: none; }
+html[data-game="forbidden-words"] .fw-tape .pk-cd-text { font-family: var(--font-display); font-weight: 400; font-size: 1.45rem; line-height: 1; min-width: 0; width: 100%; letter-spacing: .02em; }
+html[data-game="forbidden-words"] .fw-tape .pk-cd.low .pk-cd-text { color: #ffb3a6; }
+html[data-game="forbidden-words"] .fw-plates { flex: none; display: flex; gap: 8px; }
+html[data-game="forbidden-words"] .fw-plate { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 3px 9px; background: #1f2d25; border: 2px solid transparent; border-left: 5px solid var(--tc); color: var(--text); min-height: 42px; }
+html[data-game="forbidden-words"] .fw-plate.on { background: var(--tc); color: var(--fw-ink); border-color: var(--tc); }
+html[data-game="forbidden-words"] .fw-plate .fw-mark { color: var(--tc); }
+html[data-game="forbidden-words"] .fw-plate.on .fw-mark { color: var(--fw-ink); }
+html[data-game="forbidden-words"] .fw-plate-n { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 700; font-size: .92rem; line-height: 1.1; }
+@media (max-width: 400px) { html[data-game="forbidden-words"] .fw-plate { padding: 3px 7px; gap: 5px; } html[data-game="forbidden-words"] .fw-plate-n { font-size: .86rem; } }
+html[data-game="forbidden-words"] .fw-plate-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="forbidden-words"] .fw-plate small { font-size: .78rem; font-weight: 400; min-height: 1.1em; }
+html[data-game="forbidden-words"] .fw-plate b { font-family: var(--font-display); font-weight: 400; font-size: 1.6rem; line-height: 1; }
+html[data-game="forbidden-words"] .fw-mark { flex: none; display: inline-flex; width: 1.3em; height: 1.3em; }
+html[data-game="forbidden-words"] .fw-mark svg { width: 100%; height: 100%; }
+html[data-game="forbidden-words"] .fw-tl { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+html[data-game="forbidden-words"] .fw-main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: #8f9a72 transparent; }
+html[data-game="forbidden-words"] .fw-foot { flex: none; display: flex; flex-direction: column; gap: 8px; }
+html[data-game="forbidden-words"] .fw-note, html[data-game="forbidden-words"] .fw-hint, html[data-game="forbidden-words"] .fw-tally, html[data-game="forbidden-words"] .fw-wait { margin: 0; text-align: center; line-height: 1.35; }
+html[data-game="forbidden-words"] .fw-note, html[data-game="forbidden-words"] .fw-hint { color: var(--dim); font-size: .95rem; }
+html[data-game="forbidden-words"] .fw-wait { padding: 12px 0; font-weight: 700; color: var(--accent); }
+html[data-game="forbidden-words"] .fw-tally { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 16px; font-weight: 700; }
+html[data-game="forbidden-words"] .fw-news { margin: 0; padding: 7px 10px; background: #1f2d25; border-left: 5px solid #e9c46a; font-weight: 700; line-height: 1.3; font-size: .95rem; }
+
+/* ---- the file ---- */
+html[data-game="forbidden-words"] .fw-file { position: relative; flex: none; background: var(--fw-manila); color: var(--fw-ink); border: 1px solid #14120e; box-shadow: 3px 4px 0 #b9a878, 4px 5px 0 #14120e; margin: 0 5px 6px 1px; padding: 0 12px 12px; text-align: center; animation: forbidden-words-file .2s ease-out; }
+@keyframes forbidden-words-file { from { transform: translateY(10px) rotate(-.8deg); } }
+html[data-game="forbidden-words"] .fw-last { display: flex; align-items: center; gap: 9px; height: 38px; margin: 0 -12px; padding: 0 12px; background: #dccda1; border-bottom: 1px dashed #6d5f38; font-weight: 700; font-size: .95rem; text-align: left; overflow: hidden; }
+html[data-game="forbidden-words"] .fw-last-w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="forbidden-words"] .fw-last b { font-family: var(--font-display); font-weight: 400; font-size: 1.2rem; }
+html[data-game="forbidden-words"] .fw-file-label { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 9px 0 0; font-weight: 700; font-size: .92rem; color: #4b4229; }
+html[data-game="forbidden-words"] .fw-file-label .fw-mark { color: var(--fw-ink); }
+html[data-game="forbidden-words"] .fw-word { font-family: var(--font-display); font-weight: 400; text-transform: uppercase; font-size: clamp(2.3rem, 13vw, 3.7rem); line-height: 1.08; margin: 1px 0 8px; letter-spacing: .015em; overflow-wrap: anywhere; }
+html[data-game="forbidden-words"] .fw-word.l { font-size: clamp(1.9rem, 9.6vw, 3.1rem); }
+html[data-game="forbidden-words"] .fw-word.xl { font-size: clamp(1.6rem, 7.6vw, 2.8rem); }
+/* Redaction as a style: the words stay perfectly readable on the bars. */
+html[data-game="forbidden-words"] .fw-bars { list-style: none; margin: 0 auto; padding: 0; display: flex; flex-direction: column; gap: 5px; max-width: 400px; }
+html[data-game="forbidden-words"] .fw-bars li { background: #1d1b16; color: #fff8e4; font-weight: 700; font-size: clamp(1.05rem, 5vw, 1.3rem); line-height: 1.1; text-transform: uppercase; letter-spacing: .06em; padding: 7px 8px 5px; overflow-wrap: anywhere; clip-path: polygon(0 6%, 1% 0, 99% 3%, 100% 0, 99.4% 50%, 100% 97%, 98% 100%, 1% 96%, 0 100%, .7% 45%); }
+html[data-game="forbidden-words"] .fw-stamp { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 2.5px solid currentColor; border-radius: 4px; font-family: var(--font-display); font-size: 1rem; line-height: 1.25; text-transform: uppercase; letter-spacing: .05em; transform: rotate(-3deg); color: #5a4d2a; }
+html[data-game="forbidden-words"] .fw-stamp i { font-style: normal; font-family: var(--font); font-weight: 700; }
+html[data-game="forbidden-words"] .fw-stamp.r0 { color: #22562f; }
+html[data-game="forbidden-words"] .fw-stamp.r2 { color: #a8141c; }
+html[data-game="forbidden-words"] .fw-stamp.hit { animation: forbidden-words-stamp .22s cubic-bezier(.5, 0, .9, .5); }
+@keyframes forbidden-words-stamp { from { transform: scale(2.1) rotate(8deg); opacity: 0; } 80% { transform: scale(.94) rotate(-3deg); opacity: 1; } }
+html[data-game="forbidden-words"] .jolt .fw-last { background: #c81f27; color: #fff; }
+html[data-game="forbidden-words"] .jolt .fw-last .fw-stamp { color: #fff; }
+html[data-game="forbidden-words"] .jolt .fw-main { animation: forbidden-words-jolt .32s linear; }
+@keyframes forbidden-words-jolt { 20% { transform: translateX(-4px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
+
+/* memo (before a turn), verdict (after it), shut folder (for guessers) */
+html[data-game="forbidden-words"] .fw-memo { padding-top: 4px; }
+html[data-game="forbidden-words"] .fw-memo-r { margin: -6px 0 6px; font-weight: 700; }
+html[data-game="forbidden-words"] .fw-memo-t { margin: 0; line-height: 1.35; font-size: 1rem; }
+html[data-game="forbidden-words"] .fw-shut { background: #d9c795; padding: 6px 12px 14px; margin-top: 16px; }
+html[data-game="forbidden-words"] .fw-shut::before { content: ''; position: absolute; left: -1px; top: -13px; width: 38%; height: 13px; background: #d9c795; border: 1px solid #14120e; border-bottom: 0; }
+html[data-game="forbidden-words"] .fw-shut::after { content: ''; position: absolute; left: 0; right: 0; bottom: 6px; height: 7px; background: #c81f27; }
+html[data-game="forbidden-words"] .fw-shut-w { margin: -2px 0 8px; font-size: 1.05rem; }
+html[data-game="forbidden-words"] .fw-count { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 700; }
+html[data-game="forbidden-words"] .fw-count b { font-family: var(--font-display); font-weight: 400; font-size: 3.4rem; line-height: 1.05; color: var(--accent); }
+html[data-game="forbidden-words"] .fw-count span { max-width: 9em; line-height: 1.2; }
+
+html[data-game="forbidden-words"] .fw-slips { list-style: none; margin: 0; padding: 0 0 4px; display: flex; flex-direction: column; gap: 5px; }
+html[data-game="forbidden-words"] .fw-slip { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px; background: var(--fw-manila); color: var(--fw-ink); border-left: 5px solid #8d7c50; }
+html[data-game="forbidden-words"] .fw-slip.r0 { border-left-color: #22562f; }
+html[data-game="forbidden-words"] .fw-slip.r2 { border-left-color: #c81f27; }
+html[data-game="forbidden-words"] .fw-slip-w { flex: 1; min-width: 0; font-weight: 700; text-transform: uppercase; line-height: 1.1; overflow-wrap: anywhere; }
+html[data-game="forbidden-words"] .fw-slip b { font-family: var(--font-display); font-weight: 400; font-size: 1.15rem; min-width: 1.5em; text-align: right; }
+html[data-game="forbidden-words"] .fw-slips.in .fw-slip { animation: forbidden-words-in .22s ease-out var(--d, 0ms) both; }
+html[data-game="forbidden-words"] .fw-slip.new { animation: forbidden-words-in .22s ease-out; }
+html[data-game="forbidden-words"] .fw-slip.new .fw-stamp { animation: forbidden-words-stamp .22s cubic-bezier(.5, 0, .9, .5); }
+@keyframes forbidden-words-in { from { transform: translateX(-14px); opacity: 0; } }
+
+html[data-game="forbidden-words"] .fw-rosters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html[data-game="forbidden-words"] .fw-roster { min-width: 0; background: #26372d; border-top: 5px solid var(--tc); padding: 7px 8px 9px; }
+html[data-game="forbidden-words"] .fw-roster h4 { margin: 0 0 6px; font-size: .95rem; color: var(--tc); }
+html[data-game="forbidden-words"] .fw-roster ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+html[data-game="forbidden-words"] .fw-roster li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 7px; font-size: .92rem; line-height: 1.1; }
+html[data-game="forbidden-words"] .fw-roster li > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="forbidden-words"] .fw-roster li .avatar { grid-row: span 2; }
+html[data-game="forbidden-words"] .fw-roster li:not(:has(em)) .avatar { grid-row: auto; }
+html[data-game="forbidden-words"] .fw-roster em { grid-column: 2; font-style: normal; font-size: .8rem; color: var(--accent); }
+html[data-game="forbidden-words"] .fw-roster .desc > span:nth-child(2) { font-weight: 700; }
+html[data-game="forbidden-words"] .fw-roster .gone > span:nth-child(2) { text-decoration: line-through; color: var(--dim); }
+
+/* ---- hands on the desk ---- */
+html[data-game="forbidden-words"] .fw-pair { display: flex; gap: 10px; }
+html[data-game="forbidden-words"] .fw-pair > * { flex: 1 1 0; min-width: 0; }
+html[data-game="forbidden-words"] .fw-pair > .good { flex-grow: 1.5; }
+html[data-game="forbidden-words"] .fw-zone-l { display: block; margin-bottom: 5px; text-align: center; font-size: .92rem; line-height: 1.2; }
+html[data-game="forbidden-words"] .fw-zone-l:empty { display: none; }
+html[data-game="forbidden-words"] .fw-buzz { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100%; padding: 8px 10px 7px; border: 2px solid #14120e; border-radius: 6px; color: #fff8e4; background: repeating-linear-gradient(135deg, #e9c46a 0 12px, #1d1b16 12px 24px) top / 100% 6px no-repeat, #1d1b16; }
+html[data-game="forbidden-words"] .fw-buzz-ring { display: block; width: min(100%, 330px); padding: 0 5px 5px; border-radius: 999px; background: #e9c46a; }
+html[data-game="forbidden-words"] .fw-buzz-dome { display: grid; place-items: center; height: clamp(62px, 12dvh, 150px); border-radius: 999px; background: radial-gradient(ellipse 60% 26% at 50% 16%, rgba(255, 255, 255, .34), transparent), #d3232a; box-shadow: 0 10px 0 #870d13; transform: translateY(-9px); transition: transform .09s ease-out, box-shadow .09s ease-out; }
+html[data-game="forbidden-words"] .fw-buzz-dome b { font-family: var(--font-display); font-weight: 400; text-transform: uppercase; letter-spacing: .06em; font-size: clamp(2rem, 6dvh, 4.4rem); line-height: 1; }
+html[data-game="forbidden-words"] .fw-buzz:active:not(:disabled) .fw-buzz-dome, html[data-game="forbidden-words"] .fw-buzz.down .fw-buzz-dome { transform: translateY(0); box-shadow: 0 1px 0 #870d13; }
+html[data-game="forbidden-words"] .fw-buzz.down .fw-buzz-dome { background: #8a2226; }
+html[data-game="forbidden-words"] .fw-buzz small { font-size: .9rem; font-weight: 700; line-height: 1.15; min-height: 1.15em; }
+html[data-game="forbidden-words"] .fw-buzz { margin-top: 0; padding-top: 18px; }
+
+/* ---- case file ---- */
+html[data-game="forbidden-words"] .fw-results { display: flex; flex-direction: column; gap: 8px; }
+html[data-game="forbidden-words"] .fw-final { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html[data-game="forbidden-words"] .fw-final-t { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; background: #1f2d25; border: 2px solid var(--tc); color: var(--text); }
+html[data-game="forbidden-words"] .fw-final-t.won { background: var(--tc); color: var(--fw-ink); }
+html[data-game="forbidden-words"] .fw-final-t .fw-tl { color: inherit; font-size: .95rem; }
+html[data-game="forbidden-words"] .fw-final-t b { font-family: var(--font-display); font-weight: 400; font-size: 2.6rem; line-height: 1.1; }
+html[data-game="forbidden-words"] .fw-final-t small { font-size: .85rem; font-weight: 700; }
+html[data-game="forbidden-words"] .fw-h { font-size: 1.15rem; margin-top: 4px; }
+html[data-game="forbidden-words"] .fw-case { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px; align-items: start; }
+html[data-game="forbidden-words"] .fw-page { background: var(--fw-manila); color: var(--fw-ink); padding: 8px 10px; border-left: 5px solid #8d7c50; }
+html[data-game="forbidden-words"] .fw-page h3 { display: flex; align-items: center; gap: 7px; font-size: 1.15rem; padding-bottom: 4px; border-bottom: 1px dashed #6d5f38; }
+html[data-game="forbidden-words"] .fw-page-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="forbidden-words"] .fw-page h3 b { font-family: var(--font); font-size: .95rem; }
+html[data-game="forbidden-words"] .fw-page-r { margin: 5px 0 0; font-size: .92rem; line-height: 1.3; }
+html[data-game="forbidden-words"] .fw-page-r strong { margin-right: 8px; }
+html[data-game="forbidden-words"] .fw-page-r strong i { font-style: normal; margin-right: 4px; }
+html[data-game="forbidden-words"] .fw-page-r.r0 strong { color: #22562f; }
+html[data-game="forbidden-words"] .fw-page-r.r2 strong { color: #a8141c; }
+
+/* ---- room to work ---- */
+@media (max-height: 760px) and (orientation: portrait) {
+  /* The plates and rosters already say who is who: the file and the button need the space. */
+  html[data-game="forbidden-words"] .match:has(.fw:is([data-phase="turn"], [data-phase="ready"])) .strip { display: none; }
+}
+@media (max-height: 720px) and (orientation: portrait) {
+  html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-top { flex-direction: row; align-items: center; gap: 10px; }
+  html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-phase { display: none; }
+  html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-tape { flex: 1; height: 26px; }
+  html[data-game="forbidden-words"] .fw[data-role="opp"][data-phase="turn"] .fw-hint { display: none; }
+  html[data-game="forbidden-words"] .fw[data-role="opp"][data-phase="turn"] .fw-bars { gap: 4px; }
+  html[data-game="forbidden-words"] .fw[data-role="opp"][data-phase="turn"] .fw-bars li { padding: 5px 8px 3px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] { gap: 6px; padding-top: 4px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-plate { min-height: 36px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-file { padding-bottom: 7px; margin-bottom: 5px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-last { height: 32px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-file-label { margin-top: 4px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-word { font-size: 2.1rem; margin-bottom: 3px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-word.l { font-size: 1.85rem; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-word.xl { font-size: 1.55rem; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"] .fw-bars { gap: 3px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"] .fw-bars li { font-size: 1.02rem; padding: 4px 8px 2px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .btn.big { min-height: 48px; padding: 3px 8px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-zone-l { margin-bottom: 3px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-foot { gap: 7px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-buzz { padding: 15px 8px 5px; gap: 3px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .fw-buzz-dome { height: clamp(56px, calc(100dvh - 556px), 130px); }
+}
+@media (max-height: 595px) and (orientation: portrait) {
+  html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-zone-l, html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-plate small, html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-tally { display: none; }
+  html[data-game="forbidden-words"] .fw[data-phase="turn"] .fw-plate { min-height: 30px !important; }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  html[data-game="forbidden-words"] .fw { max-width: 1000px; display: grid; gap: 12px 20px; grid-template: 'top top' auto 'plates plates' auto 'main foot' minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); padding-top: 14px; }
+  html[data-game="forbidden-words"] .fw:has(> .fw-foot[hidden]) { grid-template: 'top' auto 'plates' auto 'main' minmax(0, 1fr) / minmax(0, 1fr); max-width: 760px; }
+  html[data-game="forbidden-words"] .fw-top { grid-area: top; } html[data-game="forbidden-words"] .fw-plates { grid-area: plates; } html[data-game="forbidden-words"] .fw-main { grid-area: main; } html[data-game="forbidden-words"] .fw-foot { grid-area: foot; padding-top: 2px; }
+  html[data-game="forbidden-words"] .fw-plate { min-height: 58px; font-size: 1.1rem; }
+  html[data-game="forbidden-words"] .fw-foot .btn.big { min-height: 92px; } html[data-game="forbidden-words"] .fw-foot .btn.big .big-main { font-size: 1.9rem; } html[data-game="forbidden-words"] .fw-foot .big-sub { font-size: 1rem; }
+  html[data-game="forbidden-words"] .fw-wait { padding: 34px 0; background: #26372d; font-size: 1.1rem; }
+  html[data-game="forbidden-words"] .fw-plate b { font-size: 2.3rem; }
+  html[data-game="forbidden-words"] .fw-buzz-ring { width: min(100%, 340px); border-radius: 50%; }
+  html[data-game="forbidden-words"] .fw-buzz-dome { height: 200px; border-radius: 50%; }
+  html[data-game="forbidden-words"] .fw-word { font-size: 4.6rem; } html[data-game="forbidden-words"] .fw-word.l { font-size: 3.7rem; } html[data-game="forbidden-words"] .fw-word.xl { font-size: 3.1rem; }
+  html[data-game="forbidden-words"] .fw-bars { gap: 8px; } html[data-game="forbidden-words"] .fw-bars li { font-size: 1.45rem; padding: 10px 8px 7px; }
+  html[data-game="forbidden-words"] .fw-file-label { margin-top: 16px; font-size: 1.05rem; }
+  html[data-game="forbidden-words"] .fw-memo-t { font-size: 1.1rem; }
+  html[data-game="forbidden-words"] .fw-file { padding-bottom: 18px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="forbidden-words"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="forbidden-words"] .fw-hero-art { width: min(100%, 330px); }
+  html[data-game="forbidden-words"] .match > .mbar { border: 0; }
+  html[data-game="forbidden-words"] .match .mbar-title h2 { font-size: 1.05rem; }
+  html[data-game="forbidden-words"] .match > .strip { padding: 7px 0 4px; }
+  html[data-game="forbidden-words"] .fw { max-width: 1000px; display: grid; gap: 6px 14px; padding: 2px 12px calc(6px + env(safe-area-inset-bottom)); grid-template: 'main top' auto 'main plates' auto 'main foot' minmax(0, 1fr) / minmax(0, 1.12fr) minmax(0, 1fr); }
+  html[data-game="forbidden-words"] .fw-top { grid-area: top; gap: 2px; } html[data-game="forbidden-words"] .fw-plates { grid-area: plates; } html[data-game="forbidden-words"] .fw-main { grid-area: main; } html[data-game="forbidden-words"] .fw-foot { grid-area: foot; min-height: 0; justify-content: flex-end; }
+  html[data-game="forbidden-words"] .fw-plate { min-height: 36px; padding: 2px 6px; gap: 5px; } html[data-game="forbidden-words"] .fw-plate-n { font-size: .85rem; } html[data-game="forbidden-words"] .fw-plate b { font-size: 1.4rem; }
+  html[data-game="forbidden-words"] .fw-buzz { padding: 15px 8px 5px; gap: 3px; }
+  html[data-game="forbidden-words"] .fw-last { height: 32px; }
+  html[data-game="forbidden-words"] .fw-file-label { margin-top: 5px; }
+  html[data-game="forbidden-words"] .fw-word { font-size: 2.3rem; margin-bottom: 4px; } html[data-game="forbidden-words"] .fw-word.l { font-size: 2rem; } html[data-game="forbidden-words"] .fw-word.xl { font-size: 1.7rem; }
+  html[data-game="forbidden-words"] .fw-bars { gap: 3px; } html[data-game="forbidden-words"] .fw-bars li { font-size: 1.05rem; padding: 5px 8px 3px; }
+  html[data-game="forbidden-words"] .fw-file { padding-bottom: 8px; margin-bottom: 5px; }
+  html[data-game="forbidden-words"] .fw-buzz-dome { height: clamp(56px, 30dvh, 120px); }
+  html[data-game="forbidden-words"] .fw[data-role="shared"] .fw-buzz-dome { height: 58px; }
+  html[data-game="forbidden-words"] .fw[data-role="shared"][data-phase="turn"] .btn.big { min-height: 46px; padding: 2px 8px; }
+  html[data-game="forbidden-words"] .fw-zone-l { font-size: .85rem; margin-bottom: 3px; }
+  html[data-game="forbidden-words"] .fw-foot { gap: 6px; }
+  html[data-game="forbidden-words"] .fw[data-role="opp"] .fw-hint { display: none; }
+  html[data-game="forbidden-words"] .fw-final-t { flex-direction: row; justify-content: center; gap: 12px; padding: 2px 4px; } html[data-game="forbidden-words"] .fw-final-t b { font-size: 1.8rem; }
+}
