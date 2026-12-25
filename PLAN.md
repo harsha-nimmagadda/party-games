@@ -22,11 +22,17 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - 2026-12-25: second parallel round, asked for by the user: Sketch Rush (builds `_ink`), Forbidden Words, Act It Out. Doodle
   Telephone waits for `_ink`, so it comes in the round after.
 - One Clue gained pass & play and 16 players with its polish.
+- Forbidden Words (Red Tape) rules changed with its polish: one buzz per card, a dead buzzer for 1.5 s on a new card, a buzz only
+  takes back a point made this turn, the describer starts the clock, absent describers are replaced, tie-break rounds.
+- Act It Out (Silent Picture): equal turns for all, the target score only ends a match at the end of a round, absent actors
+  are replaced (teams) or skipped, a card is never handed to someone who takes over.
+- Sketch Rush (Studio Rush): lines stream while drawn, a turn with nothing drawn ends after 25 s, vote to skip after 20 s,
+  give up button. Known gap: the room chat stays open to the artist, who could type the word there.
 - Clue Grid: turn timer defaults to 3 minutes online; a crew left with only its Navigator gets a digger from the other crew,
   or gives up the round if that crew cannot spare one. Its pass & play flow exists but stays switched off.
 - Order: ~~shared shell~~, ~~Clue Grid~~ (Low Tide, done), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done),
-  Sketch Rush,
-  Doodle Telephone, Forbidden Words, Act It Out, On Your Head, Punchline Duel, Big Fat Fib, Fill the Blank, Undercover,
+  ~~Sketch Rush~~ (Studio Rush, done),
+  Doodle Telephone, ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), On Your Head, Punchline Duel, Big Fat Fib, Fill the Blank, Undercover,
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
   `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other
