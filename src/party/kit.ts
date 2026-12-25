@@ -17,6 +17,7 @@ import type { PlayerInfo, Seat } from '../games/types';
 import { h, type Child } from '../ui/dom';
 import { avatar } from './avatar';
 import { seatColor, teamColor, teamName } from './colors';
+import { clearConfetti } from './confetti';
 import { Countdown } from './countdown';
 
 export { avatar, playerTag, initials } from './avatar';
@@ -54,7 +55,10 @@ export class PartyScreen {
 
   setHeader(round: string, phase = ''): void {
     if (this.roundEl.textContent !== round) this.roundEl.textContent = round;
-    if (this.phaseEl.textContent !== phase) this.phaseEl.textContent = phase;
+    if (this.phaseEl.textContent !== phase) {
+      if (this.phaseEl.textContent) clearConfetti();
+      this.phaseEl.textContent = phase;
+    }
   }
 
   setPrompt(...nodes: Child[]): void {

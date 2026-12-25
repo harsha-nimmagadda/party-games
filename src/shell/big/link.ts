@@ -50,7 +50,7 @@ export class BigHostLink {
 
   private constructor(private readonly o: BigHostOpts) {
     const players = o.seats.map((s, i) => ({ seat: i, name: s.name, kind: 'human' as const }));
-    this.runner = new MatchRunner(o.game, players, o.settings, { mode: 'big', ...o.runnerOpts });
+    this.runner = new MatchRunner(o.game, players, o.settings, { mode: 'big', majorityNext: true, ...o.runnerOpts });
     o.seats.forEach((s, i) => this.seatOf.set(s.id, i));
     this.hostSeat = this.seatOf.get(o.mesh.authorId) ?? -1;
     this.priv = new PrivPublisher(o.round, o.seats.length);
@@ -117,6 +117,7 @@ export class BigHostLink {
         const eng = this.o.game.engine;
         const st = this.runner.state;
         const now = Date.now();
+        const votes = this.runner.nextVotes();
         const pub = eng.publicView(st);
         await this.priv.update((seat) => eng.privateView(st, seat), now);
         if (this.closed) return;
@@ -130,11 +131,12 @@ export class BigHostLink {
           names: this.o.seats.map((s) => s.name),
           pub,
           priv: {},
+          ...(votes ? { nx: [votes.seats.length, votes.need] as [number, number] } : {}),
         };
         const baseBytes = textEncoder.encode(JSON.stringify(base)).length;
         const { priv } = this.priv.pick(MESH_STATE_MAX - STATE_SLACK - baseBytes, now);
         const sum = eng.summary(pub);
-        const sig = JSON.stringify([sum.status, sum.toAct, sum.outcome]);
+        const sig = JSON.stringify([sum.status, sum.toAct, sum.outcome, votes?.seats.length]);
         const urgent = sig !== this.lastSig;
         this.lastSig = sig;
         try {

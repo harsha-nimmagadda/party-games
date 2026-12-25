@@ -51,6 +51,8 @@ export interface MatchStart {
   view: unknown;
   /** Match counter so stale views from a previous match are ignored. */
   match: number;
+  /** Rejoining mid-phase: how long the current timer has already been running. */
+  elapsedMs?: number;
 }
 
 export interface HostSession {
@@ -61,7 +63,11 @@ export interface HostSession {
   /** A guest sent a game action (opaque; validate with the game's parseAction). */
   onAction: ((slot: SlotId, action: unknown) => void) | null;
   onChat: ((line: ChatLine) => void) | null;
-  /** A guest's connection dropped mid-match. */
+  /** A guest's link dropped mid-match; its seat is held for a while (`onGuestLeft` fires if it does not come back). */
+  onGuestAway: ((slot: SlotId) => void) | null;
+  /** That guest is back in its seat. */
+  onGuestBack: ((slot: SlotId) => void) | null;
+  /** A guest left the running match for good. */
   onGuestLeft: ((slot: SlotId) => void) | null;
 
   setGame(game: string, settings: Record<string, unknown>): void;
@@ -72,6 +78,8 @@ export interface HostSession {
   startMatch(forSlot: (slot: SlotId) => MatchStart | null): void;
   /** Send each guest its current view (call after every state change). */
   sendViews(viewFor: (slot: SlotId) => unknown): void;
+  /** Give up on seats held for guests that lost their connection (call before planning a rematch). */
+  releaseAway(): void;
   /** Back to lobby (after results). */
   returnToLobby(): void;
   sendChat(text: string): void;
@@ -80,6 +88,8 @@ export interface HostSession {
 
 export interface GuestSession {
   readonly code: string;
+  /** Secret of this guest's seat: pass it to joinGame() to take the seat back after a lost connection. */
+  readonly token: string | null;
   readonly myId: SlotId;
   readonly lobby: Lobby;
   onLobby: ((lobby: Lobby) => void) | null;

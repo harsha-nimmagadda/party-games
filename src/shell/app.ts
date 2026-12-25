@@ -9,11 +9,14 @@ import { Installer } from '../ui/install';
 import { clearToasts } from '../ui/toast';
 import { bigRoomScreen } from './big/room';
 import type { Invite } from './big/proto';
+import { SettingsFold } from './lobbyUi';
 import { MatchScreen, runnerSource } from './matchScreen';
 import { OnlineRoom } from './online';
+import { clearRejoin, readRejoin, type RejoinInfo } from './rejoin';
 import { displayName, loadPrefs, savePrefs, type LocalSeatPref, type Prefs } from './prefs';
 import { MatchRunner } from './runner';
-import { sfx } from './sfx';
+import { soundButton } from './soundBox';
+import { setActiveGame } from './theme';
 
 const LEVEL_TEXT: Record<BotLevel, string> = { easy: 'Easy bot', normal: 'Normal bot', hard: 'Hard bot' };
 
@@ -76,17 +79,12 @@ export class App {
   }
 
   private renderHome(): void {
+    setActiveGame(null);
     const install = h('button', { class: 'btn small', text: '⤓ Install app', attrs: { type: 'button', hidden: '' }, on: { click: () => void this.installer.prompt() } });
     const syncInstall = () => (install.hidden = !this.installer.canInstall);
     this.installer.onChange = syncInstall;
     syncInstall();
-    const mute = h('button', { class: 'btn small', attrs: { type: 'button' } });
-    const syncMute = () => (mute.textContent = sfx.muted ? '🔇 Sound off' : '🔊 Sound on');
-    syncMute();
-    mute.addEventListener('click', () => {
-      sfx.setMuted(!sfx.muted);
-      syncMute();
-    });
+    const back = readRejoin();
     const cards = GAMES.map((g, i) => {
       const card = h(
         'button',
@@ -115,6 +113,15 @@ export class App {
         h('h1', { class: 'logo' }, h('span', { class: 'logo-a', text: 'Party' }), ' ', h('span', { class: 'logo-b', text: 'Games' })),
         h('p', { class: 'tagline', text: 'No TV needed: everyone plays on their own phone. Online rooms, big rooms for a crowd, or one phone passed around.' }),
       ),
+      back
+        ? h(
+            'div',
+            { class: 'rejoin', attrs: { role: 'status' } },
+            h('span', { text: `You were in room ${back.code}${back.game ? ` (${back.game})` : ''}` }),
+            h('button', { class: 'btn small primary', text: 'Rejoin', attrs: { type: 'button' }, on: { click: () => void this.rejoin(back) } }),
+            h('button', { class: 'icon-btn', text: '✕', attrs: { type: 'button', 'aria-label': 'Forget this room' }, on: { click: () => (clearRejoin(), this.renderHome()) } }),
+          )
+        : null,
       h(
         'div',
         { class: 'home-row' },
@@ -123,7 +130,7 @@ export class App {
         h('button', { class: 'btn', text: 'Join a big room', attrs: { type: 'button' }, on: { click: () => this.openBig() } }),
       ),
       GAMES.length ? h('div', { class: 'shelf' }, ...cards) : h('p', { class: 'hint', text: 'No games installed yet.' }),
-      h('div', { class: 'home-row' }, mute, install),
+      h('div', { class: 'home-row' }, soundButton('btn small', true), install),
     );
     this.root.replaceChildren(screen);
   }
@@ -132,9 +139,10 @@ export class App {
 
   gamePage(game: GameDef): void {
     this.stopAll();
-    const settingsBox = h('div', { class: 'game-settings' });
+    setActiveGame(game.id);
+    const fold = new SettingsFold();
     const renderSettings = () =>
-      settingsBox.replaceChildren(
+      fold.render(game, this.settingsFor(game), () =>
         game.settings.form(
           () => this.settingsFor(game),
           (s) => {
@@ -159,9 +167,10 @@ export class App {
       h(
         'div',
         { class: 'gamepage-body' },
-        h('div', { class: 'gamepage-top' }, iconEl(game), h('div', null, h('h3', { class: 'sub', text: 'How to play' }), h('ul', { class: 'rules' }, ...game.rules.map((r) => h('li', { text: r }))))),
+        h('div', { class: 'gamepage-top' }, game.renderHero ? game.renderHero() : iconEl(game), h('p', { class: 'gamepage-blurb', text: game.blurb })),
         h('div', { class: 'menu' }, ...modes),
-        h('section', { class: 'panel' }, h('h3', { class: 'sub', text: 'Settings' }), settingsBox),
+        h('section', { class: 'panel' }, fold.el),
+        h('section', { class: 'panel' }, h('h3', { class: 'sub', text: 'How to play' }), h('ul', { class: 'rules' }, ...game.rules.map((r) => h('li', { text: r })))),
       ),
     );
     this.root.replaceChildren(screen);
@@ -349,10 +358,25 @@ export class App {
     }
   }
 
-  async joinOnline(code: string): Promise<void> {
+  /** Back into the room after a reload or a lost connection (the host keeps the seat for a while). */
+  private async rejoin(info: RejoinInfo): Promise<void> {
+    await this.joinOnline(info.code, info.token);
+  }
+
+  /** The connection to the host dropped. */
+  async offerRejoin(reason: string): Promise<void> {
+    const info = readRejoin();
+    if (!info) return this.alert('Disconnected', reason);
+    if (await confirmDialog({ title: 'Connection lost', text: 'Your seat is kept for a short while.', ok: 'Rejoin', cancel: 'Not now' })) await this.rejoin(info);
+  }
+
+  async joinOnline(code: string, token?: string): Promise<void> {
+    // The same tab opening the same room again (a reloaded invite link) takes its old seat back.
+    const known = readRejoin();
+    const tok = token ?? (known?.code === code ? known.token : undefined);
     const wait = this.busy(`Joining ${code}…`);
     try {
-      const session = await joinGame(code, displayName(this.prefs));
+      const session = await joinGame(code, displayName(this.prefs), {}, tok);
       wait.close();
       if (!getGame(session.lobby.game)) {
         session.leave();
@@ -363,6 +387,8 @@ export class App {
     } catch (e) {
       wait.close();
       const msg = e instanceof NetError || e instanceof Error ? e.message : String(e);
+      if (tok && e instanceof NetError && e.kind === 'unknown-code') clearRejoin(); // that room is gone
+      if (!this.room) this.renderHome();
       await this.alert('Could not join', msg);
     }
   }

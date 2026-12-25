@@ -55,6 +55,8 @@ export interface BigMatch {
   pub: unknown;
   /** seat -> base64url(iv || AES-GCM(JSON(privateView))). Only some seats may be present in one state (budget). */
   priv: Record<string, string>;
+  /** Presses of "Next" on this reveal: [so far, needed]. */
+  nx?: [number, number];
 }
 
 export type BigState = BigLobby | BigMatch;
@@ -136,6 +138,7 @@ export function parseMatch(x: unknown, maxPlayers = 100): BigMatch | null {
     names: x.names.map((n) => cleanName(n)),
     pub: x.pub,
     priv,
+    ...(Array.isArray(x.nx) && x.nx.length === 2 && x.nx.every((n) => Number.isInteger(n) && n >= 0 && n <= 200) ? { nx: x.nx as [number, number] } : {}),
   };
 }
 

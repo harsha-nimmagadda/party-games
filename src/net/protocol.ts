@@ -8,7 +8,7 @@ export const MAX_PAYLOAD = 200_000;
 
 /** Guest -> host. */
 export type ToHost =
-  | { t: 'hello'; v: number; name: string; pid?: string }
+  | { t: 'hello'; v: number; name: string; pid?: string; /** Rejoin token from an earlier welcome. */ tok?: string }
   | { t: 'ready'; ready: boolean }
   | { t: 'act'; a: unknown; seq: number }
   | { t: 'chat'; text: string }
@@ -19,7 +19,7 @@ export type ToHost =
 
 /** Host -> guest. Game payloads are raw (validated by the game module). */
 export type ToGuest =
-  | { t: 'welcome'; v: number; id: SlotId; lobby: Lobby }
+  | { t: 'welcome'; v: number; id: SlotId; lobby: Lobby; /** Lets this guest take its seat back after a lost connection. */ tok?: string }
   | { t: 'reject'; reason: string }
   | { t: 'lobby'; lobby: Lobby }
   | { t: 'start'; start: MatchStart }
@@ -47,6 +47,8 @@ export function sanitizeName(x: unknown, fallback: string): string {
   const s = x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_NAME_LENGTH).trim();
   return s || fallback;
 }
+
+const parseTok = (x: unknown): string | undefined => (typeof x === 'string' && /^[a-z0-9]{16,40}$/.test(x) ? x : undefined);
 
 export function sanitizeChat(x: unknown): string | null {
   if (typeof x !== 'string') return null;
@@ -84,7 +86,9 @@ function parseStart(x: unknown): MatchStart | null {
     players.push({ seat: i, name: p.name.slice(0, MAX_NAME_LENGTH), kind: p.kind });
   }
   if (x.seat >= players.length || !smallJson(x.view)) return null;
-  return { game: x.game, settings: x.settings, seat: x.seat, players, view: x.view, match: x.match };
+  const start: MatchStart = { game: x.game, settings: x.settings, seat: x.seat, players, view: x.view, match: x.match };
+  if (typeof x.elapsedMs === 'number' && x.elapsedMs > 0 && x.elapsedMs < 86_400_000) start.elapsedMs = x.elapsedMs;
+  return start;
 }
 
 export function parseToHost(raw: unknown): ToHost | null {
@@ -97,6 +101,7 @@ export function parseToHost(raw: unknown): ToHost | null {
         v: raw.v as number,
         name: sanitizeName(raw.name, ''),
         pid: typeof raw.pid === 'string' && raw.pid.length > 0 && raw.pid.length <= 100 ? raw.pid : undefined,
+        tok: parseTok(raw.tok),
       };
     case 'ready':
       return typeof raw.ready === 'boolean' ? { t: 'ready', ready: raw.ready } : null;
@@ -125,7 +130,7 @@ export function parseToGuest(raw: unknown): ToGuest | null {
     case 'welcome': {
       const lobby = parseLobby(raw.lobby);
       if (!lobby || !isSlot(raw.id) || !Number.isInteger(raw.v)) return null;
-      return { t: 'welcome', v: raw.v as number, id: raw.id, lobby };
+      return { t: 'welcome', v: raw.v as number, id: raw.id, lobby, tok: parseTok(raw.tok) };
     }
     case 'reject':
       return { t: 'reject', reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 200) : 'The host did not let you in.' };

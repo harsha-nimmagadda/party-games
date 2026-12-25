@@ -8,6 +8,47 @@ Vite + TypeScript, DOM UI (party games are text and button heavy), no framework.
 dialogs, synth and service worker come from `../card games`; the big-room mesh comes from `../Peak Bingo`
 (renamed: `APP_SALT = 'partygames'`, channel `partygames-mesh`, PeerJS prefix `partygames-`, storage `pg.*`).
 
+## Polish pass: status
+
+Goal: every game feels like its own app (own art direction, fonts, sounds, start and results screens), like the finished
+games in `../notebook games`. Work through it in this order: shared shell first, then one game at a time.
+
+- 2026-12-25: review done and **approved by the user, all suggestions included** (`docs/art-direction.html`: findings, one
+  direction per game, families, shell fixes).
+- Decisions: "Next" on a reveal needs more than half of the table; Fill the Blank's written card works once per match;
+  Mind Dial on one phone becomes co-op with a team rating; One Clue with 3 players: two clues each; fix the bots of
+  Clue Grid and Big Fat Fib, add no new ones; each game names its own teams.
+- Order: ~~shared shell~~ (done 2026-12-25), **Clue Grid (next, ask first)**, Mind Dial, One Clue, Sketch Rush,
+  Doodle Telephone, Forbidden Words, Act It Out, On Your Head, Punchline Duel, Big Fat Fib, Fill the Blank, Undercover,
+  Blend In, Werewolf.
+- Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
+  `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other
+  seven games import nothing from other game folders.
+- Agreed ground rules: ask before starting each next game; parallel work only when asked (own worktree each); Claude only;
+  host decides everything online and never sends hidden information to other players; check every game in the browser at
+  360x640, 740x360 and desktop.
+
+### Hooks for a game's own look (all optional, see `src/games/types.ts`)
+
+- **Theme scope**: `<html data-game="<id>">` is set on the game page, in lobbies and in matches (`src/shell/theme.ts`).
+  Import the game's stylesheet from its `index.ts` and scope every rule under `html[data-game="<id>"]`; it may restyle the
+  shell (`.mbar`, `.strip .chip`, `.modal`, `.btn`, `.curtain`, `.turn-banner`, `.vote-note`, `.lobby`).
+- **`renderHero()`** (title art), **`renderResults(ctx)`** (own results panel), **`curtainNote`**, and on the summary
+  `quiet`, `turnText`, `lingerMs`, `endMs`; on the outcome `title` and `noRanking`.
+- **Sounds**: `SampleBank` in `src/audio/samples.ts` (mp3 from `assets/`, follows mute and volume).
+- **Fonts**: `@fontsource/*` imported by the game. **Assets**: CC0 or equivalent only, listed in the game's `CREDITS.md`,
+  under about 2 MB per game.
+
+### What the shared shell does for every game
+
+- **Your turn**: banner, sound and vibration once, only when exactly one player is on turn (or `turnText` is set).
+- **Majority Next**: `MatchRunner` with `majorityNext` collects `{t:'next'}` presses; engines still accept a single one.
+  Only counts travel beside the view (`nx`), never who pressed.
+- **Lost connection**: the host keeps the seat for 45 s (`HOLD_SEAT_MS`); the guest's secret token takes it back, with its
+  own view and the right time left on the clock (`elapsedMs`). Star rooms only; a big-room reload comes back as a new player.
+- **Lobby**: built once, then patched (typing, menus and scroll survive updates).
+- **Landscape phones**: one top bar; `PartyScreen` puts header, prompt and actions left and the body right.
+
 ## Games
 
 All names and content are original (never use the branded games' names, art or text).

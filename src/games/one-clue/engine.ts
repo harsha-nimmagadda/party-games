@@ -545,7 +545,7 @@ function outcome(p: OCPub): Outcome {
   const text = `${rating(p.won, p.cards)}: ${p.won} of ${p.cards} cards`;
   // Co-op: the whole table wins together when at least half the deck was guessed.
   const winners = p.won * 2 >= p.cards ? Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]) : [];
-  return { winners, text };
+  return { winners, text: `${text}.`, title: winners.length ? 'You did it together!' : 'Not this time', noRanking: true };
 }
 
 export const engine: GameEngine<OCState, OCAction, OCPub, OCPriv, OCSettings> = {

@@ -2,12 +2,18 @@
  * Countdown bar + seconds, driven by view fields. Views carry NO clock (the host's clock is not the guest's):
  * a timed phase puts its length and a counter in the public view, e.g. `{ limitMs: 60000, timer: 7 }`, and bumps the
  * counter whenever the timer (re)starts. The UI calls `sync(timer, limitMs)` on every update; when the counter
- * changes the bar restarts from full using the local clock. Accurate to network latency; someone who joins
- * mid-phase sees a full bar (acceptable). The engine's tick() decides when time is really up.
+ * changes the bar restarts from full using the local clock. Accurate to network latency. Someone who rejoins
+ * mid-phase gets the time already used from the host (setJoinElapsed). The engine's tick() decides when time is really up.
  *
  * Cheap: a 250 ms interval only while running (no requestAnimationFrame loop); the bar animates with a CSS transition.
  */
 import { h } from '../ui/dom';
+
+let joinElapsed = 0;
+/** The next countdown to start has already been running this long (set by the shell when rejoining, then reset to 0). */
+export function setJoinElapsed(ms: number): void {
+  joinElapsed = Math.max(0, ms);
+}
 
 export class Countdown {
   readonly el: HTMLElement;
@@ -52,9 +58,9 @@ export class Countdown {
     if (key === this.key && this.limit === limitMs && this.timer) return;
     this.key = key;
     this.limit = limitMs;
-    this.startedAt = performance.now();
+    this.startedAt = performance.now() - Math.min(joinElapsed, limitMs);
     this.lastSec = -1;
-    this.render(limitMs, false);
+    this.render(this.limit - (performance.now() - this.startedAt), false);
     this.stop();
     this.timer = setInterval(() => this.step(), 250);
     // Next frame: start the smooth CSS transition towards the next quarter second.

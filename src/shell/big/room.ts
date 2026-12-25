@@ -15,7 +15,9 @@ import { h } from '../../ui/dom';
 import { toggle } from '../../ui/widgets';
 import { clearToasts, toast } from '../../ui/toast';
 import type { App } from '../app';
-import { MatchScreen, type MatchSource } from '../matchScreen';
+import { copyButton, patch, SettingsFold } from '../lobbyUi';
+import { MatchScreen, runnerVotes, type MatchSource } from '../matchScreen';
+import { setActiveGame } from '../theme';
 import { displayName } from '../prefs';
 import { sfx } from '../sfx';
 import { BigGuestLink, BigHostLink, type BigSeat } from './link';
@@ -177,9 +179,9 @@ export class BigRoom {
   // guest
   private lobby: BigLobby | null = null;
   private guestLink: BigGuestLink | null = null;
-  private guestSource: (MatchSource & { latest: PartyView<unknown, unknown> | null }) | null = null;
+  private guestSource: (MatchSource & { latest: PartyView<unknown, unknown> | null; nx: [number, number] | null }) | null = null;
   // lobby DOM
-  private refs: { body: HTMLElement; stats: HTMLElement } | null = null;
+  private refs: { game: HTMLElement; fold: SettingsFold; count: HTMLElement; list: HTMLElement; actions: HTMLElement; stats: HTMLElement } | null = null;
 
   constructor(
     private readonly app: App,
@@ -298,20 +300,17 @@ export class BigRoom {
     clearToasts();
     this.mode = 'lobby';
     this.chat.setMode('lobby');
-    const body = h('div', { class: 'big-lobby-body' });
-    const stats = h('p', { class: 'hint mesh-stats' });
-    this.refs = { body, stats };
+    const refs = {
+      game: h('div', { class: 'lobby-game' }),
+      fold: new SettingsFold(),
+      count: h('h3', { class: 'sub' }),
+      list: h('div', { class: 'roster', attrs: { role: 'list' } }),
+      actions: h('div', { class: 'lobby-actions' }),
+      stats: h('p', { class: 'hint mesh-stats' }),
+    };
+    this.refs = refs;
     const invite = makeInvite(this.roomId, this.pwInLink ? this.password : null, location);
-    const copy = h('button', { class: 'btn small', text: '📋 Copy invite link', attrs: { type: 'button' } });
-    copy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(invite);
-        copy.textContent = '✓ Copied';
-      } catch {
-        window.prompt('Copy this invite link:', invite);
-      }
-      setTimeout(() => (copy.textContent = '📋 Copy invite link'), 1800);
-    });
+    const copy = copyButton(invite);
     const el = h(
       'div',
       { class: 'screen lobby' },
@@ -321,8 +320,9 @@ export class BigRoom {
         h('div', { class: 'room' }, h('span', { class: 'field-label', text: this.password ? 'Big room (private)' : 'Big room' }), h('div', { class: 'room-code room-id', text: this.roomId })),
         h('div', { class: 'room-btns' }, copy, h('button', { class: 'btn small', text: 'Leave', attrs: { type: 'button' }, on: { click: () => void this.leave() } })),
       ),
-      h('div', { class: 'lobby-grid' }, body, this.chat.el),
-      stats,
+      h('div', { class: 'lobby-grid' }, h('section', { class: 'panel' }, refs.game, refs.count, refs.list, refs.fold.el), this.chat.el),
+      refs.stats,
+      refs.actions,
     );
     this.app.root.replaceChildren(el);
     this.render();
@@ -330,100 +330,85 @@ export class BigRoom {
     if (this.hostMesh) this.hostMesh.publish(this.lobbyState(), true);
   }
 
+  /** Built once in showLobby(), then patched: typing, menus and scroll survive every roster update. */
   private render(): void {
     const r = this.refs;
-    if (!r || this.mode !== 'lobby' || !r.body.isConnected) return;
+    if (!r || this.mode !== 'lobby' || !r.list.isConnected) return;
     const game = this.game;
     const roster = this.roster();
     const host = !!this.hostMesh;
-    // Game picker (host) / name (guest).
-    let gameEl: HTMLElement;
+    setActiveGame(game?.id ?? null);
     if (host) {
-      const sel = h('select', { class: 'game-select', attrs: { 'aria-label': 'Game' } }, ...BIG_GAMES().map((g) => h('option', { text: `${g.name} (${g.minPlayers}–${g.bigRoomMax})`, attrs: { value: g.id } })));
-      sel.value = this.gameId;
-      sel.addEventListener('change', () => {
-        const g = getGame(sel.value);
-        if (!g) return;
-        this.gameId = g.id;
-        this.settings = this.app.settingsFor(g) as Record<string, unknown>;
-        this.flush(true);
+      patch(r.game, 'pick', () => {
+        const sel = h('select', { class: 'game-select', attrs: { 'aria-label': 'Game' } }, ...BIG_GAMES().map((g) => h('option', { text: `${g.name} (${g.minPlayers}–${g.bigRoomMax})`, attrs: { value: g.id } })));
+        sel.addEventListener('change', () => {
+          const g = getGame(sel.value);
+          if (!g) return;
+          this.gameId = g.id;
+          this.settings = this.app.settingsFor(g) as Record<string, unknown>;
+          this.flush(true);
+        });
+        return [h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Game' }), sel)];
       });
-      gameEl = h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Game' }), sel);
+      const sel = r.game.querySelector('select')!;
+      if (sel.value !== this.gameId) sel.value = this.gameId;
     } else {
-      gameEl = h('div', { class: 'field' }, h('span', { class: 'field-label', text: 'Game (host picks)' }), h('div', { class: 'game-name', text: game?.name ?? (this.lobby ? this.lobby.game : 'Connecting…') }));
+      const text = game?.name ?? (this.lobby ? this.lobby.game : 'Connecting…');
+      patch(r.game, text, () => [h('div', { class: 'field' }, h('span', { class: 'field-label', text: 'Game (host picks)' }), h('div', { class: 'game-name', text }))]);
     }
-    const settingsEl = h('div', { class: 'lobby-settings' });
-    if (game) {
-      settingsEl.append(
-        game.settings.form(
-          () => game.settings.parse(host ? this.settings : (this.lobby?.settings ?? {})),
-          (s) => {
-            if (!host) return;
-            this.settings = s as Record<string, unknown>;
-            this.app.prefs.settings[game.id] = s;
-            this.app.save();
-            this.flush(true);
-          },
-          !host,
-        ),
-      );
-    }
+    const current = () => (host ? this.settings : (this.lobby?.settings ?? {}));
+    r.fold.render(game, current(), (g) =>
+      g.settings.form(
+        () => g.settings.parse(current()),
+        (s) => {
+          if (!host) return;
+          this.settings = s as Record<string, unknown>;
+          this.app.prefs.settings[g.id] = s;
+          this.app.save();
+          this.flush(true);
+        },
+        !host,
+      ),
+    );
     const max = game?.bigRoomMax ?? 100;
     const hostId = host ? this.myId : (this.lobby?.host ?? '');
-    const list = h(
-      'div',
-      { class: 'roster', attrs: { role: 'list' } },
-      ...roster.map((p, i) => {
-        const row = h(
+    r.count.textContent = `Players · ${roster.length} of ${max}`;
+    patch(r.list, JSON.stringify([max, hostId, roster.map((p) => [p.id, p.name])]), () =>
+      roster.map((p, i) =>
+        h(
           'div',
           { class: `roster-row${p.id === this.myId ? ' me' : ''}${i >= max ? ' over' : ''}`, attrs: { role: 'listitem' } },
           avatar(p.name, i, 'sm'),
           h('span', { class: 'roster-name', text: p.name + (p.id === this.myId ? ' (you)' : '') }),
           p.id === hostId ? h('span', { class: 'tag', text: 'Host' }) : null,
           i >= max ? h('span', { class: 'tag wait', text: 'Waits' }) : null,
-        );
-        if (host && p.id !== this.myId) {
-          row.append(
-            h('button', {
-              class: 'btn tiny danger',
-              text: 'Kick',
-              attrs: { type: 'button' },
-              on: {
-                click: () =>
-                  void confirmDialog({ title: `Remove ${p.name}?`, ok: 'Remove', cancel: 'Cancel', danger: true }).then((y) => {
-                    if (!y) return;
-                    this.hostMesh?.ban(p.id);
-                    this.players.delete(p.id);
-                    this.flush(true);
-                  }),
-              },
-            }),
-          );
-        }
-        return row;
-      }),
+          host && p.id !== this.myId ? h('button', { class: 'btn tiny danger', text: 'Kick', attrs: { type: 'button' }, on: { click: () => void this.kick(p) } }) : null,
+        ),
+      ),
     );
-    let actions: HTMLElement;
     if (host) {
-      const n = Math.min(roster.length, max);
-      const ok = !!game && n >= game.minPlayers;
-      const start = h('button', { class: 'btn big primary', text: 'Start match', attrs: { type: 'button' }, on: { click: () => void this.hostStart() } });
-      start.disabled = !ok || this.starting;
-      actions = h(
-        'div',
-        { class: 'lobby-actions' },
-        !ok && game ? h('p', { class: 'hint', text: `Needs at least ${game.minPlayers} players: share the invite link` }) : null,
-        roster.length > max ? h('p', { class: 'hint', text: `${game?.name} takes ${max}: the last ${roster.length - max} will watch` }) : null,
-        start,
-      );
+      const ok = !!game && Math.min(roster.length, max) >= game.minPlayers;
+      patch(r.actions, JSON.stringify([game?.id, ok, this.starting, Math.max(0, roster.length - max)]), () => {
+        const start = h('button', { class: 'btn big primary', text: 'Start match', attrs: { type: 'button' }, on: { click: () => void this.hostStart() } });
+        start.disabled = !ok || this.starting;
+        return [
+          !ok && game ? h('p', { class: 'hint', text: `Needs at least ${game.minPlayers} players: share the invite link` }) : null,
+          roster.length > max ? h('p', { class: 'hint', text: `${game?.name} takes ${max}: the last ${roster.length - max} will watch` }) : null,
+          start,
+        ];
+      });
     } else {
-      const inRoster = roster.some((p) => p.id === this.myId);
-      actions = h('div', { class: 'lobby-actions' }, h('p', { class: 'hint', text: !this.lobby ? 'Connecting to the room…' : !inRoster ? 'Joining the roster…' : 'Waiting for the host to start…' }));
+      const text = !this.lobby ? 'Connecting to the room…' : !roster.some((p) => p.id === this.myId) ? 'Joining the roster…' : 'Waiting for the host to start…';
+      patch(r.actions, text, () => [h('p', { class: 'hint', text })]);
     }
-    r.body.replaceChildren(
-      h('section', { class: 'panel' }, gameEl, h('h3', { class: 'sub', text: 'Settings' }), settingsEl, h('h3', { class: 'sub', text: `Players (${roster.length})` }), list),
-      actions,
-    );
+  }
+
+  private async kick(p: LobbyPlayer): Promise<void> {
+    const yes = await confirmDialog({ title: `Remove ${p.name}?`, ok: 'Remove', cancel: 'Cancel', danger: true });
+    if (!yes) return;
+    this.hostMesh?.ban(p.id);
+    this.players.delete(p.id);
+    this.flush(true);
   }
 
   private renderStats(): void {
@@ -471,6 +456,7 @@ export class BigRoom {
       },
       onChange: null,
       gone: () => runner.gone,
+      nextVotes: () => runnerVotes(runner, link.hostSeat),
     };
     link.onChange = () => source.onChange?.();
     this.match = new MatchScreen({
@@ -533,6 +519,7 @@ export class BigRoom {
     const view = await link.ingest(st);
     if (view && this.guestSource && this.guestLink === link) {
       this.guestSource.latest = view;
+      this.guestSource.nx = st.nx ?? null;
       this.guestSource.onChange?.();
     }
   }
@@ -544,8 +531,10 @@ export class BigRoom {
     this.mode = 'match';
     this.refs = null;
     const players: PlayerInfo[] = st.names.map((name, seat) => ({ seat, name, kind: 'human' }));
-    const src: MatchSource & { latest: PartyView<unknown, unknown> | null } = {
+    const src: MatchSource & { latest: PartyView<unknown, unknown> | null; nx: [number, number] | null } = {
       latest: link.latest,
+      nx: st.nx ?? null,
+      nextVotes: () => (src.nx ? { have: src.nx[0], need: src.nx[1] } : null),
       view: (seat) => {
         const v = src.latest ?? { pub: st.pub, priv: null };
         return seat === null ? { pub: v.pub, priv: null } : v;

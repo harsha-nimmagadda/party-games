@@ -18,6 +18,17 @@ export interface RunnerOpts {
   seed?: number;
   /** How the match is played (passed to engine.init). Default 'online'. */
   mode?: PlayMode;
+  /**
+   * Several people at their own screens: `{t:'next'}` (leave a reveal or result) needs more than half of the people who
+   * could press it, so one player cannot skip it for everybody. The game's timer still moves things on.
+   */
+  majorityNext?: boolean;
+}
+
+/** People who want to go on from this reveal, and how many are needed. */
+export interface NextVotes {
+  seats: Seat[];
+  need: number;
 }
 
 export class MatchRunner<S = unknown> {
@@ -32,6 +43,10 @@ export class MatchRunner<S = unknown> {
   private botRng = makeRng(randomSeed());
   private stopped = false;
   private readonly now: () => number;
+  private nextKey = '';
+  private nextSeats = new Set<Seat>();
+  private timerN: unknown;
+  private timerSince = 0;
   private pubCache: { state: S; pub: unknown } | null = null;
 
   constructor(
@@ -42,8 +57,22 @@ export class MatchRunner<S = unknown> {
   ) {
     this.now = opts.now ?? (() => Date.now());
     this.state = game.engine.init(players, game.settings.parse(settings), opts.seed ?? randomSeed(), this.now(), opts.mode ?? 'online');
+    this.trackTimer();
     this.startTimer();
     this.scheduleBots();
+  }
+
+  /** Every timed game bumps `pub.timer.n` when a timer (re)starts: remember when, for people who join mid-phase. */
+  private trackTimer(): void {
+    const n = (this.pub() as { timer?: { n?: unknown } | null } | null)?.timer?.n;
+    if (n === this.timerN) return;
+    this.timerN = n;
+    this.timerSince = Date.now();
+  }
+
+  /** Real milliseconds the current phase timer has been running. */
+  get timerElapsed(): number {
+    return this.timerN === undefined ? 0 : Math.max(0, Date.now() - this.timerSince);
   }
 
   private startTimer(): void {
@@ -88,8 +117,49 @@ export class MatchRunner<S = unknown> {
     if (a === null) return false;
     const next = this.game.engine.apply(this.state, seat, a, this.now());
     if (next === null) return false;
+    if (this.opts.majorityNext && this.holdNext(seat, a)) return true;
     this.set(next);
     return true;
+  }
+
+  /** Who may press "Next" right now: people still here that the game lists as able to act. */
+  private nextVoters(): Seat[] {
+    return this.summary().toAct.filter((s) => this.players[s]?.kind === 'human' && !this.gone.has(s));
+  }
+
+  /** Counts a "next" press. True while more people are needed. */
+  private holdNext(seat: Seat, a: unknown): boolean {
+    if ((a as { t?: unknown }).t !== 'next') return false;
+    const voters = this.nextVoters();
+    if (!voters.includes(seat)) return false;
+    const sum = this.summary();
+    const key = JSON.stringify([(this.pub() as { phase?: unknown }).phase, sum.status, a, this.timerN ?? null]);
+    if (key !== this.nextKey) this.nextSeats.clear();
+    this.nextKey = key;
+    this.nextSeats.add(seat);
+    const v = this.nextVotes()!;
+    if (v.seats.length >= v.need) {
+      this.nextSeats.clear();
+      return false;
+    }
+    this.onChange?.();
+    return true;
+  }
+
+  nextVotes(): NextVotes | null {
+    if (this.nextSeats.size === 0) return null;
+    const voters = this.nextVoters();
+    return { seats: voters.filter((s) => this.nextSeats.has(s)), need: Math.floor(voters.length / 2) + 1 };
+  }
+
+  /** Someone left: the presses so far may be enough now. */
+  private recheckNext(): void {
+    const v = this.nextVotes();
+    if (!v || v.seats.length < v.need) return;
+    const seat = v.seats[0]!;
+    const a = (JSON.parse(this.nextKey) as unknown[])[2];
+    const next = this.game.engine.apply(this.state, seat, a as never, this.now());
+    if (next !== null) this.set(next);
   }
 
   tick(): void {
@@ -114,6 +184,7 @@ export class MatchRunner<S = unknown> {
       const next = eng.leave(this.state, seat, this.now());
       if (next !== null) this.set(next);
       else this.onChange?.();
+      this.recheckNext();
       return 'skipped';
     }
     if (eng.bot) {
@@ -139,7 +210,10 @@ export class MatchRunner<S = unknown> {
     this.clearBots();
     this.stopped = false;
     this.gone.clear();
+    this.nextSeats.clear();
     this.state = this.game.engine.init(this.players, this.game.settings.parse(this.settings), randomSeed(), this.now(), this.opts.mode ?? 'online');
+    this.timerN = undefined;
+    this.trackTimer();
     this.startTimer();
     this.onChange?.();
     this.scheduleBots();
@@ -147,6 +221,12 @@ export class MatchRunner<S = unknown> {
 
   private set(next: S): void {
     this.state = next;
+    this.trackTimer();
+    if (this.nextSeats.size > 0) {
+      // The presses only count for the screen they were made on.
+      const [phase, status, , timer] = JSON.parse(this.nextKey) as unknown[];
+      if ((this.pub() as { phase?: unknown }).phase !== phase || this.summary().status !== status || (this.timerN ?? null) !== timer) this.nextSeats.clear();
+    }
     this.onChange?.();
     this.scheduleBots();
   }

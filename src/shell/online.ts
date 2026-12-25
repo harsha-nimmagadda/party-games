@@ -11,9 +11,12 @@ import { closeAllModals, confirmDialog } from '../ui/dialog';
 import { h } from '../ui/dom';
 import { clearToasts, toast } from '../ui/toast';
 import type { App } from './app';
-import { MatchScreen, type MatchSource } from './matchScreen';
+import { copyButton, patch, SettingsFold } from './lobbyUi';
+import { MatchScreen, runnerVotes, type MatchSource } from './matchScreen';
+import { clearRejoin, saveRejoin } from './rejoin';
 import { MatchRunner } from './runner';
 import { sfx } from './sfx';
+import { setActiveGame } from './theme';
 
 /** Filled slots in slot order = seats 0..n-1. */
 export function seatPlan(l: Lobby): LobbySlot[] {
@@ -30,6 +33,14 @@ export function canStart(l: Lobby, game: GameDef | undefined): { ok: boolean; wh
   return { ok: true, why: '' };
 }
 
+/** "Next" presses as they travel beside a view: [have, need, mine]. */
+type Nx = { have: number; need: number; mine: boolean } | null;
+
+function parseNx(v: unknown): Nx {
+  const nx = (v as { nx?: unknown } | null)?.nx;
+  return Array.isArray(nx) && Number.isInteger(nx[0]) && Number.isInteger(nx[1]) ? { have: nx[0] as number, need: nx[1] as number, mine: nx[2] === true } : null;
+}
+
 export class OnlineRoom {
   private readonly session: HostSession | GuestSession;
   private voice: Voice | null = null;
@@ -39,8 +50,9 @@ export class OnlineRoom {
   /** Host: slot -> seat for the running match. */
   private seatOfSlot = new Map<SlotId, Seat>();
   /** Guest: latest view + source for the running match. */
-  private guestSource: (MatchSource & { latest: PartyView<unknown, unknown> }) | null = null;
+  private guestSource: (MatchSource & { latest: PartyView<unknown, unknown>; nx: Nx }) | null = null;
   private lobbyEl: HTMLElement | null = null;
+  private parts: { game: HTMLElement; fold: SettingsFold; count: HTMLElement; slots: HTMLElement; actions: HTMLElement } | null = null;
   private disposed = false;
 
   constructor(
@@ -70,7 +82,16 @@ export class OnlineRoom {
         toast(how === 'bot' ? `${name} disconnected: a bot takes over` : `${name} disconnected`, { color: seatColor(seat) });
       };
     }
+    if (host) {
+      const say = (slot: SlotId, text: string) => {
+        const seat = this.seatOfSlot.get(slot);
+        if (seat !== undefined && this.runner) toast(`${this.runner.players[seat]?.name ?? 'A player'} ${text}`, { color: seatColor(seat) });
+      };
+      host.onGuestAway = (slot) => say(slot, 'lost the connection. Keeping their seat…');
+      host.onGuestBack = (slot) => say(slot, 'is back');
+    }
     if (guest) {
+      this.remember();
       guest.onMatchStart = (start) => this.guestStart(start);
       guest.onView = (v) => {
         const src = this.guestSource;
@@ -79,15 +100,25 @@ export class OnlineRoom {
         const view = game.engine.parseView(v);
         if (view === null) return;
         src.latest = view;
+        src.nx = parseNx(v);
         src.onChange?.();
       };
       guest.onReturnToLobby = () => this.showLobby();
       guest.onClosed = (reason) => {
         if (this.disposed) return;
+        // The link dropped (rather than the host closing the room or removing us): offer the way back at once.
+        const lost = reason.startsWith('Connection') || reason.startsWith('Lost');
+        if (!lost) clearRejoin();
         this.app.home();
-        void this.app.alert('Disconnected', reason);
+        if (lost) void this.app.offerRejoin(reason);
+        else void this.app.alert('Disconnected', reason);
       };
     }
+  }
+
+  private remember(): void {
+    const g = this.guest;
+    if (g?.token) saveRejoin({ code: g.code, token: g.token, game: getGame(g.lobby.game)?.name ?? '' });
   }
 
   get myId(): SlotId {
@@ -110,6 +141,7 @@ export class OnlineRoom {
     this.endMatch();
     this.chat.setMode('lobby');
     this.lobbyEl = h('div', { class: 'screen lobby' });
+    this.buildLobby(this.lobbyEl);
     this.app.root.replaceChildren(this.lobbyEl);
     this.renderLobby();
   }
@@ -123,91 +155,105 @@ export class OnlineRoom {
     this.seatOfSlot.clear();
   }
 
-  private renderLobby(): void {
-    const el = this.lobbyEl;
-    if (!el || this.match) return;
-    const l = this.lobby;
-    const game = this.game;
-    const code = l.code;
-    const link = shareLink(code, location);
-    const copyBtn = h('button', { class: 'btn small', text: '📋 Copy invite link', attrs: { type: 'button' } });
-    copyBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(link);
-        copyBtn.textContent = '✓ Copied';
-      } catch {
-        window.prompt('Copy this invite link:', link);
-      }
-      setTimeout(() => (copyBtn.textContent = '📋 Copy invite link'), 1800);
-    });
-    const leave = h('button', { class: 'btn small', text: 'Leave', attrs: { type: 'button' }, on: { click: () => void this.leave() } });
-
-    // Game picker (host) / game name (guest).
-    let gameEl: HTMLElement;
-    if (this.host) {
-      const host = this.host;
-      const sel = h('select', { class: 'game-select', attrs: { 'aria-label': 'Game' } }, ...GAMES.filter((g) => g.maxPlayers >= 2).map((g) => h('option', { text: `${g.name} (${g.minPlayers}–${g.maxPlayers})`, attrs: { value: g.id } })));
-      sel.value = l.game;
-      sel.addEventListener('change', () => {
-        const g = getGame(sel.value);
-        if (g) host.setGame(g.id, this.app.settingsFor(g) as Record<string, unknown>);
-      });
-      gameEl = h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Game' }), sel);
-    } else {
-      gameEl = h('div', { class: 'field' }, h('span', { class: 'field-label', text: 'Game (host picks)' }), h('div', { class: 'game-name', text: game?.name ?? l.game }));
-    }
-
-    // Settings.
-    const settingsEl = h('div', { class: 'lobby-settings' });
-    if (game) {
-      settingsEl.append(
-        game.settings.form(
-          () => game.settings.parse(this.lobby.settings),
-          (s) => {
-            if (!this.host) return;
-            this.host.setSettings(s as Record<string, unknown>);
-            this.app.prefs.settings[game.id] = s;
-            this.app.save();
-          },
-          !this.host,
-        ),
-      );
-    }
-
-    // Seats: show up to the game's max, plus any filled slots beyond it.
-    const max = game?.maxPlayers ?? l.slots.length;
-    const seats = seatPlan(l);
-    const shown = l.slots.filter((s, i) => s.kind !== 'empty' || i < max);
-    const slotsEl = h('div', { class: 'slots' }, ...shown.map((s) => this.slotCard(s, seats.indexOf(s))));
-
-    const ok = canStart(l, game);
-    let actions: HTMLElement;
-    if (this.host) {
-      const start = h('button', { class: 'btn big primary', text: 'Start match', attrs: { type: 'button' }, on: { click: () => this.hostStart() } });
-      start.disabled = !ok.ok;
-      actions = h('div', { class: 'lobby-actions' }, ok.why ? h('p', { class: 'hint', text: ok.why }) : null, start);
-    } else {
-      const me = l.slots[this.myId];
-      const ready = !!me?.ready;
-      const btn = h('button', {
-        class: `btn big ${ready ? '' : 'primary'}`,
-        text: ready ? 'Not ready' : "I'm ready",
-        attrs: { type: 'button', 'aria-pressed': String(ready) },
-        on: { click: () => this.guest!.setReady(!ready) },
-      });
-      actions = h('div', { class: 'lobby-actions' }, h('p', { class: 'hint', text: ready ? 'Waiting for the host to start…' : 'Press ready when you are set.' }), btn);
-    }
-
+  /** The lobby is built once and then patched, so typing in chat, open menus and scroll survive every update. */
+  private buildLobby(el: HTMLElement): void {
+    const code = this.lobby.code;
+    const parts = {
+      game: h('div', { class: 'lobby-game' }),
+      fold: new SettingsFold(),
+      count: h('h3', { class: 'sub' }),
+      slots: h('div', { class: 'slots' }),
+      actions: h('div', { class: 'lobby-actions' }),
+    };
+    this.parts = parts;
     el.replaceChildren(
       h(
         'header',
         { class: 'lobby-head' },
         h('div', { class: 'room' }, h('span', { class: 'field-label', text: 'Room code' }), h('div', { class: 'room-code', text: code, attrs: { 'aria-label': `Room code ${code.split('').join(' ')}` } })),
-        h('div', { class: 'room-btns' }, copyBtn, leave),
+        h('div', { class: 'room-btns' }, copyButton(shareLink(code, location)), h('button', { class: 'btn small', text: 'Leave', attrs: { type: 'button' }, on: { click: () => void this.leave() } })),
       ),
-      h('div', { class: 'lobby-grid' }, h('section', { class: 'panel' }, gameEl, h('h3', { class: 'sub', text: 'Settings' }), settingsEl, h('h3', { class: 'sub', text: 'Players' }), slotsEl), this.chat.el),
-      actions,
+      h('div', { class: 'lobby-grid' }, h('section', { class: 'panel' }, parts.game, parts.count, parts.slots, parts.fold.el), this.chat.el),
+      parts.actions,
     );
+  }
+
+  private renderLobby(): void {
+    const parts = this.parts;
+    if (!this.lobbyEl || !parts || this.match) return;
+    const l = this.lobby;
+    const game = this.game;
+    setActiveGame(l.game);
+
+    // Game picker (host, created once and then only re-synced) / game name (guest).
+    if (this.host) {
+      const host = this.host;
+      patch(parts.game, 'pick', () => {
+        const sel = h('select', { class: 'game-select', attrs: { 'aria-label': 'Game' } }, ...GAMES.map((g) => h('option', { text: `${g.name} (${g.minPlayers}–${g.maxPlayers})`, attrs: { value: g.id } })));
+        sel.addEventListener('change', () => {
+          const g = getGame(sel.value);
+          if (g) host.setGame(g.id, this.app.settingsFor(g) as Record<string, unknown>);
+        });
+        return [h('label', { class: 'field' }, h('span', { class: 'field-label', text: 'Game' }), sel)];
+      });
+      const sel = parts.game.querySelector('select')!;
+      if (sel.value !== l.game) sel.value = l.game;
+    } else {
+      patch(parts.game, l.game, () => [h('div', { class: 'field' }, h('span', { class: 'field-label', text: 'Game (host picks)' }), h('div', { class: 'game-name', text: game?.name ?? l.game }))]);
+    }
+
+    parts.fold.render(game, l.settings, (g) =>
+      g.settings.form(
+        () => g.settings.parse(this.lobby.settings),
+        (s) => {
+          if (!this.host) return;
+          this.host.setSettings(s as Record<string, unknown>);
+          this.app.prefs.settings[g.id] = s;
+          this.app.save();
+        },
+        !this.host,
+      ),
+    );
+
+    // Players: whoever is here, then one card for all the open seats. Ping times are patched in place.
+    const max = game?.maxPlayers ?? l.slots.length;
+    const seats = seatPlan(l);
+    const free = Math.max(0, max - seats.length);
+    parts.count.textContent = `Players · ${seats.length} of ${max}`;
+    patch(parts.slots, JSON.stringify([l.game, free > 0, seats.map(({ rtt: _rtt, ...rest }) => rest)]), () => [...seats.map((s, i) => this.slotCard(s, i)), free > 0 ? this.openSeats(l) : null]);
+    for (const s of seats) {
+      const tag = parts.slots.querySelector<HTMLElement>(`[data-rtt-slot="${s.id}"]`);
+      const txt = s.rtt !== undefined ? `${s.rtt} ms` : '';
+      if (tag && tag.textContent !== txt) tag.textContent = txt;
+    }
+
+    const ok = canStart(l, game);
+    const ready = !!l.slots[this.myId]?.ready;
+    patch(parts.actions, JSON.stringify([ok, ready]), () => {
+      if (this.host) {
+        const start = h('button', { class: 'btn big primary', text: 'Start match', attrs: { type: 'button' }, on: { click: () => this.hostStart() } });
+        start.disabled = !ok.ok;
+        return [ok.why ? h('p', { class: 'hint', text: ok.why }) : null, start];
+      }
+      return [
+        h('p', { class: 'hint', text: ready ? 'Waiting for the host to start…' : 'Press ready when you are set.' }),
+        h('button', {
+          class: `btn big ${ready ? '' : 'primary'}`,
+          text: ready ? 'Not ready' : "I'm ready",
+          attrs: { type: 'button', 'aria-pressed': String(ready) },
+          on: { click: () => this.guest!.setReady(!ready) },
+        }),
+      ];
+    });
+  }
+
+  private openSeats(l: Lobby): HTMLElement {
+    const card = h('div', { class: 'slot empty' }, h('i', { class: 'ink-dot' }), h('div', { class: 'slot-body' }, h('div', { class: 'slot-name', text: 'Open seats' }), h('div', { class: 'slot-ctl dim', text: 'Share the invite link' })));
+    card.style.setProperty('--ink', '#999');
+    const host = this.host;
+    const id = l.slots.find((s) => s.kind === 'empty')?.id;
+    if (host && id !== undefined && this.game?.engine.bot) card.append(h('div', { class: 'slot-ctl' }, h('button', { class: 'btn tiny', text: '+ Bot', attrs: { type: 'button' }, on: { click: () => host.setSlot(id, 'bot', 'normal') } })));
+    return card;
   }
 
   private slotCard(s: LobbySlot, seat: number): HTMLElement {
@@ -217,17 +263,15 @@ export class OnlineRoom {
     if (s.kind === 'host') badges.push(h('span', { class: 'tag', text: 'Host' }));
     if (s.kind === 'bot') badges.push(h('span', { class: 'tag', text: `Bot · ${s.botLevel ?? 'normal'}` }));
     if (s.kind === 'guest') badges.push(h('span', { class: `tag ${s.ready ? 'ok' : 'wait'}`, text: s.ready ? 'Ready' : 'Not ready' }));
-    if (s.rtt !== undefined) badges.push(h('span', { class: 'tag dim', text: `${s.rtt} ms` }));
+    if (s.kind === 'guest') badges.push(h('span', { class: 'tag dim', attrs: { 'data-rtt-slot': String(s.id) } }));
     if (s.voiceId) badges.push(h('span', { class: 'tag voice', text: '🎤', attrs: { title: 'In voice chat' } }));
-    const title = s.kind === 'empty' ? 'Open seat' : s.name + (s.id === this.myId ? ' (you)' : '');
+    const title = s.name + (s.id === this.myId ? ' (you)' : '');
     card.append(h('i', { class: 'ink-dot' }), h('div', { class: 'slot-body' }, h('div', { class: 'slot-name', text: title }), h('div', { class: 'slot-tags' }, ...badges)));
 
     const host = this.host;
     if (host && s.id !== 0) {
       const ctl = h('div', { class: 'slot-ctl' });
-      if (s.kind === 'empty') {
-        if (this.game?.engine.bot) ctl.append(h('button', { class: 'btn tiny', text: '+ Bot', attrs: { type: 'button' }, on: { click: () => host.setSlot(s.id, 'bot', 'normal') } }));
-      } else if (s.kind === 'bot') {
+      if (s.kind === 'bot') {
         const sel = h('select', { class: 'tiny-select', attrs: { 'aria-label': 'Bot level' } }, ...BOT_LEVELS.map((lvl) => h('option', { text: lvl, attrs: { value: lvl } })));
         sel.value = s.botLevel ?? 'normal';
         sel.addEventListener('change', () => host.setSlot(s.id, 'bot', sel.value as BotLevel));
@@ -248,8 +292,6 @@ export class OnlineRoom {
         );
       }
       card.append(ctl);
-    } else if (s.kind === 'empty') {
-      card.append(h('div', { class: 'slot-ctl dim', text: 'Waiting…' }));
     }
     return card;
   }
@@ -259,6 +301,7 @@ export class OnlineRoom {
   /** Rematch with whoever is still here; if that no longer makes a valid match (a guest left), say so and go to the lobby. */
   private rematch(): void {
     const host = this.host!;
+    host.releaseAway();
     const ok = canStart(host.lobby, this.game);
     if (!ok.ok) {
       host.returnToLobby();
@@ -283,13 +326,18 @@ export class OnlineRoom {
     }));
     slots.forEach((s, i) => this.seatOfSlot.set(s.id, i));
     const settings = game.settings.parse(host.lobby.settings);
-    const runner = new MatchRunner(game, players, settings);
+    const runner = new MatchRunner(game, players, settings, { majorityNext: true });
     this.runner = runner;
     // Each guest gets the shared public part plus only its own private part.
     const broadcast = () => host.sendViews((slot) => {
       const seat = this.seatOfSlot.get(slot);
-      return seat === undefined ? undefined : runner.view(seat);
+      return seat === undefined ? undefined : withVotes(seat);
     });
+    /** A seat's view plus the state of the "Next" button (public: only counts and the seat's own press). */
+    const withVotes = (seat: Seat) => {
+      const v = runnerVotes(runner, seat);
+      return v ? { ...runner.view(seat), nx: [v.have, v.need, v.mine] } : runner.view(seat);
+    };
     host.startMatch((slot): MatchStart | null => {
       const seat = this.seatOfSlot.get(slot);
       if (seat === undefined) return null;
@@ -298,8 +346,9 @@ export class OnlineRoom {
         settings: settings as Record<string, unknown>,
         seat,
         players: players.map((p) => ({ seat: p.seat, name: p.name, kind: p.kind })),
-        view: runner.view(seat),
+        view: withVotes(seat),
         match: 0,
+        elapsedMs: runner.timerElapsed,
       };
     });
     const source: MatchSource = {
@@ -309,12 +358,13 @@ export class OnlineRoom {
       },
       onChange: null,
       gone: () => runner.gone,
+      nextVotes: () => runnerVotes(runner, 0),
     };
     runner.onChange = () => {
       broadcast();
       source.onChange?.();
     };
-    this.lobbyEl = null;
+    this.lobbyEl = this.parts = null;
     this.match = new MatchScreen({
       root: this.app.root,
       game,
@@ -341,20 +391,24 @@ export class OnlineRoom {
     if (view === null) return;
     this.endMatch();
     closeAllModals();
+    this.remember();
     const players: PlayerInfo[] = start.players.map((p) => ({ ...p }));
-    const src: MatchSource & { latest: PartyView<unknown, unknown> } = {
+    const src: MatchSource & { latest: PartyView<unknown, unknown>; nx: Nx } = {
       latest: view,
+      nx: parseNx(start.view),
+      nextVotes: () => src.nx,
       // Guests only hold their own view: public-only requests get it without the private part.
       view: (seat) => (seat === null ? { pub: src.latest.pub, priv: null } : src.latest),
       submit: (_seat, a) => this.guest!.sendAction(a),
       onChange: null,
     };
     this.guestSource = src;
-    this.lobbyEl = null;
+    this.lobbyEl = this.parts = null;
     this.match = new MatchScreen({
       root: this.app.root,
       game,
       players,
+      elapsedMs: start.elapsedMs,
       settings: start.settings,
       localSeats: [start.seat],
       mode: 'online',
@@ -383,7 +437,9 @@ export class OnlineRoom {
       cancel: 'Stay',
       danger: true,
     });
-    if (yes) this.app.home();
+    if (!yes) return;
+    clearRejoin();
+    this.app.home();
   }
 
   dispose(): void {
@@ -396,7 +452,7 @@ export class OnlineRoom {
     s.onChat = null;
     s.onLobby = null;
     if (this.host) {
-      this.host.onAction = this.host.onGuestLeft = null;
+      this.host.onAction = this.host.onGuestLeft = this.host.onGuestAway = this.host.onGuestBack = null;
       this.host.close();
     }
     if (this.guest) {

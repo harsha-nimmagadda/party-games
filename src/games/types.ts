@@ -49,6 +49,10 @@ export interface Outcome {
   winners: Seat[];
   /** One line shown under the result title, e.g. "The spy was Mia: the town wins". */
   text?: string;
+  /** Replaces the shell's title ("Mia wins!"), e.g. "The werewolves win". Keep it true for every reader. */
+  title?: string;
+  /** Co-op games, or games where a score order means nothing: the results leave out the ranked list. */
+  noRanking?: boolean;
 }
 
 /** Cheap facts about the PUBLIC view that the shell needs (turn indicator, player strip, results, bots, curtain). */
@@ -73,6 +77,29 @@ export interface ViewSummary {
    * viewer null, and must say who acts with `ctx.act(action, seat)`.
    */
   passTo?: Seat | null;
+  /** True when acting is only housekeeping (e.g. "Next round"), so the shell skips its "Your turn!" alert. */
+  quiet?: boolean;
+  /**
+   * Banner text when a turn starts for several seats at once (e.g. "Your crew digs!"). By default the shell only
+   * announces a turn that belongs to exactly one player.
+   */
+  turnText?: string;
+  /**
+   * PASS & PLAY: when the phone moves on to another person, keep showing the current player's own view (input off)
+   * for this long before the "pass the phone" screen, so they see the result of what they did.
+   */
+  lingerMs?: number;
+  /** When the match is over: how long the game's own ending plays before the results box opens (default 2500). */
+  endMs?: number;
+}
+
+/** What a game's own results panel gets. */
+export interface ResultsCtx<P> {
+  /** Final public view (everything is revealed by then). */
+  pub: P;
+  outcome: Outcome;
+  players: PlayerInfo[];
+  localSeats: Seat[];
 }
 
 /** Deterministic random source (see src/games/rng.ts). */
@@ -185,4 +212,14 @@ export interface GameDef<S = any, A = any, P = any, Q = any, St = any> {
   settings: SettingsDef<St>;
   engine: GameEngine<S, A, P, Q, St>;
   createUI(ctx: UICtx<A, St>): GameUI<P, Q>;
+  /** Pass & play: the line under "Pass the phone to X" (default "Everyone else: no peeking!"). */
+  curtainNote?: string;
+  /**
+   * Optional title art for the game page (replaces the small icon). Theme: import the game's own stylesheet from its
+   * index.ts and scope every rule under html[data-game="<id>"] (see src/shell/theme.ts); the shell sets that
+   * attribute on the game page, in the lobby and during matches.
+   */
+  renderHero?(): HTMLElement;
+  /** Optional own panel in the results box, in place of the ranked score list. */
+  renderResults?(ctx: ResultsCtx<P>): HTMLElement;
 }

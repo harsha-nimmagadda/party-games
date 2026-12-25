@@ -19,10 +19,19 @@ export const PING_INTERVAL_MS = 2_000;
 const HELLO_TIMEOUT_MS = 8_000;
 const JOIN_TIMEOUT_MS = 12_000;
 const CLOSE_DELAY_MS = 250;
+/** A guest that loses its link mid-match keeps its seat for this long. */
+export const HOLD_SEAT_MS = 45_000;
+
+function newToken(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+}
 
 export interface NetOptions {
   /** Ping interval (tests lower it). */
   pingMs?: number;
+  /** How long a lost guest's seat is held mid-match (tests lower it). */
+  holdMs?: number;
 }
 
 /** What the voice layer needs from a session. */
@@ -54,6 +63,7 @@ interface GuestConn {
   lastSeq: number;
   pid?: string;
   voice: boolean;
+  tok: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -66,11 +76,16 @@ export class HostCore implements HostSession {
   onAction: HostSession['onAction'] = null;
   onChat: HostSession['onChat'] = null;
   onGuestLeft: HostSession['onGuestLeft'] = null;
+  onGuestAway: HostSession['onGuestAway'] = null;
+  onGuestBack: HostSession['onGuestBack'] = null;
   readonly voiceEndpoint: VoiceEndpoint;
 
   private _lobby: Lobby;
   private conns = new Map<SlotId, GuestConn>();
   private pending = new Set<Transport>();
+  /** Seats held for guests that lost their link mid-match. */
+  private away = new Map<SlotId, { tok: string; timer: ReturnType<typeof setTimeout> }>();
+  private startFor: ((slot: SlotId) => MatchStart | null) | null = null;
   private inMatch = false;
   private match = 0;
   private closed = false;
@@ -84,7 +99,7 @@ export class HostCore implements HostSession {
     hostName: string,
     game: string,
     settings: Record<string, unknown>,
-    opts: NetOptions,
+    private opts: NetOptions,
     private access: PeerAccess | null,
     private destroyRoom: () => void,
   ) {
@@ -153,7 +168,7 @@ export class HostCore implements HostSession {
       clearTimeout(timeout);
       this.pending.delete(t);
       const c = this.connOf(t);
-      if (c) this.drop(c, 'left');
+      if (c) this.drop(c, 'lost');
     };
   }
 
@@ -171,17 +186,44 @@ export class HostCore implements HostSession {
 
   private handleHello(t: Transport, msg: Extract<ToHost, { t: 'hello' }>): void {
     if (msg.v !== PROTOCOL_VERSION) return this.reject(t, 'You and the host are running different versions of the game. Refresh the page and try again.');
+    if (this.inMatch && msg.tok && this.takeBack(t, msg.tok, msg.pid)) return;
     if (this.inMatch) return this.reject(t, 'A match is already in progress. Try again when it ends.');
     const free = this._lobby.slots.find((s) => s.kind === 'empty');
     if (!free) return this.reject(t, `This room is full (${MAX_SLOTS} players).`);
     const id = free.id;
     const name = sanitizeName(msg.name, `Player ${id + 1}`);
-    const c: GuestConn = { id, t, lastRx: Date.now(), lastSeq: -1, pid: msg.pid, voice: false };
+    const c: GuestConn = { id, t, lastRx: Date.now(), lastSeq: -1, pid: msg.pid, voice: false, tok: newToken() };
     this.conns.set(id, c);
     this._lobby.slots[id] = { id, kind: 'guest', name, ready: false };
-    send(t, { t: 'welcome', v: PROTOCOL_VERSION, id, lobby: this.snapshotLobby() });
+    send(t, { t: 'welcome', v: PROTOCOL_VERSION, id, lobby: this.snapshotLobby(), tok: c.tok });
     this.publish();
     this.systemChat(`${name} joined.`);
+  }
+
+  /** A guest that lost its link (reload, dead spot) comes back with its token: same seat, current view. */
+  private takeBack(t: Transport, tok: string, pid?: string): boolean {
+    let id = [...this.away].find(([, a]) => a.tok === tok)?.[0];
+    if (id === undefined) {
+      // The old link may not have been noticed as dead yet: the new one replaces it.
+      const old = [...this.conns.values()].find((c) => c.tok === tok);
+      if (!old) return false;
+      id = old.id;
+      this.conns.delete(id);
+      old.t.onMessage = old.t.onClose = null;
+      old.t.close();
+    } else {
+      clearTimeout(this.away.get(id)!.timer);
+      this.away.delete(id);
+    }
+    const c: GuestConn = { id, t, lastRx: Date.now(), lastSeq: -1, pid, voice: false, tok };
+    this.conns.set(id, c);
+    send(t, { t: 'welcome', v: PROTOCOL_VERSION, id, lobby: this.snapshotLobby(), tok });
+    const start = this.startFor?.(id);
+    if (start) send(t, { t: 'start', start: { ...start, match: this.match } });
+    this.publish();
+    this.systemChat(`${this.slot(id).name} is back.`);
+    this.onGuestBack?.(id);
+    return true;
   }
 
   private handle(c: GuestConn, msg: ToHost): void {
@@ -223,18 +265,44 @@ export class HostCore implements HostSession {
     }
   }
 
-  private drop(c: GuestConn, why: 'left' | 'kicked' | 'timeout'): void {
+  private drop(c: GuestConn, why: 'left' | 'lost' | 'kicked' | 'timeout'): void {
     if (this.conns.get(c.id) !== c) return;
     this.conns.delete(c.id);
     c.t.onMessage = null;
     c.t.onClose = null;
     const name = this.slot(c.id).name;
-    this._lobby.slots[c.id] = emptySlot(c.id);
-    if (why !== 'left') setTimeout(() => c.t.close(), CLOSE_DELAY_MS);
+    if (why === 'kicked') setTimeout(() => c.t.close(), CLOSE_DELAY_MS);
     else c.t.close();
+    if (this.inMatch && (why === 'lost' || why === 'timeout')) {
+      const hold = this.opts.holdMs ?? HOLD_SEAT_MS;
+      this.away.set(c.id, { tok: c.tok, timer: setTimeout(() => this.giveUp(c.id), hold) });
+      this.publish();
+      this.systemChat(`${name} lost the connection. Their seat is kept for ${Math.round(hold / 1000)} seconds.`);
+      this.onGuestAway?.(c.id);
+      return;
+    }
+    this._lobby.slots[c.id] = emptySlot(c.id);
     this.publish();
     this.systemChat(`${name} ${why === 'kicked' ? 'was kicked' : 'left'}.`);
     if (this.inMatch) this.onGuestLeft?.(c.id);
+  }
+
+  /** The held seat's guest did not come back in time. */
+  private giveUp(id: SlotId): void {
+    const a = this.away.get(id);
+    if (!a) return;
+    clearTimeout(a.timer);
+    this.away.delete(id);
+    if (this.closed) return;
+    const name = this.slot(id).name;
+    this._lobby.slots[id] = emptySlot(id);
+    this.publish();
+    this.systemChat(`${name} left.`);
+    if (this.inMatch) this.onGuestLeft?.(id);
+  }
+
+  releaseAway(): void {
+    for (const id of [...this.away.keys()]) this.giveUp(id);
   }
 
   private tick(): void {
@@ -317,6 +385,7 @@ export class HostCore implements HostSession {
   startMatch(forSlot: (slot: SlotId) => MatchStart | null): void {
     if (this.closed) return;
     this.inMatch = true;
+    this.startFor = forSlot;
     this.match++;
     for (const c of this.conns.values()) {
       c.lastSeq = -1;
@@ -336,6 +405,8 @@ export class HostCore implements HostSession {
   returnToLobby(): void {
     if (this.closed) return;
     this.inMatch = false;
+    this.startFor = null;
+    this.releaseAway();
     for (const s of this._lobby.slots) if (s.kind === 'guest') s.ready = false;
     for (const c of this.conns.values()) send(c.t, { t: 'toLobby' });
     this.publish();
@@ -364,6 +435,8 @@ export class HostCore implements HostSession {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    for (const a of this.away.values()) clearTimeout(a.timer);
+    this.away.clear();
     for (const c of this.conns.values()) {
       send(c.t, { t: 'closed', reason: 'The host closed the game.' });
       c.t.onMessage = null;
@@ -392,7 +465,21 @@ export class HostCore implements HostSession {
 
 export class GuestCore implements GuestSession {
   onLobby: GuestSession['onLobby'] = null;
-  onMatchStart: GuestSession['onMatchStart'] = null;
+  /** A match start that arrived before the UI was listening (rejoining gets it right after the welcome). */
+  private early: MatchStart | null = null;
+  private _onMatchStart: GuestSession['onMatchStart'] = null;
+  get onMatchStart(): GuestSession['onMatchStart'] {
+    return this._onMatchStart;
+  }
+  set onMatchStart(fn: GuestSession['onMatchStart']) {
+    this._onMatchStart = fn;
+    if (fn && this.early) queueMicrotask(() => {
+      const s = this.early;
+      this.early = null;
+      if (s && !this.closed) this._onMatchStart?.(s);
+    });
+  }
+  token: string | null = null;
   onView: GuestSession['onView'] = null;
   onReturnToLobby: GuestSession['onReturnToLobby'] = null;
   onChat: GuestSession['onChat'] = null;
@@ -449,6 +536,7 @@ export class GuestCore implements GuestSession {
     access: PeerAccess | null,
     destroyRoom: () => void,
     pid?: string,
+    token?: string,
   ): Promise<GuestCore> {
     const g = new GuestCore(code, t, opts, access, destroyRoom);
     return new Promise<GuestCore>((resolve, reject) => {
@@ -476,6 +564,7 @@ export class GuestCore implements GuestSession {
           clearTimeout(timeout);
           g._lobby = msg.lobby;
           g._myId = msg.id;
+          g.token = msg.tok ?? null;
           g.lastRx = Date.now();
           t.onMessage = (r) => {
             const m = parseToGuest(r);
@@ -486,7 +575,7 @@ export class GuestCore implements GuestSession {
           resolve(g);
         }
       };
-      send(t, { t: 'hello', v: PROTOCOL_VERSION, name, pid });
+      send(t, { t: 'hello', v: PROTOCOL_VERSION, name, pid, tok: token });
     });
   }
 
@@ -505,10 +594,12 @@ export class GuestCore implements GuestSession {
       case 'start':
         this.inMatch = true;
         this.match = msg.start.match;
-        this.onMatchStart?.(msg.start);
+        if (this._onMatchStart) this._onMatchStart(msg.start);
+        else this.early = msg.start;
         return;
       case 'view':
         if (!this.inMatch || msg.match !== this.match) return;
+        if (this.early) this.early = { ...this.early, view: msg.view };
         this.onView?.(msg.view);
         return;
       case 'toLobby':

@@ -23,16 +23,16 @@ export async function hostGame(name: string, game: string, settings: Record<stri
 }
 
 /** Join a room by code. Rejects with a NetError (message says why, e.g. room full / match in progress). */
-export async function joinGame(code: string, name: string, opts: NetOptions = {}): Promise<GuestSession> {
+export async function joinGame(code: string, name: string, opts: NetOptions = {}, token?: string): Promise<GuestSession> {
   const norm = normalizeCode(code);
   if (!norm) throw new NetError('unknown-code');
   const link = await connectToHost(norm);
-  return GuestCore.connect(norm, link.transport, name, opts, link, () => link.destroy(), link.getPeer()?.id);
+  return GuestCore.connect(norm, link.transport, name, opts, link, () => link.destroy(), link.getPeer()?.id, token);
 }
 
 export interface MemoryHub {
   host(name: string, game: string, settings: Record<string, unknown>): Promise<HostSession>;
-  join(code: string, name: string): Promise<GuestSession>;
+  join(code: string, name: string, token?: string): Promise<GuestSession>;
 }
 
 /** In-memory hub for tests: same session classes, transports are in-process pipes. */
@@ -47,13 +47,13 @@ export function createMemoryHub(opts: NetOptions = {}): MemoryHub {
       rooms.set(code, core);
       return core;
     },
-    async join(code, name) {
+    async join(code, name, token) {
       const norm = normalizeCode(code);
       const room = norm ? rooms.get(norm) : undefined;
       if (!norm || !room) throw new NetError('unknown-code');
       const [a, b] = createMemoryPair();
       room.accept(a);
-      return GuestCore.connect(norm, b, name, opts, null, () => undefined, `mem-${++n}`);
+      return GuestCore.connect(norm, b, name, opts, null, () => undefined, `mem-${++n}`, token);
     },
   };
 }

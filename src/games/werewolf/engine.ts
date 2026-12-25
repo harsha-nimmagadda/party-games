@@ -703,13 +703,13 @@ export function summary(p: WWPub): ViewSummary {
       break;
   }
   const scores = p.alive.map((a, i) => (p.gone[i] ? 'left' : a ? '' : '💀'));
-  return { toAct, passTo, status, scores, outcome: p.phase === 'over' ? outcome(p) : null };
+  return { toAct, passTo, status, scores, endMs: 6000, outcome: p.phase === 'over' ? outcome(p) : null };
 }
 
 function outcome(p: WWPub): Outcome {
   const wolves = p.winner === 'wolves';
   const winners = range(p.n).filter((i) => (p.roles[i] === WOLF) === wolves);
-  return { winners, text: wolves ? 'The werewolves outnumber the village.' : 'Every werewolf has been found.' };
+  return { winners, title: wolves ? 'The werewolves win' : 'The village wins', noRanking: true, text: wolves ? 'The werewolves outnumber the village.' : 'Every werewolf has been found.' };
 }
 
 export const engine: GameEngine<WWState, WWAction, WWPub, WWPriv, WWSettings> = {

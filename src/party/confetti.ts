@@ -23,3 +23,8 @@ export function burstConfetti(host: HTMLElement = document.body, opts: { count?:
   host.append(layer);
   setTimeout(() => layer.remove(), 1800);
 }
+
+/** Sweep up at once (the screen it belonged to is gone). */
+export function clearConfetti(): void {
+  for (const l of document.querySelectorAll('.confetti')) l.remove();
+}
