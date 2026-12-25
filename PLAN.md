@@ -19,11 +19,13 @@ games in `../notebook games`. Work through it in this order: shared shell first,
   Mind Dial on one phone becomes co-op with a team rating; One Clue with 3 players: two clues each; fix the bots of
   Clue Grid and Big Fat Fib, add no new ones; each game names its own teams.
 - 2026-12-25: the user asked for three games in parallel: Clue Grid, Mind Dial, One Clue (worktrees `../pg-worktrees/polish-<id>`).
+- 2026-12-25: second parallel round, asked for by the user: Sketch Rush (builds `_ink`), Forbidden Words, Act It Out. Doodle
+  Telephone waits for `_ink`, so it comes in the round after.
 - One Clue gained pass & play and 16 players with its polish.
 - Clue Grid: turn timer defaults to 3 minutes online; a crew left with only its Navigator gets a digger from the other crew,
   or gives up the round if that crew cannot spare one. Its pass & play flow exists but stays switched off.
 - Order: ~~shared shell~~, ~~Clue Grid~~ (Low Tide, done), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done),
-  **Sketch Rush (next, ask first)**,
+  Sketch Rush,
   Doodle Telephone, Forbidden Words, Act It Out, On Your Head, Punchline Duel, Big Fat Fib, Fill the Blank, Undercover,
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
