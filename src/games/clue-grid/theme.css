@@ -1,0 +1,415 @@
+/* Clue Grid, "Low Tide": a hand-inked treasure chart on wet sand, the sea at the top edge.
+   Every rule is scoped under html[data-game="clue-grid"]; keyframes start with cg-. */
+html[data-game="clue-grid"] {
+  --bg: #dfc595; --bg-2: #d3b580;
+  --panel: #f3e3bd; --panel-2: #fbf0d3; --panel-solid: #f6e8c6; --input-bg: #fffaf0;
+  --border: #8a6a3f; --border-soft: #c4a56e;
+  --text: #2b2a33; --dim: #54432c;
+  --accent: #7a3d10; --accent-ink: #2b1d05;
+  --pink: #a83422; --cyan: #17616d; --lime: #5a8a3a;
+  --good: #2c6a38; --danger: #a32218; --warn: #7d4a00;
+  --gold: #f0b93a; --ink-line: #4a3418;
+  --coral: #bd3a2a; --coral-pale: #f8cdb9; --tide: #124e58; --tide-pale: #bcdcd8; --whirl: #4b2e83; --whirl-pale: #dccdf0; --pit: #b8965c;
+  --font: 'Cabin Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-display: 'IM Fell English SC', Georgia, serif;
+  --radius: 14px;
+  --shadow: 0 4px 12px rgba(74, 52, 24, .28);
+  --i-ripple: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90' viewBox='0 0 160 90'%3E%3Cg fill='none' stroke='%238a6a3f' stroke-opacity='.17' stroke-width='1.500' stroke-linecap='round'%3E%3Cpath d='M10 20q18-8 40 0t44-2M90 52q16-7 34 0t30-1M20 74q14-6 30 0'/%3E%3C/g%3E%3Cg fill='%237a5a30' fill-opacity='.28'%3E%3Ccircle cx='24' cy='46' r='1.200'/%3E%3Ccircle cx='70' cy='36' r='1'/%3E%3Ccircle cx='124' cy='22' r='1.300'/%3E%3Ccircle cx='142' cy='78' r='1'/%3E%3Ccircle cx='84' cy='80' r='1.100'/%3E%3C/g%3E%3C/svg%3E");
+  --i-foam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='10' viewBox='0 0 80 10'%3E%3Cpath d='M0 10V5q10-7 20 0t20 0t20 0t20 0v5z' fill='%23fff6e0'/%3E%3Cpath d='M0 4.500q10-7 20 0t20 0t20 0t20 0V0H0z' fill='%231d6670'/%3E%3C/svg%3E");
+  --i-shell: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 21c-1.60 0-2.600-.7-3-1.700C5 17.50 2.30 14.50 2.30 11 2.30 6.30 6.70 3 12 3s9.70 3.30 9.70 8c0 3.500-2.70 6.500-6.70 8.300-.4 1-1.40 1.700-3 1.700z' fill='black'/%3E%3C/svg%3E");
+  --i-gem: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M7 3.5h10l4.5 6.2L12 21 2.5 9.7z' fill='black'/%3E%3C/svg%3E");
+  --i-coral-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M-2 9 9-2M5 16 16 5' stroke='%23fff' stroke-opacity='.2' stroke-width='2.200'/%3E%3Ccircle cx='2.500' cy='2.500' r='1.300' fill='%23fff' fill-opacity='.2'/%3E%3C/svg%3E");
+  --i-coral-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='M-2 9 9-2M5 16 16 5' stroke='%23a02a1b' stroke-opacity='.2' stroke-width='2.200'/%3E%3Ccircle cx='2.500' cy='2.500' r='1.300' fill='%23a02a1b' fill-opacity='.2'/%3E%3C/svg%3E");
+  --i-tide-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M0 5q5-5 10 0t10 0' fill='none' stroke='%23fff' stroke-opacity='.2' stroke-width='1.800'/%3E%3C/svg%3E");
+  --i-tide-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M0 5q5-5 10 0t10 0' fill='none' stroke='%23124e58' stroke-opacity='.25' stroke-width='1.800'/%3E%3C/svg%3E");
+  --i-sand-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Cg fill='%23a5824e' fill-opacity='.3'%3E%3Ccircle cx='4' cy='5' r='1.200'/%3E%3Ccircle cx='13' cy='3' r='1'/%3E%3Ccircle cx='9' cy='12' r='1.200'/%3E%3Ccircle cx='16' cy='14' r='1'/%3E%3C/g%3E%3C/svg%3E");
+  --i-sand-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Cg fill='%236b4a22' fill-opacity='.5'%3E%3Ccircle cx='4' cy='5' r='1.200'/%3E%3Ccircle cx='13' cy='3' r='1'/%3E%3Ccircle cx='9' cy='12' r='1.200'/%3E%3Ccircle cx='16' cy='14' r='1'/%3E%3C/g%3E%3C/svg%3E");
+  --i-whirl-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Cpath d='M13 13c1.500-1.500 4 0 3.400 2.200-.8 3-5.400 3.300-7 .6C7 12 10 7.600 14 8c5 .5 7.500 5.500 5.500 9.500' fill='none' stroke='%23fff' stroke-opacity='.18' stroke-width='1.600'/%3E%3C/svg%3E");
+  --i-whirl-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Cpath d='M13 13c1.500-1.500 4 0 3.400 2.200-.8 3-5.400 3.300-7 .6C7 12 10 7.600 14 8c5 .5 7.500 5.500 5.500 9.500' fill='none' stroke='%234b2e83' stroke-opacity='.2' stroke-width='1.600'/%3E%3C/svg%3E");
+  color-scheme: light;
+}
+html[data-game="clue-grid"] body { background: #dfc595 var(--i-ripple); color: var(--text); font-size: 17px; }
+html[data-game="clue-grid"] :focus-visible { outline: 3px solid #17616d; outline-offset: 2px; }
+html[data-game="clue-grid"] ::placeholder { color: #6d5a3e; opacity: 1; }
+html[data-game="clue-grid"] h1, html[data-game="clue-grid"] h2, html[data-game="clue-grid"] h3 { font-weight: 400; }
+
+/* ---- the sea: top bar and player strip ---- */
+html[data-game="clue-grid"] .mbar { background: #1d6670; color: #fff6e0; padding-bottom: 6px; }
+html[data-game="clue-grid"] .mbar-title h2 { color: #fff6e0; font-weight: 400; font-size: 1.6rem; }
+html[data-game="clue-grid"] .mbar-status { color: #dcefeb; }
+html[data-game="clue-grid"] .gamepage > .mbar { position: relative; z-index: 1; }
+html[data-game="clue-grid"] .gamepage > .mbar::after, html[data-game="clue-grid"] .match > .stage-wrap::before { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 10px; margin-top: -1px; background: var(--i-foam) repeat-x; pointer-events: none; }
+html[data-game="clue-grid"] .match > .stage-wrap::before { top: 0; z-index: 4; }
+html[data-game="clue-grid"] .strip { background: #1d6670; }
+html[data-game="clue-grid"] .icon-btn { border: 2px solid #8a6a3f; background: #f6e8c6; color: var(--text); }
+html[data-game="clue-grid"] .match .icon-btn { position: relative; }
+html[data-game="clue-grid"] .match .icon-btn::after { content: ''; position: absolute; inset: -5px; }
+html[data-game="clue-grid"] .icon-btn:hover { background: #fffaf0; border-color: #4a3418; }
+html[data-game="clue-grid"] .mbar .icon-btn { border-color: rgba(255, 246, 224, .55); background: #14505a; color: #fff6e0; }
+html[data-game="clue-grid"] .mbar .icon-btn:hover { background: #0f414a; border-color: #fff6e0; }
+html[data-game="clue-grid"] .badge-count { background: var(--coral); }
+html[data-game="clue-grid"] .chip { background: #f6e8c6; color: var(--text); border: 2px solid transparent; border-radius: 9px; padding: 2px 8px 2px 5px; font-weight: 600; }
+html[data-game="clue-grid"] .chip .avatar { display: none; }
+html[data-game="clue-grid"] .chip::before { content: ''; width: 18px; height: 18px; flex: none; background: var(--ink); -webkit-mask: var(--i-shell) center / contain no-repeat; mask: var(--i-shell) center / contain no-repeat; }
+html[data-game="clue-grid"] .chip[style*="c5402e"]::before { -webkit-mask-image: var(--i-gem); mask-image: var(--i-gem); }
+html[data-game="clue-grid"] .chip.me { border-color: #2b2a33; }
+html[data-game="clue-grid"] .chip.active { background: var(--gold); border-color: #fff6e0; }
+html[data-game="clue-grid"] .chip-name { font-weight: 700; }
+html[data-game="clue-grid"] .chip-score { color: var(--text); }
+html[data-game="clue-grid"] .chip.won { background: var(--gold); color: var(--text); }
+html[data-game="clue-grid"] .chip.won .chip-score { color: var(--text); }
+html[data-game="clue-grid"] .chip.gone { opacity: 1; background: #9fb9b4; }
+html[data-game="clue-grid"] .banner { background: #14505a; color: #fff6e0; }
+
+/* ---- buttons, panels, fields ---- */
+html[data-game="clue-grid"] .btn { border: 2px solid var(--ink-line); border-radius: 11px 13px 10px 14px; background: #fbf0d3; color: var(--text); font-weight: 700; box-shadow: 0 3px 0 #a5824e; min-height: 46px; }
+html[data-game="clue-grid"] .btn:hover:not(:disabled) { background: #fffaf0; border-color: var(--ink-line); }
+html[data-game="clue-grid"] .btn:active:not(:disabled) { box-shadow: 0 1px 0 #a5824e; }
+html[data-game="clue-grid"] .btn.primary { background: var(--gold); color: #2b1d05; border-color: var(--ink-line); box-shadow: 0 3px 0 #a06f10; }
+html[data-game="clue-grid"] .btn.primary:hover:not(:disabled) { background: #f8c954; filter: none; }
+html[data-game="clue-grid"] .btn.ghost { background: transparent; box-shadow: none; }
+html[data-game="clue-grid"] .btn.danger { background: #fbf0d3; color: var(--danger); border-color: var(--danger); }
+html[data-game="clue-grid"] .btn.bad { background: var(--danger); color: #fff6e0; border-color: var(--ink-line); box-shadow: 0 3px 0 #5f130d; }
+html[data-game="clue-grid"] .btn.t0 { background: var(--coral) var(--i-coral-d); color: #fff6e0; box-shadow: 0 3px 0 #6e1d13; }
+html[data-game="clue-grid"] .btn.t1 { background: var(--tide) var(--i-tide-d); color: #fff6e0; box-shadow: 0 3px 0 #082d33; }
+html[data-game="clue-grid"] .btn.t0:hover:not(:disabled) { background-color: #a93223; }
+html[data-game="clue-grid"] .btn.t1:hover:not(:disabled) { background-color: #0e424b; }
+html[data-game="clue-grid"] .btn:disabled { opacity: 1; background: #e9d6ab; color: #5d4b32; border-color: #a5824e; box-shadow: none; }
+html[data-game="clue-grid"] .btn.big { border-radius: 13px 16px 12px 17px; min-height: 54px; font-size: 1.15rem; }
+html[data-game="clue-grid"] .btn.small, html[data-game="clue-grid"] .btn.tiny { min-height: 44px; }
+html[data-game="clue-grid"] .btn.active { border-color: #17616d; color: #17616d; background: #d6e9e4; }
+html[data-game="clue-grid"] .big-sub { opacity: 1; font-weight: 500; }
+html[data-game="clue-grid"] .panel { border-color: var(--border-soft); }
+html[data-game="clue-grid"] .sub, html[data-game="clue-grid"] .field-label { color: var(--dim); letter-spacing: .04em; font-weight: 700; font-size: .85rem; }
+html[data-game="clue-grid"] .seg { min-width: 3.1em; border-color: var(--border-soft); background: #fffaf0; border-radius: 10px; }
+html[data-game="clue-grid"] .seg.on { background: var(--gold); border-color: var(--ink-line); color: #2b1d05; }
+html[data-game="clue-grid"] .seg-sub { font-size: .8rem; }
+html[data-game="clue-grid"] .seg.on .seg-sub { color: #2b1d05; opacity: 1; }
+html[data-game="clue-grid"] .seg:disabled, html[data-game="clue-grid"] .seg:disabled:not(.on) { opacity: 1; }
+html[data-game="clue-grid"] .seg:disabled:not(.on) { color: #6d5a3e; background: #f3e3bd; }
+html[data-game="clue-grid"] .switch::after { background: #8a6a3f; }
+html[data-game="clue-grid"] .toggle input:checked + .switch { background: #17616d; border-color: #17616d; }
+html[data-game="clue-grid"] .toggle input:checked + .switch::after { background: #fff6e0; }
+html[data-game="clue-grid"] .name-input:focus, html[data-game="clue-grid"] .code-input:focus, html[data-game="clue-grid"] .seat-name:focus, html[data-game="clue-grid"] .game-select:focus, html[data-game="clue-grid"] .seat-kind:focus, html[data-game="clue-grid"] .tiny-select:focus, html[data-game="clue-grid"] .pk-input:focus, html[data-game="clue-grid"] .chat-input:focus { border-color: #17616d; box-shadow: 0 0 0 3px rgba(23, 97, 109, .28); }
+html[data-game="clue-grid"] .name-input, html[data-game="clue-grid"] .code-input, html[data-game="clue-grid"] .seat-name, html[data-game="clue-grid"] .game-select, html[data-game="clue-grid"] .seat-kind { border-radius: 10px; }
+html[data-game="clue-grid"] .tiny-select { min-height: 44px; }
+html[data-game="clue-grid"] .rules { line-height: 1.4; }
+html[data-game="clue-grid"] .vol { accent-color: #17616d; }
+
+/* ---- start page ---- */
+html[data-game="clue-grid"] .gamepage-body { max-width: 620px; padding-top: 18px; }
+html[data-game="clue-grid"] .gamepage > .mbar .mbar-title { visibility: hidden; }
+html[data-game="clue-grid"] .gamepage-top { flex-direction: column; gap: 10px; text-align: center; }
+html[data-game="clue-grid"] .gamepage-blurb { font-weight: 600; font-size: 1.15rem; max-width: 34ch; }
+html[data-game="clue-grid"] .cg-hero { width: 100%; max-width: 430px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+html[data-game="clue-grid"] .cg-hero svg { width: 100%; height: auto; display: block; }
+
+/* ---- lobby, chat ---- */
+html[data-game="clue-grid"] .seat .ink-dot { display: none; }
+html[data-game="clue-grid"] .seat { grid-template-columns: minmax(0, 1fr) 8.6em auto; }
+html[data-game="clue-grid"] .seat.no-kind { grid-template-columns: minmax(0, 1fr) auto; }
+html[data-game="clue-grid"] .slot { border-left-color: #17616d; }
+html[data-game="clue-grid"] .slot .ink-dot { background: #17616d; }
+html[data-game="clue-grid"] .slot.empty .ink-dot { background: #a5824e; }
+html[data-game="clue-grid"] .slot.me { border-color: #17616d; }
+html[data-game="clue-grid"] .room-code { color: #2b2a33; text-shadow: none; font-family: var(--font); font-weight: 700; }
+html[data-game="clue-grid"] .lobby-actions { background: #d3b580; border-top-color: #8a6a3f; }
+html[data-game="clue-grid"] .slot { border-radius: 11px; }
+html[data-game="clue-grid"] .tag { background: #e6d1a1; color: var(--text); font-size: .8rem; }
+html[data-game="clue-grid"] .tag.ok { background: #cfe3c6; color: #1f5129; }
+html[data-game="clue-grid"] .tag.wait { background: #f8dfa4; color: #6b3f00; }
+html[data-game="clue-grid"] .tag.voice, html[data-game="clue-grid"] .badge.big { background: #cfe5e2; color: #0f4952; }
+html[data-game="clue-grid"] .roster-row.me, html[data-game="clue-grid"] .voice-peer { background: #e6d1a1; }
+html[data-game="clue-grid"] .toast { background: #fffaf0; border-radius: 11px; border-left-color: #17616d; }
+html[data-game="clue-grid"] .spinner { border-color: #e6d1a1; border-top-color: #17616d; }
+
+/* ---- dialogs, curtain, banner ---- */
+html[data-game="clue-grid"] .backdrop { background: rgba(20, 50, 56, .66); }
+html[data-game="clue-grid"] .modal { border: 2px solid var(--ink-line); border-radius: 16px 20px 15px 21px; box-shadow: 0 18px 44px rgba(20, 30, 30, .5); }
+html[data-game="clue-grid"] .modal-title { font-weight: 400; font-size: 1.7rem; line-height: 1.05; color: var(--text); }
+html[data-game="clue-grid"] .modal-close { width: 44px; height: 44px; }
+html[data-game="clue-grid"] .modal-foot { border-top-color: var(--border-soft); }
+html[data-game="clue-grid"] .curtain { background: #dfc595 var(--i-ripple); }
+html[data-game="clue-grid"] .curtain-card { border: 2px solid var(--ink-line); border-radius: 18px 24px 17px 26px; }
+html[data-game="clue-grid"] .curtain-big { font-weight: 400; font-size: 1.9rem; }
+html[data-game="clue-grid"] .curtain-big b { color: #a83422 !important; font-weight: 400; }
+html[data-game="clue-grid"] .curtain .avatar { background: var(--gold); border: 2px solid var(--ink-line); color: #2b1d05; font-family: var(--font-display); font-weight: 400; }
+html[data-game="clue-grid"] .turn-banner { border: 2px solid var(--ink-line); border-radius: 14px 20px 13px 19px; background: var(--gold); color: #2b1d05; font-weight: 400; box-shadow: 0 6px 18px rgba(43, 30, 10, .4); }
+html[data-game="clue-grid"] .vote-note { color: var(--text); background: #d3b580; }
+html[data-game="clue-grid"] .result-text { font-size: 1.05rem; font-weight: 600; }
+html[data-game="clue-grid"] .confetti i { border-radius: 50% 50% 50% 20%; background: var(--gold) !important; }
+html[data-game="clue-grid"] .confetti i:nth-child(4n + 1) { background: var(--coral) !important; }
+html[data-game="clue-grid"] .confetti i:nth-child(4n + 2) { background: #17616d !important; }
+html[data-game="clue-grid"] .confetti i:nth-child(4n + 3) { background: #fffaf0 !important; }
+
+/* ---- match screen ---- */
+html[data-game="clue-grid"] .cg { position: relative; gap: 6px; padding: 13px 7px calc(8px + env(safe-area-inset-bottom)); max-width: 640px; }
+html[data-game="clue-grid"] .cg .pk-head { min-height: 24px; flex-wrap: nowrap; gap: 8px; padding: 0 3px; }
+html[data-game="clue-grid"] .cg .pk-round { color: var(--text); font-weight: 700; font-size: 1rem; white-space: nowrap; }
+html[data-game="clue-grid"] .cg .pk-phase { background: #fbf0d3; border: 1.5px solid var(--ink-line); color: var(--text); font-weight: 700; font-size: .95rem; padding: 1px 9px; border-radius: 8px; white-space: nowrap; }
+html[data-game="clue-grid"] .cg[data-crew="0"] .pk-phase { background: var(--coral); color: #fff6e0; }
+html[data-game="clue-grid"] .cg[data-crew="1"] .pk-phase { background: var(--tide); color: #fff6e0; }
+html[data-game="clue-grid"] .cg .pk-cd { min-width: 70px; flex: 1 1 80px; max-width: 200px; }
+html[data-game="clue-grid"] .cg .pk-cd-bar { height: 9px; background: #c4a56e; border: 1px solid #8a6a3f; }
+html[data-game="clue-grid"] .cg .pk-cd-fill { background: #17616d; border-radius: 0; }
+html[data-game="clue-grid"] .cg .pk-cd.low .pk-cd-fill { background: var(--danger); }
+html[data-game="clue-grid"] .cg-sym { display: inline-flex; flex: none; width: 1.3em; height: 1.3em; }
+html[data-game="clue-grid"] .cg-sym svg { width: 100%; height: 100%; display: block; }
+html[data-game="clue-grid"] .cg-top { display: flex; flex-direction: column; gap: 6px; }
+
+html[data-game="clue-grid"] .cg-crews { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+html[data-game="clue-grid"] .cg-crew { position: relative; min-width: 0; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 9px 0 7px; border: 2px solid var(--ink-line); border-radius: 9px 12px 8px 13px; background: #f3e3bd; color: var(--text); }
+html[data-game="clue-grid"] .cg-crew.t0 > .cg-sym { color: var(--coral); }
+html[data-game="clue-grid"] .cg-crew.t1 > .cg-sym { color: var(--tide); }
+html[data-game="clue-grid"] .cg-crew.on.t0 { background: var(--coral) var(--i-coral-d); color: #fff6e0; }
+html[data-game="clue-grid"] .cg-crew.on.t1 { background: var(--tide) var(--i-tide-d); color: #fff6e0; }
+html[data-game="clue-grid"] .cg-crew.on > .cg-sym { color: inherit; }
+html[data-game="clue-grid"] .cg-crew.on { box-shadow: 0 0 0 2px #dfc595, 0 0 0 4px var(--gold); }
+html[data-game="clue-grid"] .cg-crew-name { flex: 1; min-width: 0; font-weight: 700; line-height: 1; white-space: nowrap; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="clue-grid"] .cg-pips { display: flex; gap: 4px; }
+html[data-game="clue-grid"] .cg-pips:empty { display: none; }
+html[data-game="clue-grid"] .cg-pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+html[data-game="clue-grid"] .cg-pips i.won { background: var(--gold); }
+html[data-game="clue-grid"] .cg-crew-left { display: flex; align-items: baseline; gap: 4px; }
+html[data-game="clue-grid"] .cg-left { font-weight: 700; font-size: 1.6rem; line-height: 1; }
+
+html[data-game="clue-grid"] .cg-banner { display: flex; align-items: center; gap: 9px; height: 50px; padding: 0 10px; border: 2px solid var(--ink-line); border-radius: 12px 9px 13px 8px; background: #fffaf0; overflow: hidden; }
+html[data-game="clue-grid"] .cg-banner > .cg-sym { width: 30px; height: 30px; }
+html[data-game="clue-grid"] .cg-banner.t0, html[data-game="clue-grid"] .cg-banner.k0 { border-color: var(--coral); }
+html[data-game="clue-grid"] .cg-banner.t1, html[data-game="clue-grid"] .cg-banner.k1 { border-color: var(--tide); }
+html[data-game="clue-grid"] .cg-banner.t0 > .cg-sym, html[data-game="clue-grid"] .cg-banner.k0 > .cg-sym { color: var(--coral); }
+html[data-game="clue-grid"] .cg-banner.t1 > .cg-sym, html[data-game="clue-grid"] .cg-banner.k1 > .cg-sym { color: var(--tide); }
+html[data-game="clue-grid"] .cg-banner.k2 { background: #e9d6ab; }
+html[data-game="clue-grid"] .cg-banner.t3, html[data-game="clue-grid"] .cg-banner.k3 { background: var(--whirl); color: #fff6e0; border-color: #2a1653; }
+html[data-game="clue-grid"] .cg-banner.done.t0 { background: var(--coral-pale); }
+html[data-game="clue-grid"] .cg-banner.done.t1 { background: var(--tide-pale); }
+html[data-game="clue-grid"] .cg-two { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.12; }
+html[data-game="clue-grid"] .cg-two b { font-weight: 700; font-size: 1.08rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-game="clue-grid"] .cg-two small { font-size: .9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-game="clue-grid"] .cg-banner.clue { justify-content: space-between; container-type: inline-size; }
+html[data-game="clue-grid"] .cg-clue-main { min-width: 0; display: flex; align-items: center; gap: 8px; }
+html[data-game="clue-grid"] .cg-clue-word { font-family: var(--font-display); font-weight: 400; font-size: min(1.85rem, calc(92cqw / var(--n, 9))); line-height: 1; white-space: nowrap; animation: cg-ink .45s ease-out; }
+html[data-game="clue-grid"] .cg-banner.still .cg-clue-word { animation: none; }
+html[data-game="clue-grid"] .cg-clue-num { flex: none; min-width: 1.6em; padding: 2px 6px; border-radius: 8px; text-align: center; font-size: 1.3rem; line-height: 1.15; color: #fff6e0; background: var(--coral); }
+html[data-game="clue-grid"] .cg-banner.t1 .cg-clue-num { background: var(--tide); }
+html[data-game="clue-grid"] .cg-clue-sub { flex: none; display: grid; grid-template-columns: auto auto; justify-content: end; align-items: center; column-gap: 4px; line-height: 1.15; text-align: right; }
+html[data-game="clue-grid"] .cg-clue-sub b { font-size: 1rem; }
+html[data-game="clue-grid"] .cg-clue-sub small { grid-column: 1 / -1; font-size: .82rem; font-weight: 600; max-width: 30cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+html[data-game="clue-grid"] .cg-banner.long { flex-direction: column; justify-content: center; align-items: stretch; gap: 1px; }
+html[data-game="clue-grid"] .cg-banner.long { padding-top: 3px; padding-bottom: 3px; }
+html[data-game="clue-grid"] .cg-banner.long .cg-clue-word { font-size: min(1.2rem, calc(150cqw / var(--n))); line-height: 1.05; }
+html[data-game="clue-grid"] .cg-banner.long .cg-clue-num { font-size: .95rem; line-height: 1.1; padding-top: 1px; padding-bottom: 1px; min-height: 0; height: auto; }
+html[data-game="clue-grid"] .cg-banner.long .cg-clue-main { justify-content: space-between; }
+html[data-game="clue-grid"] .cg-banner.long .cg-clue-sub { display: flex; justify-content: flex-start; }
+html[data-game="clue-grid"] .cg-banner.long .cg-clue-sub b { font-size: .9rem; }
+html[data-game="clue-grid"] .cg-banner.long .cg-clue-sub small { max-width: none; margin-left: auto; }
+html[data-game="clue-grid"] .cg-logbar { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0; border: 0; background: none; text-align: left; color: var(--text); }
+html[data-game="clue-grid"] .cg-logbar::after { content: ''; position: absolute; inset: -8px 0; }
+html[data-game="clue-grid"] .cg-logbar-in { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); flex: 1; min-width: 0; display: flex; gap: 6px; overflow: hidden; }
+html[data-game="clue-grid"] .cg-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 5px; border: 1.5px solid; border-radius: 7px; background: #fbf0d3; font-size: .9rem; white-space: nowrap; max-width: 100%; }
+html[data-game="clue-grid"] .cg-chip b { color: var(--text); font-weight: 700; }
+html[data-game="clue-grid"] .cg-chip small { color: var(--dim); font-size: .85rem; font-weight: 600; }
+html[data-game="clue-grid"] .cg-chip.t0 { color: var(--coral); }
+html[data-game="clue-grid"] .cg-chip.t1 { color: var(--tide); }
+html[data-game="clue-grid"] .cg-chip .cg-sym { width: 15px; height: 15px; }
+html[data-game="clue-grid"] .cg-all { flex: none; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+html[data-game="clue-grid"] .cg-none { color: var(--dim); font-weight: 600; font-size: .92rem; margin: 0; padding-left: 4px; }
+
+/* ---- the chart ---- */
+html[data-game="clue-grid"] .cg .pk-body { overflow: visible; padding: 0; gap: 0; }
+html[data-game="clue-grid"] .cg-chart { position: relative; flex: 1; min-height: 0; padding: 4px; border: 2px solid #6b4a22; border-radius: 9px 14px 8px 15px / 12px 8px 14px 9px; background: #ead4a0; box-shadow: 0 3px 9px rgba(74, 52, 24, .35), inset 0 0 0 2px #f3e3bd; display: flex; }
+/* Pebbles that hold the chart down. */
+html[data-game="clue-grid"] .cg-chart::before, html[data-game="clue-grid"] .cg-chart::after { content: ''; position: absolute; z-index: 2; width: 17px; height: 13px; border-radius: 55% 45% 50% 50%; background: radial-gradient(circle at 35% 28%, #c9c3b6, #87817a 70%); border: 1.5px solid #3a2a1a; pointer-events: none; }
+html[data-game="clue-grid"] .cg-chart::before { left: -6px; top: -6px; }
+html[data-game="clue-grid"] .cg-chart::after { right: -5px; bottom: -4px; transform: rotate(18deg); }
+html[data-game="clue-grid"] .cg-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 2px; }
+html[data-game="clue-grid"] .cg-tile {
+  position: relative; min-width: 0; min-height: 0; padding: 0; border: 1.5px solid #a5824e; border-radius: 7px 9px 6px 8px;
+  background: #fbf0d3 var(--i-sand-l); color: #2b2a33; box-shadow: 0 2px 0 #b8965c;
+  display: flex; align-items: center; justify-content: center; font-weight: 600; line-height: 1; cursor: default;
+}
+html[data-game="clue-grid"] .cg-tile:nth-child(3n) { border-radius: 9px 6px 8px 7px; }
+html[data-game="clue-grid"] .cg-tile.tap { cursor: pointer; }
+html[data-game="clue-grid"] .cg-tile.tap:hover { background-color: #fffaf0; }
+html[data-game="clue-grid"] .cg-tile.tap:active { transform: translateY(1px); }
+html[data-game="clue-grid"] .cg-w { white-space: nowrap; position: relative; z-index: 1; }
+html[data-game="clue-grid"] .cg-ico { position: absolute; left: 3px; top: 3px; line-height: 0; }
+html[data-game="clue-grid"] .cg-ico .cg-sym { width: 15px; height: 15px; }
+html[data-game="clue-grid"] .cg-ico:empty { display: none; }
+/* The key, for the Navigator (and the undug rest once the round is over). */
+html[data-game="clue-grid"] .cg-tile.k0 { background: var(--coral-pale) var(--i-coral-l); border-color: var(--coral); }
+html[data-game="clue-grid"] .cg-tile.k1 { background: var(--tide-pale) var(--i-tide-l); border-color: var(--tide); }
+html[data-game="clue-grid"] .cg-tile.k3 { background: var(--whirl-pale) var(--i-whirl-l); border-color: var(--whirl); }
+html[data-game="clue-grid"] .cg-tile.k0 .cg-ico { color: #a02a1b; }
+html[data-game="clue-grid"] .cg-tile.k1 .cg-ico { color: var(--tide); }
+html[data-game="clue-grid"] .cg-tile.k2 .cg-ico { color: #7a5a30; }
+html[data-game="clue-grid"] .cg-tile.k3 .cg-ico { color: var(--whirl); }
+html[data-game="clue-grid"] .cg-tile.ours { border-width: 2.5px; }
+html[data-game="clue-grid"] .cg-tile.k0 .cg-w, html[data-game="clue-grid"] .cg-tile.k1 .cg-w, html[data-game="clue-grid"] .cg-tile.k2 .cg-w, html[data-game="clue-grid"] .cg-tile.k3 .cg-w { top: 5px; }
+/* Dug up: a sunken pit with what was in it. */
+html[data-game="clue-grid"] .cg-tile.rv { flex-direction: column; justify-content: center; gap: 1px; box-shadow: inset 0 3px 5px rgba(20, 12, 4, .5); border-color: #3a2a1a; color: #fff6e0; }
+html[data-game="clue-grid"] .cg-tile.rv .cg-ico { position: static; }
+html[data-game="clue-grid"] .cg-tile.rv .cg-ico .cg-sym { width: clamp(17px, 5.2vmin, 26px); height: clamp(17px, 5.2vmin, 26px); }
+html[data-game="clue-grid"] .cg-tile.r0 { background: var(--coral) var(--i-coral-d); }
+html[data-game="clue-grid"] .cg-tile.r1 { background: var(--tide) var(--i-tide-d); }
+html[data-game="clue-grid"] .cg-tile.r2 { background: #cfae74 var(--i-sand-d); color: #33240f; }
+html[data-game="clue-grid"] .cg-tile.r3 { background: var(--whirl) var(--i-whirl-d); }
+html[data-game="clue-grid"] .cg-tile.last { box-shadow: 0 0 0 2px #2b2a33, 0 0 0 4.5px var(--gold); z-index: 3; }
+html[data-game="clue-grid"] .cg-tile.mine { background-color: #fff; border-color: #2b2a33; box-shadow: 0 0 0 2px var(--gold), 0 0 0 3.5px #2b2a33; z-index: 4; }
+html[data-game="clue-grid"] .cg-flags { position: absolute; right: 2px; top: -3px; display: flex; gap: 2px; z-index: 2; }
+html[data-game="clue-grid"] .cg-flags:empty { display: none; }
+html[data-game="clue-grid"] .cg-flag { padding: 1px 7px 2px 3px; font-size: 11px; font-weight: 700; line-height: 1.2; color: #fff6e0; background: var(--tide); clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 50%, 100% 100%, 0 100%); transform-origin: left bottom; animation: cg-plant .22s ease-out; }
+html[data-game="clue-grid"] .cg-flag.t0 { background: var(--coral); }
+html[data-game="clue-grid"] .cg-tile:has(.cg-flag) .cg-w { top: 5px; }
+
+/* motion */
+html[data-game="clue-grid"] .cg-tile.digging { animation: cg-dig .72s ease-in-out; z-index: 5; }
+html[data-game="clue-grid"] .cg-tile.fresh .cg-ico { animation: cg-rise .5s cubic-bezier(.2, 1.5, .5, 1) both; }
+html[data-game="clue-grid"] .cg-tile.fresh { animation: cg-sink .35s ease-out; }
+html[data-game="clue-grid"] .cg-grid.swirl { animation: cg-turn 1.75s ease-in both; }
+html[data-game="clue-grid"] .cg-grid.swirl .cg-tile { animation: cg-suck 1.75s cubic-bezier(.6, 0, .9, .6) both; animation-delay: 0s; }
+html[data-game="clue-grid"] .cg-spray { position: absolute; z-index: 6; width: 0; height: 0; pointer-events: none; }
+html[data-game="clue-grid"] .cg-spray i { position: absolute; width: 6px; height: 5px; margin: -3px; border-radius: 50% 40% 60% 50%; background: #b8965c; opacity: 0; animation: cg-grain .6s ease-out var(--d) both; }
+html[data-game="clue-grid"] .cg-spray i:nth-child(3n) { width: 9px; height: 7px; background: #8a6a3f; }
+html[data-game="clue-grid"] .cg-ribbon { position: absolute; z-index: 7; left: 50%; bottom: 10px; width: max-content; max-width: calc(100% - 20px); padding: 8px 14px; border: 2px solid var(--ink-line); border-radius: 10px; background: #fffaf0; font-weight: 700; text-align: center; line-height: 1.2; box-shadow: var(--shadow); transform: translateX(-50%); animation: cg-in .3s ease-out; }
+@keyframes cg-plant { from { transform: translateY(-9px) rotate(-18deg); opacity: 0; } }
+@keyframes cg-ink { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes cg-in { from { opacity: 0; } }
+@keyframes cg-dig { 0%, 100% { transform: none; } 15% { transform: rotate(-3deg) scale(1.04); } 35% { transform: rotate(3deg) scale(.98); } 55% { transform: rotate(-3deg) scale(1.02); } 78% { transform: rotate(2deg) scale(.93); } 90% { transform: scale(.9); } }
+@keyframes cg-sink { from { transform: scale(.9); } }
+@keyframes cg-rise { from { transform: translateY(12px) scale(.2); opacity: 0; } }
+@keyframes cg-grain { 0% { opacity: 0; transform: none; } 12% { opacity: 1; } 55% { opacity: 1; transform: translate(var(--x), var(--y)); } 100% { opacity: 0; transform: translate(calc(var(--x) * 1.25), calc(var(--y) + 38px)); } }
+@keyframes cg-turn { to { transform: rotate(200deg); } }
+@keyframes cg-suck { 0% { transform: none; } 100% { transform: translate(calc(var(--cx) * 100%), calc(var(--cy) * 100%)) rotate(420deg) scale(.03); } }
+
+/* ---- footer ---- */
+html[data-game="clue-grid"] .cg-say { display: flex; align-items: center; justify-content: center; margin: 0; min-height: 54px; padding: 4px 8px; text-align: center; font-weight: 600; line-height: 1.2; color: var(--text); }
+html[data-game="clue-grid"] .cg-dig { display: flex; gap: 8px; }
+html[data-game="clue-grid"] .cg-dig .btn { flex: 1 1 0; min-width: 0; padding: 4px 8px; line-height: 1.1; }
+html[data-game="clue-grid"] .cg-dig .btn.ghost { flex: 0 0 34%; }
+html[data-game="clue-grid"] .cg-cluebox { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="clue-grid"] .cg-cluebox .pk-entry { gap: 6px; }
+html[data-game="clue-grid"] .cg-cluebox .pk-input { min-height: 46px; padding: 6px 52px 6px 12px; border-radius: 10px; font-size: 1.15rem; border-color: var(--ink-line); }
+html[data-game="clue-grid"] .cg-cluebox .pk-send { min-width: 74px; }
+html[data-game="clue-grid"] .cg-cluebox .pk-count { bottom: 14px; }
+html[data-game="clue-grid"] .cg-stepper { display: flex; align-items: stretch; gap: 6px; }
+html[data-game="clue-grid"] .cg-step { flex: none; width: 56px; height: 44px; border: 2px solid var(--ink-line); border-radius: 10px; background: #fbf0d3; font-size: 1.6rem; font-weight: 700; line-height: 1; }
+html[data-game="clue-grid"] .cg-step:disabled { border-color: var(--border-soft); color: #8a7350; }
+html[data-game="clue-grid"] .cg-numbox { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; line-height: 1.1; }
+html[data-game="clue-grid"] .cg-num { font-weight: 700; font-size: 1.7rem; line-height: 1; }
+html[data-game="clue-grid"] .cg-info.bad { color: var(--danger); font-weight: 700; }
+
+/* ---- guide ---- */
+html[data-game="clue-grid"] .cg-guide { display: flex; flex-direction: column; gap: 8px; }
+html[data-game="clue-grid"] .cg > .cg-guide { position: absolute; z-index: 8; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 440px; padding: 14px; border: 2px solid var(--ink-line); border-radius: 16px 20px 15px 21px; background: #f6e8c6; box-shadow: 0 10px 30px rgba(43, 30, 10, .5); animation: cg-in .3s ease-out; }
+html[data-game="clue-grid"] .cg-guide h3 { font-size: 1.45rem; line-height: 1.05; }
+html[data-game="clue-grid"] .cg-guide p { margin: 4px 0 0; line-height: 1.35; min-height: 5.4em; }
+html[data-game="clue-grid"] .cg-guide-foot { display: flex; align-items: center; justify-content: space-between; }
+html[data-game="clue-grid"] .cg-guide-foot .btn { min-width: 84px; }
+html[data-game="clue-grid"] .cg-guide-dots { display: flex; gap: 6px; }
+html[data-game="clue-grid"] .cg-guide-dots i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--ink-line); }
+html[data-game="clue-grid"] .cg-guide-dots i.on { background: var(--ink-line); }
+html[data-game="clue-grid"] .cg-g-tile.up + .cg-g-tile.up { margin-left: 4px; }
+html[data-game="clue-grid"] .cg-g-art { display: flex; justify-content: center; align-items: center; gap: 6px; height: 64px; margin-bottom: 8px; }
+html[data-game="clue-grid"] .cg-g-tile { width: 62px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1.5px solid #a5824e; border-radius: 8px; background: #fbf0d3; color: var(--text); font-size: 15px; }
+html[data-game="clue-grid"] .cg-g-tile b { font-weight: 600; }
+html[data-game="clue-grid"] .cg-g-tile.up { box-shadow: 0 0 0 2px var(--gold), 0 0 0 3.5px #2b2a33; }
+html[data-game="clue-grid"] .cg-g-clue { margin-right: 6px; font-family: var(--font-display); font-size: 1.7rem; display: flex; gap: 6px; align-items: center; }
+html[data-game="clue-grid"] .cg-g-clue b { font-family: var(--font); font-size: 1.15rem; background: var(--tide); color: #fff6e0; border-radius: 7px; padding: 1px 8px; }
+
+/* ---- small shared swatches (guide, results, clue list) ---- */
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt).k0 { background: var(--coral-pale) var(--i-coral-l); border-color: var(--coral); }
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt).k1 { background: var(--tide-pale) var(--i-tide-l); border-color: var(--tide); }
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt).k3 { background: var(--whirl-pale); border-color: var(--whirl); }
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt, .cg-bit).r0 { background: var(--coral) var(--i-coral-d); color: #fff6e0; }
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt, .cg-bit).r1 { background: var(--tide) var(--i-tide-d); color: #fff6e0; }
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt, .cg-bit).r2 { background: #cfae74; color: #33240f; }
+html[data-game="clue-grid"] :is(.cg-g-tile, .cg-mt, .cg-bit).r3 { background: var(--whirl); color: #fff6e0; }
+
+/* ---- results ---- */
+html[data-game="clue-grid"] .cg-crewlines { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 5px; }
+html[data-game="clue-grid"] .cg-crewline { display: flex; align-items: center; gap: 9px; padding: 5px 10px; border: 1.5px solid; border-radius: 10px; background: #fbf0d3; }
+html[data-game="clue-grid"] .cg-crewline > span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; color: var(--text); }
+html[data-game="clue-grid"] .cg-crewline small { color: var(--dim); font-weight: 600; font-size: .88rem; }
+html[data-game="clue-grid"] .cg-crewline.t0, html[data-game="clue-grid"] .cg-why.t0 > .cg-sym, html[data-game="clue-grid"] .cg-row.t0 .cg-row-head > .cg-sym { color: var(--coral); }
+html[data-game="clue-grid"] .cg-crewline.t1, html[data-game="clue-grid"] .cg-why.t1 > .cg-sym, html[data-game="clue-grid"] .cg-row.t1 .cg-row-head > .cg-sym { color: var(--tide); }
+html[data-game="clue-grid"] .cg-crew-score { color: var(--text); font-size: 1.05rem; white-space: nowrap; }
+html[data-game="clue-grid"] .cg-tabs { display: flex; gap: 5px; margin: 0 0 8px; flex-wrap: wrap; }
+html[data-game="clue-grid"] .cg-tab { flex: 1 1 0; min-width: 84px; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 6px; border: 2px solid var(--border-soft); border-radius: 9px; background: #fbf0d3; font-weight: 700; white-space: nowrap; }
+html[data-game="clue-grid"] .cg-tab.t0 .cg-sym { color: var(--coral); }
+html[data-game="clue-grid"] .cg-tab.t1 .cg-sym { color: var(--tide); }
+html[data-game="clue-grid"] .cg-tab[aria-selected="true"] { background: var(--gold); border-color: var(--ink-line); }
+html[data-game="clue-grid"] .modal-body .cg-why { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; line-height: 1.25; }
+html[data-game="clue-grid"] .cg-why > .cg-sym { width: 26px; height: 26px; }
+html[data-game="clue-grid"] .cg-res-cols { display: grid; gap: 10px; align-items: start; }
+html[data-game="clue-grid"] .result-text:empty { display: none; }
+html[data-game="clue-grid"] .cg-mini { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 4px; border: 2px solid #6b4a22; border-radius: 10px; background: #ead4a0; }
+html[data-game="clue-grid"] .cg-mt { height: 40px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1.5px solid #a5824e; border-radius: 6px; background: #fbf0d3; color: var(--text); line-height: 1; }
+html[data-game="clue-grid"] .cg-mt b { font-weight: 600; white-space: nowrap; }
+html[data-game="clue-grid"] .cg-mt .cg-sym { width: 17px; height: 17px; }
+html[data-game="clue-grid"] .cg-mt.k0 .cg-sym { color: #a02a1b; }
+html[data-game="clue-grid"] .cg-mt.k1 .cg-sym { color: var(--tide); }
+html[data-game="clue-grid"] .cg-mt.k3 .cg-sym { color: var(--whirl); }
+html[data-game="clue-grid"] .cg-mt.last { box-shadow: 0 0 0 1.5px #2b2a33, 0 0 0 3.5px var(--gold); z-index: 1; }
+html[data-game="clue-grid"] .modal-body .cg-cap { margin: 5px 2px 0; font-size: .88rem; color: var(--dim); }
+html[data-game="clue-grid"] .cg-clues { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+html[data-game="clue-grid"] .cg-row { padding: 6px 2px; border-bottom: 1px dashed #a5824e; }
+html[data-game="clue-grid"] .cg-row-head { display: flex; align-items: center; gap: 6px; }
+html[data-game="clue-grid"] .cg-row-word { font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; line-height: 1.05; min-width: 0; overflow-wrap: anywhere; }
+html[data-game="clue-grid"] .cg-row-num { font-size: 1.05rem; }
+html[data-game="clue-grid"] .cg-row-head small { margin-left: auto; color: var(--dim); font-weight: 600; font-size: .88rem; white-space: nowrap; }
+html[data-game="clue-grid"] .cg-row-dug { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+html[data-game="clue-grid"] .cg-row-dug small { color: var(--dim); font-weight: 600; font-size: .9rem; }
+html[data-game="clue-grid"] .cg-bit { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 4px; border-radius: 6px; font-size: .92rem; font-weight: 600; }
+html[data-game="clue-grid"] .cg-bit .cg-sym { width: 15px; height: 15px; }
+
+/* ---- landscape phones and wide screens: chart on the right ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="clue-grid"] .match { background: linear-gradient(#1d6670, #1d6670) 0 0 / 100% 44px no-repeat; }
+  html[data-game="clue-grid"] .match > .strip { background: none; }
+  html[data-game="clue-grid"] .cg-word-crew { display: none; }
+  html[data-game="clue-grid"] .match .mbar-title h2 { font-size: 1.2rem; }
+  html[data-game="clue-grid"] .match .icon-btn { width: 40px; height: 40px; }
+  html[data-game="clue-grid"] .cg { max-width: 1000px; padding: 12px 10px calc(7px + env(safe-area-inset-bottom)); gap: 6px 10px; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
+  html[data-game="clue-grid"] .cg .pk-prompt-wrap { overflow: visible; }
+  html[data-game="clue-grid"] .cg-banner { height: 54px; }
+  html[data-game="clue-grid"] .cg > .cg-guide { left: auto; right: 14px; bottom: 10px; width: 400px; max-width: calc(100% - 28px); padding: 10px 14px; }
+  html[data-game="clue-grid"] .cg-guide p { min-height: 4.1em; }
+  html[data-game="clue-grid"] .gamepage-body { padding-top: 14px; max-width: 700px; }
+  html[data-game="clue-grid"] .gamepage-top { flex-direction: row; }
+  html[data-game="clue-grid"] .gamepage-top .cg-hero { flex: 0 0 330px; }
+  html[data-game="clue-grid"] .gamepage > .mbar { padding-top: 2px; padding-bottom: 2px; }
+  html[data-game="clue-grid"] .modal.results { width: min(700px, 100%); }
+  html[data-game="clue-grid"] .cg-crewlines { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 900px) and (min-height: 521px) {
+  html[data-game="clue-grid"] .cg { max-width: 1180px; padding: 22px 20px; display: grid; gap: 14px 24px; grid-template: 'head body' auto 'prompt body' auto 'foot body' minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3.4fr); }
+  html[data-game="clue-grid"] .cg .pk-head { grid-area: head; }
+  html[data-game="clue-grid"] .cg .pk-prompt-wrap { grid-area: prompt; }
+  html[data-game="clue-grid"] .cg .pk-body { grid-area: body; max-height: 720px; }
+  html[data-game="clue-grid"] .cg .pk-foot { grid-area: foot; }
+  html[data-game="clue-grid"] .cg-top { gap: 14px; }
+  html[data-game="clue-grid"] .cg-crew { height: 56px; font-size: 1.15rem; }
+  html[data-game="clue-grid"] .cg-banner { height: 78px; padding: 0 16px; }
+  html[data-game="clue-grid"] .cg-two b { font-size: 1.3rem; }
+  html[data-game="clue-grid"] .cg-two small { font-size: 1.05rem; }
+  html[data-game="clue-grid"] .cg-grid { gap: 7px; }
+  html[data-game="clue-grid"] .cg-chart { padding: 12px; }
+  html[data-game="clue-grid"] .cg-ico .cg-sym { width: 22px; height: 22px; }
+  html[data-game="clue-grid"] .cg-tile.rv .cg-ico .cg-sym { width: 40px; height: 40px; }
+  html[data-game="clue-grid"] .cg-flag { font-size: 14px; }
+  html[data-game="clue-grid"] .cg > .cg-guide { left: auto; right: 34px; bottom: 34px; width: 440px; }
+  html[data-game="clue-grid"] .modal.results { width: min(820px, 100%); }
+  html[data-game="clue-grid"] .cg-crewlines { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  html[data-game="clue-grid"] .backdrop:has(> .results) { padding: 8px; }
+  html[data-game="clue-grid"] .modal.results .modal-head { padding: 10px 12px 4px; }
+  html[data-game="clue-grid"] .modal.results .modal-body { padding: 2px 10px 10px; }
+  html[data-game="clue-grid"] .modal.results .modal-foot { padding: 10px 12px 12px; }
+  html[data-game="clue-grid"] .modal.results .modal-foot .btn { flex: 1; min-width: 0; padding: 8px 6px; }
+  html[data-game="clue-grid"] .modal.results { max-height: 96dvh; }
+}
+@media (min-width: 640px) { html[data-game="clue-grid"] .cg-res-cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { html[data-game="clue-grid"] .cg-spray { display: none; } }

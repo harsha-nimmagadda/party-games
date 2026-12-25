@@ -5,6 +5,8 @@
  * to the words below it. Words are shown in capitals.
  */
 
+import { LINKS } from './links';
+
 const FAMILY = `
 # animal
 dog: pet bark bone tail puppy fur walk leash animal loyal
@@ -557,6 +559,16 @@ function parse(src: string, adult: boolean, into: Map<string, WordEntry>): void 
 const table = new Map<string, WordEntry>();
 parse(FAMILY, false, table);
 parse(ADULT, true, table);
+
+/** The broader links: `clue: word word ...`. Words that are not in the list are skipped. */
+for (const line of LINKS.split('\n')) {
+  const m = /^([a-z]+): (.+)$/.exec(line);
+  if (!m) continue;
+  for (const w of m[2]!.split(' ')) {
+    const e = table.get(w.toUpperCase());
+    if (e && w !== m[1] && !e.tags.includes(m[1]!)) e.tags.push(m[1]!);
+  }
+}
 
 /** All entries: family words first, then the adult ones. Index = word id used in the game state. */
 export const ENTRIES: readonly WordEntry[] = Array.from(table.values());
