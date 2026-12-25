@@ -11,7 +11,7 @@ import { clapper, face, signIcon, studioTag } from './art';
 import { CAT_NAMES, CAT_TIPS, GESTURES } from './cards';
 import { liveMembers, openGuessing, winners, type AAction, type APriv, type APub, type ASettings, type AView, type CardLog } from './engine';
 import { guide, guideSeen } from './guide';
-import { PeekCard, ReelClock, titleSize } from './props';
+import { PeekCard, ReelClock, sized, titleSize } from './props';
 import { play } from './sounds';
 import { list, plural, points, ranksOf, studio } from './studios';
 
@@ -38,7 +38,7 @@ class Region {
 
 /** An ornate title card. */
 function titleCard(small: string, main: string | Node, sub: Child = null, cls = ''): HTMLElement {
-  return h('div', { class: `aio-title ${cls}`.trim() }, small ? h('small', { text: small }) : null, typeof main === 'string' ? h('b', { class: titleSize(main), text: main }) : main, typeof sub === 'string' ? h('p', { text: sub }) : sub);
+  return h('div', { class: `aio-title ${cls}`.trim() }, small ? h('small', { text: small }) : null, typeof main === 'string' ? sized(h('b', { class: titleSize(main), text: main }), main) : main, typeof sub === 'string' ? h('p', { text: sub }) : sub);
 }
 
 export function createUI(ctx: UICtx<AAction, ASettings>): GameUI<APub, APriv> {
@@ -282,7 +282,7 @@ export function createUI(ctx: UICtx<AAction, ASettings>): GameUI<APub, APriv> {
       }
     }
     body.set(key, () => [peek.el, h('div', { class: 'aio-live', attrs: { 'aria-live': 'polite' } }), pass ? say('Lay the phone down so everyone can watch the reel. The card only shows while you hold the curtain.', 'note') : null]);
-    body.el.querySelector('.aio-live')?.replaceChildren(...[lastLine(pub) ?? say(teams ? '"Got it" brings a new card.' : 'Forgot it? Hold the curtain again.')]);
+    body.el.querySelector('.aio-live')?.replaceChildren(...[lastLine(pub) ?? say(teams ? 'Got it? Next card!' : 'Forgot it? Hold the curtain again.')]);
     foot.set(key, () => {
       const skip = bigButton('Skip', () => act({ t: 'skip' }), { sub: ' ' });
       skip.classList.add('aio-skip');

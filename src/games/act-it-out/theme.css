@@ -127,9 +127,9 @@ html[data-game="act-it-out"] .aio-title::before {
   background: radial-gradient(circle, #d8d2c2 0 2px, transparent 2.5px) left 3px top 3px / 8px 8px no-repeat, radial-gradient(circle, #d8d2c2 0 2px, transparent 2.5px) right 3px top 3px / 8px 8px no-repeat, radial-gradient(circle, #d8d2c2 0 2px, transparent 2.5px) left 3px bottom 3px / 8px 8px no-repeat, radial-gradient(circle, #d8d2c2 0 2px, transparent 2.5px) right 3px bottom 3px / 8px 8px no-repeat;
 }
 html[data-game="act-it-out"] .aio-title > small { color: var(--dim); font-size: 1rem; font-weight: 700; }
-html[data-game="act-it-out"] .aio-title > b { font-family: var(--font-display); font-weight: 400; line-height: 1.12; font-size: 1.95rem; overflow-wrap: anywhere; text-wrap: balance; }
-html[data-game="act-it-out"] .aio-title > b.m { font-size: 1.6rem; }
-html[data-game="act-it-out"] .aio-title > b.s { font-size: 1.32rem; }
+html[data-game="act-it-out"] .aio-title > b { font-family: var(--font-display); font-weight: 400; line-height: 1.12; font-size: min(1.95rem, calc(var(--room, 430px) / var(--long, 1))); overflow-wrap: anywhere; text-wrap: balance; }
+html[data-game="act-it-out"] .aio-title > b.m { font-size: min(1.6rem, calc(var(--room, 430px) / var(--long, 1))); }
+html[data-game="act-it-out"] .aio-title > b.s { font-size: min(1.32rem, calc(var(--room, 430px) / var(--long, 1))); }
 html[data-game="act-it-out"] .aio-title p { margin: 4px 0 0; color: var(--dim); font-size: 1rem; line-height: 1.3; text-wrap: balance; }
 
 /* ---- start screen ---- */
@@ -261,7 +261,7 @@ html[data-game="act-it-out"] .aio-peek {
 html[data-game="act-it-out"] .aio-peek:focus-visible { outline-offset: -7px; }
 html[data-game="act-it-out"] .aio-peek-card { position: absolute; inset: 0 0 48px; display: flex; align-items: center; justify-content: center; padding: 10px 34px; }
 html[data-game="act-it-out"] .aio-peek-title { display: flex; flex-direction: column; gap: 6px; text-align: center; }
-html[data-game="act-it-out"] .aio-peek-title b { font-family: var(--font-display); font-weight: 400; font-size: 2.1rem; line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
+html[data-game="act-it-out"] .aio-peek-title b { font-family: var(--font-display); font-weight: 400; font-size: min(2.1rem, calc(var(--room, 430px) / var(--long, 1))); line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
 html[data-game="act-it-out"] .aio-peek-title.m b { font-size: 1.7rem; }
 html[data-game="act-it-out"] .aio-peek-title.s b { font-size: 1.32rem; }
 html[data-game="act-it-out"] .aio-peek-title small { color: var(--dim); font-size: 1rem; }
@@ -304,7 +304,7 @@ html[data-game="act-it-out"] .aio-frame.actor[data-phase="who"] .aio-reel-slot {
 
 /* ---- the result of a scene ---- */
 html[data-game="act-it-out"] .aio-verdict { display: flex; align-items: stretch; justify-content: center; gap: 10px; }
-html[data-game="act-it-out"] .aio-verdict > .aio-title { flex: 1; }
+html[data-game="act-it-out"] .aio-verdict > .aio-title { flex: 1; min-width: 0; --room: 200px; }
 html[data-game="act-it-out"] .aio-verdict > .aio-clapper { align-self: center; width: 92px; }
 html[data-game="act-it-out"] .aio-ticket.stub .aio-ticket-name.long { font-size: .8rem; letter-spacing: -.02em; }
 html[data-game="act-it-out"] .aio-ticket.stub { flex: none; width: 122px; padding-left: 9px; padding-right: 9px; animation: act-it-out-stub .5s cubic-bezier(.2, 1.3, .5, 1) .1s both; }
@@ -394,12 +394,12 @@ html[data-game="act-it-out"] .aio-results.rolling .aio-roll > .aio-credits { ani
   html[data-game="act-it-out"] .aio-mini b { font-size: 1.5rem; }
   html[data-game="act-it-out"] .aio-stagebox .aio-hint { flex: none; width: 100%; }
   html[data-game="act-it-out"] .aio-title { padding: 28px 26px 22px; }
-  html[data-game="act-it-out"] .aio-title > b { font-size: 2.5rem; }
-  html[data-game="act-it-out"] .aio-title > b.m { font-size: 2.1rem; }
-  html[data-game="act-it-out"] .aio-title > b.s { font-size: 1.6rem; }
+  html[data-game="act-it-out"] .aio-title > b { font-size: min(2.5rem, calc(var(--room, 430px) / var(--long, 1))); }
+  html[data-game="act-it-out"] .aio-title > b.m { font-size: min(2.1rem, calc(var(--room, 430px) / var(--long, 1))); }
+  html[data-game="act-it-out"] .aio-title > b.s { font-size: min(1.6rem, calc(var(--room, 430px) / var(--long, 1))); }
   html[data-game="act-it-out"] .aio-hint > b, html[data-game="act-it-out"] .aio-hint > b.m { font-size: 2rem; }
   html[data-game="act-it-out"] .aio-peek { height: 320px; }
-  html[data-game="act-it-out"] .aio-peek-title b { font-size: 3.2rem; }
+  html[data-game="act-it-out"] .aio-peek-title b { font-size: min(3.2rem, calc(var(--room, 430px) / var(--long, 1))); }
   html[data-game="act-it-out"] .aio-peek-title.m b { font-size: 2.5rem; }
   html[data-game="act-it-out"] .aio-peek-title.s b { font-size: 1.9rem; }
   html[data-game="act-it-out"] .aio-tickets, html[data-game="act-it-out"] .aio-tickets.some { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -412,7 +412,7 @@ html[data-game="act-it-out"] .aio-results.rolling .aio-roll > .aio-credits { ani
   html[data-game="act-it-out"] .aio-tickets.many .aio-ticket-name, html[data-game="act-it-out"] .aio-tickets:is(.some, .many) .aio-ticket-name.long { font-size: 1.05rem; }
   html[data-game="act-it-out"] .aio-board.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html[data-game="act-it-out"] .aio-verdict { flex-direction: column; align-items: center; gap: 18px; }
-  html[data-game="act-it-out"] .aio-verdict > .aio-title { width: 100%; flex: none; }
+  html[data-game="act-it-out"] .aio-verdict > .aio-title { width: 100%; flex: none; --room: 700px; }
   html[data-game="act-it-out"] .aio-verdict > .aio-clapper { width: 170px; }
   html[data-game="act-it-out"] .aio-ticket.stub { width: 190px; min-height: 170px; }
   html[data-game="act-it-out"] .aio-ticket.stub .aio-face { width: 110px; height: 110px; }
@@ -454,9 +454,9 @@ html[data-game="act-it-out"] .aio-results.rolling .aio-roll > .aio-credits { ani
   html[data-game="act-it-out"] .aio-star .aio-face { width: 66px; height: 66px; }
   html[data-game="act-it-out"] .aio-stagebox .aio-star .aio-face { width: 48px; height: 48px; }
   html[data-game="act-it-out"] .aio-title { padding: 14px 14px 10px; }
-  html[data-game="act-it-out"] .aio-title > b { font-size: 1.6rem; }
-  html[data-game="act-it-out"] .aio-title > b.m { font-size: 1.35rem; }
-  html[data-game="act-it-out"] .aio-title > b.s { font-size: 1.15rem; }
+  html[data-game="act-it-out"] .aio-title > b { font-size: min(1.6rem, calc(var(--room, 430px) / var(--long, 1))); }
+  html[data-game="act-it-out"] .aio-title > b.m { font-size: min(1.35rem, calc(var(--room, 430px) / var(--long, 1))); }
+  html[data-game="act-it-out"] .aio-title > b.s { font-size: min(1.15rem, calc(var(--room, 430px) / var(--long, 1))); }
   html[data-game="act-it-out"] .aio-peek { height: 176px; }
   html[data-game="act-it-out"] .aio-peek-title.m b { font-size: 1.6rem; }
   html[data-game="act-it-out"] .aio-ticket { min-height: 84px; padding: 4px 11px 3px; }

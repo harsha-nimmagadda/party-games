@@ -10,6 +10,12 @@ import { REEL } from './art';
 
 const QUICK_MS = 260;
 
+/** Tell the stylesheet how long the longest word is, so that it picks a size at which no word has to be split. */
+export function sized(el: HTMLElement, text: string): HTMLElement {
+  el.style.setProperty('--long', String(Math.max(1, ...text.split(/[\s-]+/).map((w) => w.length))));
+  return el;
+}
+
 /** Font step for a title card: long sayings are set smaller. */
 export const titleSize = (text: string): string => {
   const longest = Math.max(...text.split(/\s+/).map((w) => w.length));
@@ -95,7 +101,7 @@ export class PeekCard {
     this.open = true;
     this.openedAt = performance.now();
     this.title.className = `aio-peek-title ${titleSize(this.text)}`;
-    this.title.replaceChildren(h('b', { text: this.text }), h('small', { text: this.sub }));
+    this.title.replaceChildren(sized(h('b', { text: this.text }), this.text), h('small', { text: this.sub }));
     this.paint();
     this.onPeek();
   }
