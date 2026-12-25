@@ -1,291 +1,434 @@
 /**
- * Forbidden Words UI. Roles on screen:
- *  - describer: sees the card, Got it / Skip buttons (their teammates must not look);
- *  - opposing team: sees the same card (to catch slips) and a big BUZZ button;
- *  - describer's teammates + spectators: no card, they just shout guesses (voice chat / same room);
- *  - pass & play (shared screen, viewer null): the card comes from the public view, with a "teammates look away"
- *    banner; Got / Skip act as the describer, BUZZ acts as an opposing player.
- * Persistent buttons are created once and re-attached on each update, so taps are never lost to a re-render.
+ * Forbidden Words UI, "Red Tape". Who sees what:
+ *  - describer: the open file, Skip / Got it;
+ *  - watchers (the other team): the same file and the big red button;
+ *  - the describer's teammates and spectators: a shut folder, the clock, the score and the finished words;
+ *  - pass & play (shared screen, viewer null): the file comes from the public view. The describer holds the phone and
+ *    presses Skip / Got it, a watcher next to them presses BUZZ; the buttons say so.
+ * What happened to the last card is stamped on the strip above the word, which has its own space: it never covers the
+ * next word. Buttons are made once and re-attached, so a tap is never lost to a re-render.
  */
-import { avatar, bigButton, burstConfetti, injectStyle, note, PartyScreen, promptCard, teamBadge, teamColor, teamName } from '../../party/kit';
-import type { GameUI, PlayerInfo, Seat, UICtx } from '../types';
-import { h } from '../../ui/dom';
+import { avatar, bigButton, Countdown } from '../../party/kit';
+import { h, type Child } from '../../ui/dom';
+import type { GameUI, Seat, UICtx } from '../types';
+import { stamp, teamLabel, teamMark } from './art';
 import { CARDS } from './cards';
-import type { FWAction, FWPriv, FWPub, FWSettings, FWView } from './engine';
+import { roundText, SUB_MS, whyText, type FWAction, type FWPriv, type FWPub, type FWSettings, type FWView, type LogEntry } from './engine';
+import { caseFile } from './results';
+import { play } from './sounds';
+import { TEAMS } from './teams';
 
-const CSS = `
-.fw .fw-teams { display: flex; gap: 8px; }
-.fw .fw-team { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 6px; border-radius: 16px; background: var(--panel); border: 2px solid var(--border-soft); position: relative; }
-.fw .fw-team.on { border-color: var(--tc); box-shadow: 0 0 0 2px var(--tc) inset; }
-.fw .fw-team-name { font-size: .72rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--tc); }
-.fw .fw-team-score { font-family: var(--font-display); font-size: 2rem; font-weight: 900; line-height: 1.1; }
-.fw .fw-team-sub { font-size: .72rem; color: var(--dim); font-weight: 700; }
-.fw .fw-roster { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.fw .fw-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 3px; border-radius: 999px; background: var(--panel); border: 2px solid var(--border-soft); font-weight: 700; font-size: .85rem; }
-.fw .fw-chip.desc { border-color: var(--accent); }
-.fw .fw-chip.gone { opacity: .4; text-decoration: line-through; }
-.fw .fw-ros-block { display: flex; flex-direction: column; gap: 6px; align-items: center; }
-.fw .fw-card { background: #fffaf0; color: #1b1035; border: 4px solid #1b1035; border-radius: 22px; padding: 14px 12px 12px; text-align: center; box-shadow: 0 8px 0 rgba(0,0,0,.3); animation: fw-in .26s ease-out; position: relative; width: 100%; box-sizing: border-box; }
-.fw .fw-card.opp { background: #f1fbff; }
-.fw .fw-card.dim { opacity: .5; }
-.fw .fw-tag { font-size: .7rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: #6a4fb3; }
-.fw .fw-word { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.9rem, 9.5vw, 3rem); line-height: 1.05; text-transform: uppercase; margin: 4px 0 10px; overflow-wrap: anywhere; }
-.fw .fw-forbid { display: grid; grid-template-columns: 1fr; gap: 6px; }
-.fw .fw-no { background: #ff3d5a; color: #fff; border-radius: 12px; padding: 7px 10px; font-weight: 900; font-size: clamp(1rem, 5vw, 1.3rem); text-transform: uppercase; letter-spacing: .03em; overflow-wrap: anywhere; }
-.fw .fw-no::before { content: '\\2716\\00a0'; opacity: .75; font-size: .8em; }
-@keyframes fw-in { from { transform: translateY(14px) scale(.96) rotate(-1.5deg); opacity: 0; } to { transform: none; opacity: 1; } }
-.fw .fw-stats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; font-weight: 800; color: var(--dim); font-size: .9rem; }
-.fw .fw-stats b { color: var(--text); }
-.fw .fw-warn { background: rgba(255, 210, 63, .16); border: 2px dashed var(--accent); color: var(--accent); border-radius: 14px; padding: 8px 12px; font-weight: 800; text-align: center; font-size: .9rem; }
-.fw .fw-guess { text-align: center; font-family: var(--font-display); font-size: clamp(1.4rem, 6vw, 2rem); font-weight: 900; }
-.fw .fw-big-n { font-family: var(--font-display); font-size: 4rem; font-weight: 900; line-height: 1; text-align: center; color: var(--accent); }
-.fw .fw-foot-col { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.fw .fw-buzz-btn { width: 100%; min-height: 92px; border-radius: 24px; border: 4px solid #1b1035; background: #ff3d5a; color: #fff; font-family: var(--font-display); font-size: 2.4rem; font-weight: 900; letter-spacing: .06em; box-shadow: 0 7px 0 #a01630; cursor: pointer; touch-action: manipulation; }
-.fw .fw-buzz-btn:active { transform: translateY(5px); box-shadow: 0 2px 0 #a01630; }
-.fw .fw-buzz-btn:disabled { opacity: .5; }
-.fw .fw-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.fw .fw-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; background: var(--panel); border: 2px solid var(--border-soft); animation: fw-in .3s ease-out both; animation-delay: var(--d, 0ms); }
-.fw .fw-row .ic { width: 1.6rem; text-align: center; font-weight: 900; font-size: 1.2rem; }
-.fw .fw-row .w { flex: 1; font-weight: 800; text-transform: uppercase; overflow-wrap: anywhere; }
-.fw .fw-row .pt { font-weight: 900; }
-.fw .fw-row.r0 { border-color: var(--good); } .fw .fw-row.r0 .ic, .fw .fw-row.r0 .pt { color: var(--good); }
-.fw .fw-row.r2 { border-color: var(--danger); } .fw .fw-row.r2 .ic, .fw .fw-row.r2 .pt { color: var(--danger); }
-.fw .fw-row.r1, .fw .fw-row.r3 { opacity: .8; }
-.fw .fw-h { font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 900; color: var(--dim); text-align: center; }
-.fw-overlay { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255, 30, 70, .42); animation: fw-flash 1.25s ease-out forwards; }
-.fw-overlay .t { font-family: var(--font-display); font-weight: 900; font-size: clamp(4rem, 26vw, 9rem); color: #fff; text-shadow: 0 6px 0 #a01630, 0 0 30px rgba(0,0,0,.4); animation: fw-boom .5s cubic-bezier(.2,1.6,.4,1) both; transform: rotate(-6deg); }
-.fw-overlay .s { color: #fff; font-weight: 900; font-size: 1.3rem; text-shadow: 0 2px 0 #a01630; }
-@keyframes fw-boom { from { transform: scale(.2) rotate(-18deg); opacity: 0; } to { transform: scale(1) rotate(-6deg); opacity: 1; } }
-@keyframes fw-flash { 0% { opacity: 0; } 10% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
-`;
+type Role = 'shared' | 'spec' | 'desc' | 'opp' | 'mate';
 
-const RES_ICON = ['✓', '↷', '✖', '⏱'];
-const RES_TEXT = ['Got it', 'Skipped', 'Buzzed', 'Time ran out'];
+/** A new file is up: ignore a second tap that was meant for the last one. */
+const TAP_GUARD_MS = 450;
+const last = <T>(a: T[]): T | undefined => a[a.length - 1];
+const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+const sizeOf = (w: string): string => (w.length > 15 ? ' xl' : w.length > 10 ? ' l' : '');
 
 export function createUI(ctx: UICtx<FWAction, FWSettings>): GameUI<FWPub, FWPriv> {
-  injectStyle('forbidden-words', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'fw' });
-  scr.countdown.onLow = () => ctx.sound('tick');
   const players = ctx.players;
-  const name = (s: Seat) => players[s]?.name ?? '?';
+  const name = (s: Seat): string => players[s]?.name ?? '?';
   const shared = ctx.mode === 'pass';
+  const team = (t: number): string => TEAMS[t]!.name;
 
-  let cur: { pub: FWPub; priv: FWPriv | null; viewer: Seat | null } | null = null;
+  let cur: { pub: FWPub; priv: FWPriv | null; viewer: Seat | null; role: Role } | null = null;
+  let mainKey = '';
+  let cardKey = '';
+  let cardSince = 0;
+  let subKey = '';
+  let subSince = 0;
+  let wasHeld = false;
   let lastTurnKey = '';
-  let lastBuzzN = -1;
-  let lastGot = 0;
-  let lastSkipped = 0;
-  let lastPhase = '';
-  let overlay: HTMLElement | null = null;
-  let overlayTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastK = -1;
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // ---- persistent buttons ----
-  const cardK = (): number => (cur ? cur.priv?.k ?? cur.pub.pc?.k ?? cur.pub.k : 0);
-  const cardFresh = (): boolean => !!cur && (shared ? !!cur.pub.pc : !!cur.priv && cur.priv.k === cur.pub.k);
-  const oppSeat = (pub: FWPub): Seat | undefined => pub.teams.findIndex((t, i) => t !== pub.team && !pub.gone[i]) >= 0 ? pub.teams.findIndex((t, i) => t !== pub.team && !pub.gone[i]) : undefined;
-  const seatFor = (s: Seat | undefined): Seat | undefined => (shared ? s : undefined);
+  // ---- frame ----
+  const cd = new Countdown();
+  cd.onLow = () => play('tick');
+  const round = h('span', { class: 'fw-round' });
+  const phase = h('span', { class: 'fw-phase' });
+  const tape = h('i', { class: 'fw-tape-strip' });
+  const tapeRow = h('div', { class: 'fw-tape' }, h('span', { class: 'fw-tape-track' }, tape), cd.el);
+  const plates = [0, 1].map((t) => {
+    const score = h('b');
+    const role = h('small');
+    const el = h('div', { class: 'fw-plate' }, teamMark(t), h('span', { class: 'fw-plate-n' }, h('span', { text: team(t) }), role), score);
+    el.style.setProperty('--tc', TEAMS[t]!.color);
+    return { el, score, role };
+  });
+  const main = h('div', { class: 'fw-main' });
+  const foot = h('div', { class: 'fw-foot' });
+  // "pk-head": the shell hides its own status line when the game shows round and phase itself.
+  const root = h('div', { class: 'fw' }, h('div', { class: 'fw-top pk-head' }, h('div', { class: 'fw-line' }, round, phase), tapeRow), h('div', { class: 'fw-plates' }, ...plates.map((p) => p.el)), main, foot);
+  ctx.mount.replaceChildren(root);
+  const tapeTimer = setInterval(() => syncTape(), 250);
 
-  const startBtn = bigButton('Start the clock', () => cur && ctx.act({ t: 'start' }, seatFor(cur.pub.describer)), { variant: 'primary' });
-  const gotBtn = bigButton('Got it!', () => cur && ctx.act({ t: 'got', k: cardK() }, seatFor(cur.pub.describer)), { variant: 'good' });
-  const skipBtn = bigButton('Skip', () => cur && ctx.act({ t: 'skip', k: cardK() }, seatFor(cur.pub.describer)));
-  const buzzBtn = h('button', { class: 'fw-buzz-btn', text: 'BUZZ!', attrs: { type: 'button' }, on: { click: () => cur && ctx.act({ t: 'buzz', k: cardK() }, seatFor(oppSeat(cur.pub))) } });
-  const nextBtn = bigButton('Next turn', () => cur && ctx.act({ t: 'next' }, seatFor(cur.pub.describer)), { variant: 'primary' });
-  const gotSkipRow = h('div', { class: 'pk-row' }, skipBtn, gotBtn);
+  let tapeN = -1;
+  function syncTape(): void {
+    const t = cur?.pub.timer;
+    if (!t || !cur) return;
+    // While a turn waits for its describer the tape shows the turn time still to play.
+    const frac = Math.max(0, Math.min(1, cd.left / t.limitMs));
+    if (t.n !== tapeN) {
+      tapeN = t.n;
+      tape.style.transition = 'none';
+    } else tape.style.transition = '';
+    tape.style.transform = `translateX(${((frac - 1) * 100).toFixed(2)}%)`;
+  }
 
-  function setBtnText(b: HTMLElement, main: string, sub?: string): void {
-    const m = b.querySelector('.big-main');
-    if (m && m.textContent !== main) m.textContent = main;
-    let sEl = b.querySelector('.big-sub');
-    if (sub) {
-      if (!sEl) b.append((sEl = h('span', { class: 'big-sub' })));
-      if (sEl.textContent !== sub) sEl.textContent = sub;
-    } else sEl?.remove();
+  // ---- buttons (made once) ----
+  const cardK = (): number => cur?.priv?.k ?? cur?.pub.pc?.k ?? cur?.pub.k ?? 0;
+  const seat = (s: Seat): Seat | undefined => (shared ? s : undefined);
+  const firstLive = (pub: FWPub, t: number, after = -1): Seat | undefined => {
+    const all = players.map((p) => p.seat).filter((i) => pub.teams[i] === t && !pub.gone[i] && i !== after);
+    return all.find((i) => i > after) ?? all[0];
+  };
+  const act = (a: FWAction, s: Seat | undefined): void => ctx.act(a, s === undefined ? undefined : seat(s));
+
+  const startBtn = bigButton('Start the clock', () => cur && act({ t: 'start' }, cur.pub.describer), { variant: 'primary' });
+  const subBtn = h('button', {
+    class: 'btn fw-sub',
+    attrs: { type: 'button' },
+    on: { click: () => cur && act({ t: 'sub' }, shared ? firstLive(cur.pub, cur.pub.team, cur.pub.describer) : undefined) },
+  });
+  const describe = (t: 'got' | 'skip'): void => {
+    if (!cur || performance.now() - cardSince < TAP_GUARD_MS) return;
+    act({ t, k: cardK() }, cur.pub.describer);
+  };
+  const gotBtn = bigButton('Got it', () => describe('got'), { variant: 'good' });
+  const skipBtn = bigButton('Skip', () => describe('skip'));
+  const nextBtn = bigButton('Next turn', () => cur && act({ t: 'next' }, cur.pub.describer), { variant: 'primary' });
+  const buzzSub = h('small');
+  const buzzBtn = h(
+    'button',
+    { class: 'fw-buzz', attrs: { type: 'button', 'aria-label': 'Buzz: a forbidden word was said' }, on: { click: () => cur && act({ t: 'buzz', k: cardK() }, firstLive(cur.pub, 1 - cur.pub.team)) } },
+    h('span', { class: 'fw-buzz-ring' }, h('span', { class: 'fw-buzz-dome' }, h('b', { text: 'Buzz' }))),
+    buzzSub,
+  );
+
+  function setBtn(b: HTMLElement, text: string, sub?: string): void {
+    b.querySelector('.big-main')!.textContent = text;
+    let s = b.querySelector('.big-sub');
+    if (!sub) return s?.remove();
+    if (!s) b.append((s = h('span', { class: 'big-sub' })));
+    s.textContent = sub;
+  }
+
+  const later = (ms: number, f: () => void): void => void timers.push(setTimeout(f, ms));
+
+  /** The button stays down while it is dead, and pops up when it is live. */
+  function syncBuzz(): void {
+    if (!cur || cur.pub.phase !== 'turn') return;
+    const { pub, viewer } = cur;
+    const fresh = isFresh();
+    const left = pub.hold - (performance.now() - cardSince);
+    const out = viewer !== null && pub.out === viewer;
+    const held = !fresh || left > 0;
+    if (wasHeld && !held && !out && (cur.role === 'opp' || shared)) play('armed');
+    wasHeld = held;
+    buzzBtn.disabled = held || out;
+    buzzBtn.classList.toggle('down', held || out);
+    buzzSub.textContent = out ? 'Your last buzz. Sit this one out.' : held ? 'New file, hands off…' : shared ? `${team(1 - pub.team)} press here` : 'Press when you hear a slip';
   }
 
   // ---- pieces ----
-  function teamStrip(pub: FWPub): HTMLElement {
-    const target = pub.target !== null ? `first to ${pub.target}` : `${pub.rounds} rounds`;
+  const isFresh = (): boolean => !!cur && (shared ? !!cur.pub.pc : !!cur.priv && cur.priv.k === cur.pub.k);
+
+  /** What became of the last card. Always there, so nothing moves when a stamp lands. */
+  function lastStrip(pub: FWPub): HTMLElement {
+    const e = last(pub.log);
+    if (!e) return h('div', { class: 'fw-last' }, h('span', { class: 'fw-last-w', text: 'File 1' }));
+    const by = e[1] === 2 && !shared && pub.buzz.by >= 0 ? `, by ${name(pub.buzz.by)}` : '';
+    return h('div', { class: `fw-last r${e[1]}` }, stamp(e[1], 'hit'), h('span', { class: 'fw-last-w', text: `${CARDS[e[0]]?.w ?? '?'}${by}` }), e[2] !== 0 ? h('b', { text: signed(e[2]) }) : null);
+  }
+
+  function file(pub: FWPub, c: number | undefined, label: string): HTMLElement {
+    const cd0 = c === undefined ? undefined : CARDS[c];
+    return h(
+      'article',
+      { class: 'fw-file' },
+      lastStrip(pub),
+      h('p', { class: 'fw-file-label', text: cd0 ? label : 'Fetching the next file…' }),
+      h('h3', { class: `fw-word${sizeOf(cd0?.w ?? '')}`, text: cd0?.w ?? '…' }),
+      h('ul', { class: 'fw-bars', attrs: { 'aria-label': 'Forbidden words' } }, ...(cd0?.f ?? []).map((f) => h('li', { text: f }))),
+    );
+  }
+
+  function slips(log: LogEntry[], opts: { newest?: boolean; none: string }): HTMLElement {
+    if (log.length === 0) return h('p', { class: 'fw-note', text: opts.none });
+    const rows = log.map(([c, r, p]) => h('li', { class: `fw-slip r${r}` }, h('span', { class: 'fw-slip-w', text: CARDS[c]?.w ?? '?' }), stamp(r), h('b', { text: p === 0 ? '' : signed(p) })));
+    if (opts.newest) rows.reverse()[0]!.classList.add('new');
+    else rows.forEach((r, i) => r.style.setProperty('--d', `${Math.min(i, 10) * 50}ms`));
+    return h('ol', { class: `fw-slips${opts.newest ? '' : ' in'}` }, ...rows);
+  }
+
+  function tally(pub: FWPub): HTMLElement {
+    const skips = pub.skipMode === 'limited' ? `${pub.skipsLeft ?? 0} skip${pub.skipsLeft === 1 ? '' : 's'} left` : pub.skipMode === 'penalty' ? 'A skip costs 1 point' : 'Free skips';
+    return h('p', { class: 'fw-tally' }, h('span', { text: `${pub.got} cleared` }), h('span', { text: `${pub.buzzed} buzzed` }), h('span', { text: skips }));
+  }
+
+  function rosters(pub: FWPub): HTMLElement {
     return h(
       'div',
-      { class: 'fw-teams' },
+      { class: 'fw-rosters' },
       ...[0, 1].map((t) => {
-        const el = h('div', { class: `fw-team${pub.phase !== 'over' && pub.team === t ? ' on' : ''}` }, h('span', { class: 'fw-team-name', text: `${teamName(t)} team` }), h('span', { class: 'fw-team-score', text: String(pub.scores[t]) }), h('span', { class: 'fw-team-sub', text: pub.phase !== 'over' && pub.team === t ? 'on turn' : target }));
-        el.style.setProperty('--tc', teamColor(t));
+        const list = players.filter((p) => pub.teams[p.seat] === t);
+        const el = h(
+          'section',
+          { class: 'fw-roster' },
+          h('h4', null, teamLabel(t)),
+          h(
+            'ul',
+            null,
+            ...list.map((p) => {
+              const tag = pub.gone[p.seat] ? 'left' : p.seat === pub.describer ? 'describes' : !shared && p.seat === ctx.localSeats[0] ? 'you' : '';
+              const li = h('li', { class: `${pub.gone[p.seat] ? 'gone' : ''}${p.seat === pub.describer ? ' desc' : ''}` }, avatar(p.name, p.seat, 'sm', TEAMS[t]!.color), h('span', { text: p.name }), tag ? h('em', { text: tag }) : null);
+              return li;
+            }),
+          ),
+        );
+        el.style.setProperty('--tc', TEAMS[t]!.color);
         return el;
       }),
     );
   }
 
-  function roster(pub: FWPub): HTMLElement {
-    return h(
-      'div',
-      { class: 'fw-ros-block' },
-      ...[0, 1].map((t) => {
-        const chips = players
-          .filter((p) => pub.teams[p.seat] === t)
-          .map((p: PlayerInfo) => h('span', { class: `fw-chip${pub.phase !== 'over' && p.seat === pub.describer && pub.team === t ? ' desc' : ''}${pub.gone[p.seat] ? ' gone' : ''}` }, avatar(p.name, p.seat, 'sm', teamColor(t)), p.seat === ctx.localSeats[0] && !shared ? `${p.name} (you)` : p.name));
-        return h('div', { class: 'fw-roster' }, teamBadge(t), ...chips);
-      }),
-    );
+  /** News since the last turn: people moved, describers who did not come, time left after an interruption. */
+  function notices(pub: FWPub): Child[] {
+    const out: string[] = [];
+    if (pub.log.length > 0 || pub.leftMs < pub.secs * 1000) out.push(`The turn was interrupted. It goes on with ${Math.ceil(pub.leftMs / 1000)} seconds and a new file.`);
+    if (pub.moved.length > 0) out.push(...pub.moved.map((s) => `${s === ctx.localSeats[0] && !shared ? 'You now play' : `${name(s)} now plays`} for the ${team(pub.teams[s]!)}, to keep two on each team.`));
+    if (pub.noShows > 0) out.push(`Nobody pressed Start, so ${name(pub.describer)} is up instead.`);
+    return out.map((t) => h('p', { class: 'fw-news', text: t }));
   }
 
-  function cardNode(c: number, kind: 'desc' | 'opp', dim = false): HTMLElement {
-    const cd = CARDS[c];
-    if (!cd) return h('div', { class: 'fw-card dim' });
-    return h(
-      'div',
-      { class: `fw-card ${kind}${dim ? ' dim' : ''}` },
-      h('div', { class: 'fw-tag', text: kind === 'desc' ? 'Describe this word' : 'Watch for these slips' }),
-      h('div', { class: 'fw-word', text: cd.w }),
-      h('div', { class: 'fw-forbid' }, ...cd.f.map((f) => h('div', { class: 'fw-no', text: f }))),
-    );
+  /** Swap the main area only when its content really changed (a re-render would replay the animations). */
+  function setMain(key: string, make: () => Child[]): void {
+    if (key === mainKey) return;
+    mainKey = key;
+    main.replaceChildren();
+    for (const n of make()) if (n) main.append(n);
+    main.scrollTop = 0;
+  }
+  function setFoot(...nodes: HTMLElement[]): void {
+    foot.hidden = nodes.length === 0;
+    if (nodes.length !== foot.children.length || nodes.some((n, i) => foot.children[i] !== n)) foot.replaceChildren(...nodes);
+  }
+  const descZone = h('div', { class: 'fw-zone fw-zone-d' });
+  const buzzZone = h('div', { class: 'fw-zone fw-zone-b' }, buzzBtn);
+  const descLabel = h('span', { class: 'fw-zone-l' });
+  descZone.append(descLabel, h('div', { class: 'fw-pair' }, skipBtn, gotBtn));
+
+  // ---- phases ----
+  function ready(pub: FWPub, role: Role, viewer: Seat | null): void {
+    const who = name(pub.describer);
+    const mine = team(pub.team);
+    const theirs = team(1 - pub.team);
+    const text = {
+      shared: `Hand ${who} the phone. The other ${mine} look away. One of the ${theirs} sits beside ${who}, thumb on the red button.`,
+      desc: `Get the ${mine} to say the word. Nobody on your team may see your screen.`,
+      mate: 'Shout your guesses. Only the describer and the other team see the file.',
+      opp: `You see the file too. Hit the red button if ${who} says a forbidden word.`,
+      spec: `The ${mine} guess, the ${theirs} listen for slips.`,
+    }[role];
+    setMain(`ready:${pub.turn}:${pub.describer}:${pub.gone.join()}:${pub.teams.join()}:${pub.noShows}:${role}:${viewer}`, () => [
+      h(
+        'article',
+        { class: 'fw-file fw-memo' },
+        h('p', { class: 'fw-file-label' }, teamLabel(pub.team), h('span', { text: `· ${Math.ceil(pub.leftMs / 1000)} seconds` })),
+        h('h3', { class: `fw-word${sizeOf(who)}`, text: who }),
+        h('p', { class: 'fw-memo-r', text: role === 'desc' ? 'You describe this turn' : 'describes this turn' }),
+        h('p', { class: 'fw-memo-t', text }),
+      ),
+      ...notices(pub),
+      rosters(pub),
+    ]);
+    const key = `${pub.turn}:${pub.describer}:${pub.timer?.n ?? 0}`;
+    if (key !== subKey) {
+      subKey = key;
+      subSince = performance.now();
+    }
+    if (role === 'shared') {
+      setBtn(startBtn, `I'm ${who}: start`, 'opens the first file');
+      subBtn.textContent = `${who} is not here`;
+      setFoot(startBtn, subBtn);
+    } else if (role === 'desc') {
+      setBtn(startBtn, 'Start the clock', 'opens the first file');
+      setFoot(startBtn);
+    } else if (role === 'mate') {
+      const wait = SUB_MS + 300 - (performance.now() - subSince);
+      if (wait > 0) {
+        setFoot(waiting(`Waiting for ${who} to start`));
+        later(wait, () => cur && render(cur, cur.viewer));
+      } else {
+        subBtn.textContent = `${who} is not here? I'll describe`;
+        setFoot(subBtn);
+      }
+    } else setFoot(waiting(`Waiting for ${who} to start`));
+  }
+  const waitEl = h('p', { class: 'fw-wait' });
+  function waiting(text: string): HTMLElement {
+    waitEl.textContent = text;
+    return waitEl;
   }
 
-  function showBuzz(by: number): void {
-    overlay?.remove();
-    if (overlayTimer) clearTimeout(overlayTimer);
-    overlay = h('div', { class: 'fw-overlay' }, h('div', { class: 't', text: 'BUZZ!' }), by >= 0 ? h('div', { class: 's', text: `${name(by)} caught a slip: -1` }) : null);
-    document.body.append(overlay);
-    overlayTimer = setTimeout(() => {
-      overlay?.remove();
-      overlay = null;
-    }, 1300);
-    ctx.sound('error');
+  function turn(pub: FWPub, priv: FWPriv | null, role: Role): void {
+    const who = name(pub.describer);
+    const mine = team(pub.team);
+    const fresh = isFresh();
+    const c = !fresh ? undefined : shared ? pub.pc?.c : priv?.c;
+    const key = `turn:${pub.turn}:${pub.describer}:${pub.k}:${role}`;
+    if (role === 'mate' || role === 'spec') {
+      setMain(key, () => [
+        h(
+          'article',
+          { class: 'fw-file fw-shut' },
+          h('p', { class: 'fw-file-label', text: `File ${pub.k + 1} · ${role === 'mate' ? 'not for your eyes' : 'sealed'}` }),
+          h('h3', { class: 'fw-word l', text: role === 'mate' ? 'Say it out loud!' : `The ${mine} guess` }),
+          h('p', { class: 'fw-shut-w' }, h('b', { text: who }), ' is describing'),
+        ),
+        h('div', { class: 'fw-count' }, h('b', { text: String(pub.got) }), h('span', { text: pub.got === 1 ? 'word cleared this turn' : 'words cleared this turn' })),
+        slips(pub.log, { newest: true, none: 'Finished words land here.' }),
+      ]);
+      setFoot();
+      return;
+    }
+    setMain(`${key}:${c}`, () => [
+      file(pub, c, role === 'opp' ? `${who} must not say` : shared ? `${mine}, look away!` : 'Describe this word'),
+      role === 'opp' ? tally(pub) : null,
+      shared ? null : h('p', { class: 'fw-hint', text: role === 'desc' ? 'Hide this from your team!' : `Listen to ${who}. Any word on the file is a slip.` }),
+    ]);
+    const canSkip = pub.skipMode !== 'limited' || (pub.skipsLeft ?? 0) > 0;
+    gotBtn.disabled = !fresh;
+    skipBtn.disabled = !fresh || !canSkip;
+    setBtn(skipBtn, 'Skip', pub.skipMode === 'free' ? 'free' : pub.skipMode === 'penalty' ? 'costs 1 point' : canSkip ? `${pub.skipsLeft} left` : 'none left');
+    setBtn(gotBtn, 'Got it', '+1 point');
+    syncBuzz();
+    if (shared) {
+      descLabel.replaceChildren('In the hands of ', h('b', { text: who }));
+      setFoot(descZone, buzzZone);
+    } else if (role === 'desc') {
+      descLabel.replaceChildren();
+      setFoot(descZone);
+    } else setFoot(buzzZone);
+  }
+
+  function review(pub: FWPub, viewer: Seat | null): void {
+    const none = pub.log.length === 0;
+    const reg = pub.rounds;
+    setMain(`review:${pub.turn}`, () => [
+      h(
+        'article',
+        { class: 'fw-file fw-memo fw-verdict' },
+        h('p', { class: 'fw-file-label' }, teamLabel(pub.team)),
+        h('h3', { class: 'fw-word', text: none ? 'No show' : `${signed(pub.delta)} ${Math.abs(pub.delta) === 1 ? 'point' : 'points'}` }),
+        h('p', { class: 'fw-memo-t', text: none ? 'Nobody came to describe, so this turn is lost.' : `${name(pub.describer)}: ${pub.got} cleared, ${pub.skipped} skipped, ${pub.buzzed} buzzed.` }),
+      ),
+      none ? null : slips(pub.log, { none: '' }),
+    ]);
+    if (!shared && (viewer === null || pub.gone[viewer])) return setFoot();
+    const ends = pub.team === 1;
+    const lastRound = ends && reg !== null && pub.round >= reg && pub.scores[0] !== pub.scores[1];
+    const target = ends && pub.target !== null && Math.max(...pub.scores) >= pub.target && pub.scores[0] !== pub.scores[1];
+    setBtn(nextBtn, lastRound || target ? 'Close the case' : 'Next turn', lastRound || target ? 'see the result' : `${team(1 - pub.team)} describe`);
+    setFoot(nextBtn);
+  }
+
+  function render(view: FWView, viewer: Seat | null): void {
+    const { pub, priv } = view;
+    timers.forEach(clearTimeout);
+    timers = [];
+    const role: Role = shared ? 'shared' : viewer === null ? 'spec' : viewer === pub.describer ? 'desc' : pub.teams[viewer] !== pub.team ? 'opp' : 'mate';
+    cur = { pub, priv, viewer, role };
+
+    const ck = `${pub.turn}:${pub.describer}:${pub.k}:${pub.phase}`;
+    if (ck !== cardKey) {
+      cardKey = ck;
+      cardSince = performance.now();
+      wasHeld = true;
+    }
+    if (pub.phase === 'turn') {
+      for (const ms of [pub.hold, TAP_GUARD_MS]) {
+        const left = ms - (performance.now() - cardSince);
+        if (left > 0) later(left + 20, syncBuzz);
+      }
+    }
+
+    // Sounds follow public facts only.
+    const tk = `${pub.turn}:${pub.phase}:${pub.describer}`;
+    if (tk !== lastTurnKey) {
+      if (lastTurnKey || pub.phase === 'ready') play(pub.phase === 'turn' ? 'go' : pub.phase === 'ready' ? 'call' : 'over');
+      if (pub.phase === 'turn') lastK = pub.k;
+      lastTurnKey = tk;
+    } else if (pub.phase === 'turn' && pub.k > lastK) {
+      const r = last(pub.log)?.[1];
+      play(r === 0 ? 'cleared' : r === 2 ? 'buzz' : 'skip');
+      if (r === 2) buzzed(role);
+      lastK = pub.k;
+    }
+
+    root.dataset.phase = pub.phase;
+    root.dataset.role = role;
+    round.textContent = roundText(pub);
+    phase.textContent = pub.phase === 'over' ? 'Case closed' : pub.target !== null ? `first to ${pub.target}` : '';
+    cd.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
+    tapeRow.hidden = !pub.timer;
+    tapeRow.classList.toggle('quiet', pub.phase !== 'turn');
+    syncTape();
+    plates.forEach((p, t) => {
+      const on = pub.phase !== 'over' && pub.team === t;
+      p.el.classList.toggle('on', on);
+      p.score.textContent = String(pub.scores[t]);
+      p.role.textContent = pub.phase === 'over' ? (pub.winner === t ? 'winner' : '') : on ? (pub.phase === 'review' ? 'described' : 'describe') : pub.phase === 'review' ? 'listened' : 'listen';
+    });
+
+    switch (pub.phase) {
+      case 'ready':
+        return ready(pub, role, viewer);
+      case 'turn':
+        return turn(pub, priv, role);
+      case 'review':
+        return review(pub, viewer);
+      case 'over':
+        setMain('over', () => [
+          h(
+            'article',
+            { class: 'fw-file fw-memo' },
+            h('p', { class: 'fw-file-label' }, pub.winner === 0 || pub.winner === 1 ? teamLabel(pub.winner) : 'Verdict'),
+            h('h3', { class: 'fw-word l', text: pub.winner === 2 ? "It's a tie!" : `The ${team(pub.winner ?? 0)} win!` }),
+            h('p', { class: 'fw-memo-t', text: whyText(pub) }),
+          ),
+          caseFile(pub, players),
+        ]);
+        setFoot();
+    }
+  }
+
+  /** A buzz: the button goes down, the file jolts at its edge, the phone shakes. Nothing covers the next word. */
+  function buzzed(role: Role): void {
+    root.classList.remove('jolt');
+    void root.offsetWidth;
+    root.classList.add('jolt');
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => root.classList.remove('jolt'), 600);
+    if (role === 'mate' || role === 'spec') return;
     try {
-      navigator.vibrate?.(180);
+      if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(160);
     } catch {
       /* no vibration */
     }
   }
 
-  function render(view: FWView, viewer: Seat | null): void {
-    const { pub, priv } = view;
-    cur = { pub, priv, viewer };
-    const key = `${pub.turn}:${pub.phase}`;
-    const role: 'shared' | 'spec' | 'desc' | 'opp' | 'mate' = shared ? 'shared' : viewer === null ? 'spec' : viewer === pub.describer ? 'desc' : pub.teams[viewer] !== pub.team ? 'opp' : 'mate';
-    const tc = teamColor(pub.team);
-
-    // Sounds / overlay from view changes.
-    if (lastBuzzN < 0) lastBuzzN = pub.buzz.n;
-    else if (pub.buzz.n > lastBuzzN) {
-      lastBuzzN = pub.buzz.n;
-      showBuzz(pub.buzz.by);
-    }
-    if (key !== lastTurnKey) {
-      if (pub.phase === 'turn') ctx.sound('start');
-      else if (pub.phase === 'ready') ctx.sound('turn');
-      else if (pub.phase === 'review') ctx.sound('chips');
-      else if (pub.phase === 'over' && lastPhase !== 'over') {
-        const mine = viewer !== null ? pub.teams[viewer] === pub.winner : shared;
-        ctx.sound(mine ? 'win' : 'lose');
-        if (mine && pub.winner !== 2) burstConfetti();
-      }
-      lastTurnKey = key;
-      lastGot = 0;
-      lastSkipped = 0;
-    }
-    if (pub.got > lastGot) ctx.sound('hit');
-    if (pub.skipped > lastSkipped) ctx.sound('flip');
-    lastGot = pub.got;
-    lastSkipped = pub.skipped;
-    lastPhase = pub.phase;
-
-    const roundLabel = pub.rounds ? `Round ${pub.round} of ${pub.rounds}` : `Round ${pub.round}`;
-    scr.setHeader(roundLabel, { ready: 'Get ready', turn: 'Go!', review: 'Turn recap', over: 'Game over' }[pub.phase]);
-    scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
-
-    switch (pub.phase) {
-      case 'ready': {
-        scr.setPrompt(promptCard(`${teamName(pub.team)} team's turn`, name(pub.describer), { tone: 'team', color: tc, sub: `${role === 'desc' ? 'You are' : `${name(pub.describer)} is`} the describer · ${pub.secs} seconds` }));
-        let tip: string;
-        if (shared) tip = `Hand the phone to ${name(pub.describer)}. Their teammates look away; the other team sits close enough to see the card and BUZZ.`;
-        else if (role === 'desc') tip = 'Your teammates must not see your screen. The other team will watch your card for slips.';
-        else if (role === 'opp') tip = 'You will see the card. When the describer says a forbidden word (or the word itself), hit BUZZ.';
-        else if (role === 'mate') tip = 'You will NOT see the card: guess out loud as fast as you can!';
-        else tip = 'Waiting for the describer to start the clock.';
-        scr.setBody(teamStrip(pub), note(tip), roster(pub));
-        if (role === 'desc' || shared) {
-          setBtnText(startBtn, shared ? `Start: ${name(pub.describer)} is ready` : 'Start the clock', shared ? 'only the describer looks' : 'card appears when you tap');
-          scr.setFooter(startBtn);
-        } else scr.setFooter();
-        return;
-      }
-
-      case 'turn': {
-        const stats = h('div', { class: 'fw-stats' }, h('span', {}, 'Got ', h('b', { text: String(pub.got) })), h('span', {}, 'Buzzed ', h('b', { text: String(pub.buzzed) })), pub.skipMode === 'limited' ? h('span', {}, 'Skips left ', h('b', { text: String(pub.skipsLeft ?? 0) })) : pub.skipMode === 'penalty' ? h('span', { text: 'Skip = -1' }) : h('span', { text: 'Free skips' }));
-        const c = shared ? pub.pc?.c : priv?.c;
-        const fresh = cardFresh();
-        if (role === 'desc' || shared) {
-          scr.setPrompt(c !== undefined ? cardNode(c, 'desc', !fresh) : promptCard('', 'Loading card…'));
-          const skipOk = fresh && (pub.skipMode !== 'limited' || (pub.skipsLeft ?? 0) > 0);
-          gotBtn.disabled = !fresh;
-          skipBtn.disabled = !skipOk;
-          setBtnText(skipBtn, 'Skip', pub.skipMode === 'free' ? 'free' : pub.skipMode === 'penalty' ? '-1 point' : `${pub.skipsLeft ?? 0} left`);
-          setBtnText(gotBtn, 'Got it!', '+1');
-          buzzBtn.disabled = !fresh;
-          if (shared) {
-            scr.setBody(h('div', { class: 'fw-warn', text: `${teamName(pub.team)} team: look away! Only ${name(pub.describer)} and the other team see this card.` }), stats);
-            scr.setFooter(h('div', { class: 'fw-foot-col' }, gotSkipRow, h('div', {}, buzzBtn)));
-          } else {
-            scr.setBody(h('div', { class: 'fw-warn', text: 'Hide this screen from your teammates!' }), stats, note('Describe without using the word, the red words or gestures.'));
-            scr.setFooter(gotSkipRow);
-          }
-        } else if (role === 'opp') {
-          scr.setPrompt(c !== undefined ? cardNode(c, 'opp', !fresh) : promptCard('', 'Loading card…'));
-          buzzBtn.disabled = !fresh;
-          scr.setBody(stats, note(`${name(pub.describer)} is describing for ${teamName(pub.team)} team. Hear a red word? BUZZ!`));
-          scr.setFooter(buzzBtn);
-        } else {
-          scr.setPrompt(promptCard(`${teamName(pub.team)} team`, role === 'mate' ? 'Guess out loud!' : 'Guessing…', { tone: 'team', color: tc, sub: `${name(pub.describer)} is describing. Only the other team can see the card.` }));
-          scr.setBody(h('div', { class: 'fw-big-n', text: String(pub.got) }), h('div', { class: 'fw-guess', text: pub.got === 1 ? 'word guessed' : 'words guessed' }), stats);
-          scr.setFooter();
-        }
-        return;
-      }
-
-      case 'review':
-      case 'over': {
-        const log = pub.log ?? [];
-        const rows = log.map(([c, r], i) => {
-          const row = h(
-            'li',
-            { class: `fw-row r${r}` },
-            h('span', { class: 'ic', text: RES_ICON[r] }),
-            h('span', { class: 'w', text: CARDS[c]?.w ?? '?' }),
-            h('span', { class: 'pt', text: r === 0 ? '+1' : r === 2 ? '-1' : r === 1 && pub.skipMode === 'penalty' ? '-1' : RES_TEXT[r]! }),
-          );
-          row.style.setProperty('--d', `${Math.min(i, 12) * 60}ms`);
-          return row;
-        });
-        const list = rows.length ? h('ol', { class: 'fw-log' }, ...rows) : note('No cards this turn.');
-        if (pub.phase === 'over') {
-          const win = pub.winner === 2 || pub.winner === null ? null : pub.winner;
-          scr.setPrompt(promptCard('Game over', win === null ? "It's a tie!" : `${teamName(win)} team wins!`, { tone: win === null ? 'secret' : 'good', color: win === null ? undefined : teamColor(win), sub: `${pub.scores[0]} to ${pub.scores[1]}` }));
-          scr.setBody(teamStrip(pub), roster(pub), h('div', { class: 'fw-h', text: 'Last turn' }), list);
-          scr.setFooter();
-          return;
-        }
-        const d = pub.delta;
-        scr.setPrompt(promptCard(`${teamName(pub.team)} team's turn is over`, `${d > 0 ? '+' : ''}${d} point${Math.abs(d) === 1 ? '' : 's'}`, { tone: d >= 0 ? 'good' : 'bad', sub: `${pub.got} got it · ${pub.skipped} skipped · ${pub.buzzed} buzzed` }));
-        scr.setBody(teamStrip(pub), list);
-        const canNext = shared || (viewer !== null && !pub.gone[viewer]);
-        const nextTeam = pub.team === 0 ? 1 : 0;
-        const roundEnds = pub.team === 1;
-        setBtnText(nextBtn, roundEnds ? 'Continue' : 'Next turn', roundEnds ? 'round complete' : `${teamName(nextTeam)} team is up`);
-        scr.setFooter(canNext ? nextBtn : null);
-        return;
-      }
-    }
-  }
-
   return {
-    update(view, viewer) {
-      render(view, viewer);
-    },
+    update: render,
     destroy() {
-      if (overlayTimer) clearTimeout(overlayTimer);
-      overlay?.remove();
-      scr.destroy();
+      timers.forEach(clearTimeout);
+      if (pressTimer) clearTimeout(pressTimer);
+      clearInterval(tapeTimer);
+      cd.destroy();
+      root.remove();
     },
   };
 }
