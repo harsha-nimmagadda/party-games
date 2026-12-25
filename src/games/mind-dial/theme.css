@@ -1,0 +1,387 @@
+/* Mind Dial, "Frequency": walnut, amber glass and brass. Everything is scoped to this game. */
+html[data-game="mind-dial"] {
+  --bg: #24120a; --bg-2: #3d2013; --panel: #331b10; --panel-2: #452617; --panel-solid: #2c170d; --input-bg: #1b0f08;
+  --border: #a88a55; --border-soft: rgba(201, 167, 106, .38);
+  --text: #fbeed3; --dim: #dcc398; --accent: #f2b544; --accent-ink: #1b1410;
+  --pink: #d2322a; --cyan: #f2b544; --lime: #f2b544; --good: #8fd0a0; --danger: #ff9a86; --warn: #ffc65c;
+  --font: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  --font-display: 'Righteous', 'Barlow Condensed', system-ui, sans-serif;
+  --radius: 14px; --shadow: 0 6px 18px rgba(12, 5, 2, .45);
+  --md-ink: #1b1410; --md-brass: linear-gradient(#ecd5a0, #b8955a 55%, #8d6c38);
+  --md-ivory: linear-gradient(#fbf1da, #e3d5b7 60%, #cdbb96);
+}
+html[data-game="mind-dial"] body {
+  font-size: 18px; background-color: #3d2013;
+  background-image:
+    repeating-linear-gradient(177deg, rgba(20, 8, 3, .16) 0 2px, transparent 2px 9px, rgba(20, 8, 3, .1) 9px 10px, transparent 10px 23px),
+    repeating-linear-gradient(181deg, rgba(255, 190, 120, .035) 0 5px, transparent 5px 31px),
+    linear-gradient(#52301d, #331a0f 70%, #29140b);
+  background-size: auto; background-attachment: scroll;
+}
+html[data-game="mind-dial"] ::placeholder { color: #bfa67c; }
+html[data-game="mind-dial"] h1, html[data-game="mind-dial"] h2, html[data-game="mind-dial"] h3 { font-weight: 400; }
+html[data-game="mind-dial"] :focus-visible { outline: 3px solid #fff3d6; outline-offset: 2px; }
+
+/* ---- shell: keys, bars, dialogs ---- */
+html[data-game="mind-dial"] .btn { border: 2px solid #1b1410; background: var(--md-ivory); color: var(--md-ink); font-weight: 700; border-radius: 12px; min-height: 46px; box-shadow: 0 3px 0 #1b1410, inset 0 1px 0 #fff; }
+html[data-game="mind-dial"] .btn:hover:not(:disabled) { background: linear-gradient(#fff8e8, #ecdfc4 60%, #d8c7a3); border-color: #1b1410; }
+html[data-game="mind-dial"] .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 #1b1410, inset 0 1px 0 #fff; }
+html[data-game="mind-dial"] .btn.primary { background: linear-gradient(#ffd98a, #f2b544 55%, #d8922a); color: var(--md-ink); border-color: #1b1410; box-shadow: 0 3px 0 #1b1410, inset 0 1px 0 #fff0c9; }
+html[data-game="mind-dial"] .btn.primary:hover:not(:disabled) { background: linear-gradient(#ffe2a3, #f7c25c 55%, #e09c35); filter: none; }
+html[data-game="mind-dial"] .btn.danger { background: linear-gradient(#c93a30, #9c211a); color: #fff3e6; border-color: #1b1410; }
+html[data-game="mind-dial"] .btn.ghost { background: transparent; border-color: var(--border); color: var(--text); box-shadow: none; }
+html[data-game="mind-dial"] .btn.ghost:hover:not(:disabled) { background: rgba(255, 220, 160, .1); border-color: var(--accent); }
+html[data-game="mind-dial"] .btn.small, html[data-game="mind-dial"] .btn.tiny { min-height: 44px; font-size: 1rem; }
+html[data-game="mind-dial"] .btn.tiny { min-width: 44px; }
+html[data-game="mind-dial"] .btn.big { border-radius: 14px; font-size: 1.3rem; letter-spacing: .02em; }
+html[data-game="mind-dial"] .btn:disabled { opacity: 1; color: #43341f; background: #b9a888; box-shadow: none; }
+html[data-game="mind-dial"] .big-sub { font-size: .95rem; opacity: 1; font-weight: 500; }
+html[data-game="mind-dial"] .icon-btn { width: 44px; height: 44px; border: 2px solid #1b1410; background: var(--md-brass); color: var(--md-ink); font-weight: 700; box-shadow: inset 0 1px 0 #fff3d0; }
+html[data-game="mind-dial"] .icon-btn:hover { background: linear-gradient(#f7e5ba, #c9a66a 55%, #9d7a43); border-color: #1b1410; }
+html[data-game="mind-dial"] .mbar { background: linear-gradient(#2f180d, #23110a); border-bottom: 2px solid #c9a76a; padding-bottom: 8px; }
+html[data-game="mind-dial"] .mbar-title h2 { color: var(--accent); font-weight: 400; }
+html[data-game="mind-dial"] .strip { padding: 8px 10px 4px; }
+html[data-game="mind-dial"] .chip { background: #23120a; border: 2px solid #5c3a24; border-radius: 8px; min-height: 34px; font-size: .95rem; }
+html[data-game="mind-dial"] .chip.me { border-color: #c9a76a; }
+html[data-game="mind-dial"] .chip.active { border-color: var(--accent); background: #4a2a14; }
+html[data-game="mind-dial"] .chip.active::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+html[data-game="mind-dial"] .chip-name { font-weight: 700; }
+html[data-game="mind-dial"] .strip.many .chip .avatar { font-size: .75rem; }
+html[data-game="mind-dial"] .chip-score { font-weight: 700; }
+html[data-game="mind-dial"] .chip.won { background: #f2b544; border-color: #1b1410; color: #1b1410; }
+html[data-game="mind-dial"] .avatar { border-radius: 6px; color: #1b1410; font-weight: 700; box-shadow: inset 0 0 0 1.5px #1b1410; filter: saturate(.72) brightness(1.02); }
+html[data-game="mind-dial"] .banner { background: #1b0f08; color: var(--accent); }
+html[data-game="mind-dial"] .vote-note { background: #1b0f08; color: var(--accent); font-weight: 700; padding-top: 8px; }
+html[data-game="mind-dial"] .turn-banner { border: 3px solid #c9a76a; border-radius: 12px; background: #1b1410; color: #ffd27a; font-weight: 400; box-shadow: 0 0 0 4px #1b1410, 0 0 34px rgba(242, 181, 68, .45); }
+html[data-game="mind-dial"] .curtain { background: rgba(28, 13, 7, .97); }
+html[data-game="mind-dial"] .curtain-card { background: linear-gradient(#5a341f, #3a1e12); border: 3px solid #c9a76a; border-radius: 20px; box-shadow: 0 0 0 4px #1b1410, var(--shadow); }
+html[data-game="mind-dial"] .curtain-big { font-weight: 400; line-height: 1.2; }
+html[data-game="mind-dial"] .curtain-big b { font-weight: 400; color: #ffd27a !important; overflow-wrap: anywhere; }
+html[data-game="mind-dial"] .av-xl { border-radius: 16px; }
+html[data-game="mind-dial"] .backdrop { background: rgba(18, 8, 4, .78); }
+html[data-game="mind-dial"] .modal { background: linear-gradient(#472918, #301a0f); border: 3px solid #c9a76a; border-radius: 18px; box-shadow: 0 0 0 4px #1b1410, 0 24px 60px rgba(0, 0, 0, .6); }
+html[data-game="mind-dial"] .modal-head { padding-bottom: 10px; }
+html[data-game="mind-dial"] .modal-title { font-weight: 400; color: #ffd27a; line-height: 1.15; }
+html[data-game="mind-dial"] .modal-close { width: 44px; height: 44px; font-size: 1.7rem; line-height: 1; }
+html[data-game="mind-dial"] .modal-foot { border-top-color: var(--border-soft); padding-bottom: 20px; }
+html[data-game="mind-dial"] .modal-foot .btn { flex: 1; }
+html[data-game="mind-dial"] .panel, html[data-game="mind-dial"] .chat, html[data-game="mind-dial"] .slot { background: #331b10; border-color: rgba(201, 167, 106, .45); }
+html[data-game="mind-dial"] .slot { border-radius: 12px; border-left-color: var(--ink); }
+html[data-game="mind-dial"] .tag { font-size: .85rem; background: #1b0f08; color: var(--dim); }
+html[data-game="mind-dial"] .tag.ok { background: #1f3626; color: #a6e3b5; }
+html[data-game="mind-dial"] .tag.wait { background: #4a2f0d; color: #ffd27a; }
+html[data-game="mind-dial"] .tag.voice { background: #1b0f08; color: var(--accent); }
+html[data-game="mind-dial"] .slot-ctl.dim, html[data-game="mind-dial"] .seg-sub, html[data-game="mind-dial"] .toggle-text small, html[data-game="mind-dial"] .fold-line, html[data-game="mind-dial"] .mesh-stats { font-size: .95rem; color: var(--dim); }
+html[data-game="mind-dial"] .field-label, html[data-game="mind-dial"] .sub { font-size: .95rem; letter-spacing: .06em; color: #ecc98a; font-weight: 700; }
+html[data-game="mind-dial"] .seg { background: #1f1009; border-color: #7a5a35; border-radius: 10px; }
+html[data-game="mind-dial"] .seg.on { background: linear-gradient(#ffd98a, #f2b544 55%, #d8922a); border-color: #1b1410; color: #1b1410; }
+html[data-game="mind-dial"] .seg.on .seg-sub { color: #1b1410; opacity: 1; }
+html[data-game="mind-dial"] .seg.on .seg-main::before { content: '● '; font-size: .7em; vertical-align: .15em; }
+html[data-game="mind-dial"] .seg-main { font-size: 1.1rem; font-weight: 700; }
+html[data-game="mind-dial"] .seg:disabled:not(.on) { opacity: .7; }
+html[data-game="mind-dial"] .switch { background: #1b0f08; border-color: #a88a55; }
+html[data-game="mind-dial"] .switch::after { background: #dcc398; }
+html[data-game="mind-dial"] .toggle input:checked + .switch { background: #f2b544; border-color: #1b1410; }
+html[data-game="mind-dial"] .toggle input:checked + .switch::after { background: #1b1410; }
+html[data-game="mind-dial"] .name-input, html[data-game="mind-dial"] .code-input, html[data-game="mind-dial"] .seat-name, html[data-game="mind-dial"] .game-select, html[data-game="mind-dial"] .seat-kind, html[data-game="mind-dial"] .chat-input, html[data-game="mind-dial"] .tiny-select { background: #1b0f08; border-color: #a88a55; border-radius: 10px; color: var(--text); font-size: 1.1rem; min-height: 46px; }
+html[data-game="mind-dial"] .name-input:focus, html[data-game="mind-dial"] .code-input:focus, html[data-game="mind-dial"] .seat-name:focus, html[data-game="mind-dial"] .game-select:focus, html[data-game="mind-dial"] .chat-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242, 181, 68, .28); }
+html[data-game="mind-dial"] .room-code { color: #ffd27a; font-weight: 400; text-shadow: 0 0 18px rgba(242, 181, 68, .5); }
+html[data-game="mind-dial"] .lobby-actions { background: #23110a; border-top: 2px solid #c9a76a; }
+html[data-game="mind-dial"] .toast { background: #1b0f08; border-color: #c9a76a; border-left-color: #d2322a; border-radius: 10px; }
+html[data-game="mind-dial"] .badge-count { background: #b3261e; }
+html[data-game="mind-dial"] .spinner { border-color: rgba(242, 181, 68, .25); border-top-color: var(--accent); }
+html[data-game="mind-dial"] .rules { font-size: 1.1rem; line-height: 1.35; }
+html[data-game="mind-dial"] .rules li::marker { color: var(--accent); }
+html[data-game="mind-dial"] .result-text { font-weight: 500; font-size: 1.15rem; line-height: 1.3; }
+html[data-game="mind-dial"] .chat.in-game { background: #2c170d; }
+html[data-game="mind-dial"] .chat-close { width: 44px; height: 44px; }
+html[data-game="mind-dial"] .confetti i { border-radius: 1px; }
+
+/* ---- start screen ---- */
+html[data-game="mind-dial"] .gamepage-body { max-width: 680px; }
+html[data-game="mind-dial"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 10px; }
+html[data-game="mind-dial"] .gamepage-blurb { text-align: center; font-weight: 500; font-size: 1.2rem; }
+html[data-game="mind-dial"] .md-hero { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+html[data-game="mind-dial"] .md-hero-art { width: min(100%, 460px); padding-top: 6px; }
+html[data-game="mind-dial"] .md-hero-art svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 8px 10px rgba(12, 5, 2, .5)); }
+html[data-game="mind-dial"] .md-hero-needle { animation: mind-dial-hero 2.2s cubic-bezier(.3, .1, .2, 1) .2s both; }
+@keyframes mind-dial-hero { 0% { transform: translateX(-190px); } 45% { transform: translateX(62px); } 72% { transform: translateX(-22px); } 100% { transform: none; } }
+html[data-game="mind-dial"] .md-hero-guide { width: 100%; display: flex; justify-content: center; }
+html[data-game="mind-dial"] .md-guide { width: 100%; background: #f3e6c8; color: #2a180d; border: 2px solid #1b1410; border-radius: 12px; padding: 12px; box-shadow: var(--shadow); }
+html[data-game="mind-dial"] .md-guide-main { display: flex; gap: 12px; align-items: center; }
+html[data-game="mind-dial"] .md-guide-main > div { flex: 1; min-width: 0; min-height: 4.9em; }
+html[data-game="mind-dial"] .md-guide-art { flex: 0 0 92px; background: #4a2a1a; border-radius: 8px; padding: 6px; }
+html[data-game="mind-dial"] .md-guide-art svg { display: block; width: 100%; }
+html[data-game="mind-dial"] .md-guide b { font-size: 1.15rem; line-height: 1.15; }
+html[data-game="mind-dial"] .md-guide p { margin: 3px 0 0; font-size: 1.05rem; line-height: 1.22; font-weight: 500; }
+html[data-game="mind-dial"] .md-guide-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+html[data-game="mind-dial"] .md-guide-dots { margin-right: auto; font-weight: 700; color: #5b3a1c; }
+html[data-game="mind-dial"] .md-guide .btn.ghost { color: #2a180d; border-color: transparent; text-decoration: underline; }
+html[data-game="mind-dial"] .md-guide-host { display: flex; justify-content: center; }
+
+/* ---- match layout ---- */
+html[data-game="mind-dial"] .md { flex: 1; min-height: 0; width: 100%; max-width: 860px; margin: 0 auto; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 9px; }
+html[data-game="mind-dial"] .md-head { flex: none; display: flex; align-items: center; gap: 10px; min-height: 30px; flex-wrap: nowrap; }
+html[data-game="mind-dial"] .md-round { font-weight: 700; color: #ffd27a; font-size: 1.1rem; white-space: nowrap; }
+html[data-game="mind-dial"] .md-phase { font-weight: 700; font-size: 1rem; background: #1b0f08; color: var(--text); border: 1px solid #a88a55; padding: 1px 10px; border-radius: 6px; white-space: nowrap; }
+html[data-game="mind-dial"] .pk-cd-bar { height: 10px; border-radius: 3px; background: #1b0f08; box-shadow: inset 0 0 0 1px #7a5a35; }
+html[data-game="mind-dial"] .pk-cd-fill { background: linear-gradient(90deg, #d8922a, #ffd27a); border-radius: 3px; }
+html[data-game="mind-dial"] .pk-cd.low .pk-cd-fill { background: #e5533f; }
+html[data-game="mind-dial"] .pk-cd-text { font-weight: 700; font-size: 1.15rem; }
+html[data-game="mind-dial"] .md-card { flex: none; text-align: center; }
+html[data-game="mind-dial"] .md-label { text-transform: none; letter-spacing: .02em; font-weight: 700; font-size: 1.05rem; color: #ecc98a; line-height: 1.2; }
+html[data-game="mind-dial"] .md-label.team::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: .4em; border-radius: 2px; background: var(--team); }
+html[data-game="mind-dial"] .md-title { font-family: var(--font-display); font-size: clamp(1.25rem, 5.4vw, 1.8rem); line-height: 1.15; overflow-wrap: anywhere; }
+html[data-game="mind-dial"] .md-clue { font-weight: 700; font-size: clamp(1.8rem, 8vw, 2.8rem); line-height: 1.05; overflow-wrap: anywhere; color: #fff6e2; }
+html[data-game="mind-dial"] .md-clue.long { font-size: clamp(1.4rem, 6vw, 2.1rem); }
+html[data-game="mind-dial"] .md-info { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: #a88a55 transparent; }
+html[data-game="mind-dial"] .md-note { margin: 0; text-align: center; font-weight: 500; font-size: 1.1rem; line-height: 1.25; color: #f0ddb8; }
+html[data-game="mind-dial"] .md-foot { flex: none; display: flex; flex-direction: column; gap: 8px; }
+html[data-game="mind-dial"] .md[data-phase="clue"] .md-info, html[data-game="mind-dial"] .md[data-phase="bet"] .md-info { order: 1; }
+
+/* ---- the radio ---- */
+html[data-game="mind-dial"] .md-radio {
+  flex: none; display: grid; grid-template: 'glass glass glass' auto 'kl slot kr' auto / auto minmax(0, 1fr) auto; gap: 10px 12px; align-items: center;
+  padding: 10px; border-radius: 18px; border: 3px solid #1b1410;
+  background: repeating-linear-gradient(178deg, rgba(20, 8, 3, .2) 0 2px, transparent 2px 8px), linear-gradient(#8a5231, #5b301b 60%, #43220f);
+  box-shadow: inset 0 2px 0 rgba(255, 214, 160, .35), var(--shadow);
+}
+html[data-game="mind-dial"] .md:not(.wide) .md-knob, html[data-game="mind-dial"] .md:not(.wide) .md-slot { display: none; }
+html[data-game="mind-dial"] .md-glass {
+  grid-area: glass; position: relative; overflow: hidden; display: flex; flex-direction: column; height: clamp(164px, 27dvh, 250px);
+  border-radius: 12px; border: 5px solid #1b1410; outline: 2px solid #c9a76a; outline-offset: 0;
+  background: radial-gradient(ellipse at 50% 30%, #ffdb8c, #f0ad42 60%, #cf8527); color: #2a160d; touch-action: none; -webkit-user-select: none; user-select: none;
+}
+html[data-game="mind-dial"] .md-radio.live .md-glass { cursor: ew-resize; }
+html[data-game="mind-dial"] .md-glass:focus-visible { outline: 2px solid #c9a76a; outline-offset: 0; }
+html[data-game="mind-dial"] .live .md-glass:focus-visible { outline: 4px solid #fff3d6; outline-offset: 0; }
+html[data-game="mind-dial"] .md-ends { flex: none; display: flex; justify-content: space-between; gap: 14px; padding: 5px 10px 2px; font-family: var(--font-display); font-size: 1.12rem; line-height: 1.05; pointer-events: none; }
+html[data-game="mind-dial"] .md-end { max-width: 50%; overflow-wrap: anywhere; }
+html[data-game="mind-dial"] .md-end.r { text-align: right; }
+html[data-game="mind-dial"] .md-track { flex: 1; min-height: 0; position: relative; margin: 0 16px; }
+html[data-game="mind-dial"] .md-ticks { position: absolute; left: 0; bottom: 34px; width: 100%; height: 26px; overflow: visible; stroke: #2a160d; }
+html[data-game="mind-dial"] .md-carrier { position: absolute; inset: 0; pointer-events: none; }
+html[data-game="mind-dial"] .md-mine { transition: transform .13s cubic-bezier(.2, .8, .3, 1); z-index: 3; }
+html[data-game="mind-dial"] .md-needle { position: absolute; left: -3px; width: 6px; top: 0; bottom: 31px; border-radius: 3px; background: linear-gradient(90deg, #8d1710, #e63a2e 45%, #a61d15); box-shadow: 0 0 0 1px #1b1410, 4px 0 5px rgba(60, 20, 5, .35); }
+html[data-game="mind-dial"] .md-needle::before { content: ''; position: absolute; left: 50%; top: 8px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ff8a78, #c9281e 60%); box-shadow: 0 0 0 2px #1b1410; opacity: 0; }
+html[data-game="mind-dial"] .live .md-needle::before { opacity: 1; }
+html[data-game="mind-dial"] .md-mine.parked .md-needle { background: none; box-shadow: none; border: 2px dashed #5c3a1c; }
+html[data-game="mind-dial"] .md-mine.parked .md-needle::before { background: #e9c98d; box-shadow: 0 0 0 2px #5c3a1c; }
+html[data-game="mind-dial"] .md-tag { position: absolute; left: 7px; top: 3px; padding: 0 7px; border-radius: 5px; background: #b3261e; color: #fff6ea; font-size: .98rem; line-height: 1.35; white-space: nowrap; box-shadow: 0 0 0 1px #1b1410; }
+html[data-game="mind-dial"] .pinned .md-tag { top: auto; bottom: 36px; }
+html[data-game="mind-dial"] .md-tag.flip { left: auto; right: calc(100% + 7px); }
+html[data-game="mind-dial"] .md-hint { position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); padding: 4px 14px; border-radius: 8px; background: #1b1410; color: #ffdf9f; font-weight: 700; font-size: 1.1rem; white-space: nowrap; pointer-events: none; z-index: 4; }
+
+html[data-game="mind-dial"] .md-lane { position: absolute; left: -16px; right: -16px; bottom: 0; height: 30px; overflow: hidden; background: #1b1410; }
+html[data-game="mind-dial"] .md-zones { position: absolute; left: 16px; right: 16px; top: 0; bottom: 0; }
+html[data-game="mind-dial"] .md-zone, html[data-game="mind-dial"] .md-beam { position: absolute; top: 0; bottom: 0; font-style: normal; }
+html[data-game="mind-dial"] .md-zone { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; border-inline: 1px solid #1b1410; }
+html[data-game="mind-dial"] .md-zone.z4 { background: #fff3d6; color: #1b1410; font-size: 1.4rem; }
+html[data-game="mind-dial"] .md-zone.z3 { background: #e8862e; color: #1b1410; }
+html[data-game="mind-dial"] .md-zone.z2 { background: #7a3f14; color: #fff3d6; }
+html[data-game="mind-dial"] .md-shutter { position: absolute; top: 0; bottom: 0; width: 50.5%; background: repeating-linear-gradient(90deg, #8d6c38 0 1px, #cfae72 1px 5px, #b08d54 5px 9px); transition: transform .8s cubic-bezier(.7, 0, .25, 1) var(--open, 0ms); }
+html[data-game="mind-dial"] .md-shutter.l { left: 0; border-right: 2px solid #1b1410; }
+html[data-game="mind-dial"] .md-shutter.r { right: 0; border-left: 2px solid #1b1410; }
+html[data-game="mind-dial"] .md-lane.open .md-shutter.l { transform: translateX(-101%); }
+html[data-game="mind-dial"] .md-lane.open .md-shutter.r { transform: translateX(101%); }
+html[data-game="mind-dial"] .md-shut-text { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 12px; border-radius: 5px; background: #1b1410; color: #ffdf9f; font-weight: 700; font-size: .98rem; line-height: 1.4; white-space: nowrap; }
+html[data-game="mind-dial"] .md-shut-text:empty { display: none; }
+html[data-game="mind-dial"] .md-beams { position: absolute; inset: 0 0 30px; opacity: 0; }
+html[data-game="mind-dial"] .md-beams.on { opacity: 1; transition: opacity .5s ease-out calc(var(--open, 0ms) + .5s); }
+html[data-game="mind-dial"] .md-beam.z4 { background: rgba(255, 250, 232, .72); }
+html[data-game="mind-dial"] .md-beam.z3 { background: rgba(255, 244, 205, .4); }
+html[data-game="mind-dial"] .md-beam.z2 { background: rgba(255, 244, 205, .18); }
+
+html[data-game="mind-dial"] .md-pins { position: absolute; inset: 0 0 0; z-index: 2; pointer-events: none; }
+html[data-game="mind-dial"] .md-pin { position: absolute; inset: 0; }
+html[data-game="mind-dial"] .md-stem { position: absolute; left: -1.5px; width: 3px; top: calc(var(--row) * 26px + 14px); bottom: 31px; background: #1b1410; }
+html[data-game="mind-dial"] .md-flag { position: absolute; left: -14px; width: 28px; height: 24px; top: calc(var(--row) * 26px + 1px); border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: .95rem; color: #1b1410; box-shadow: 0 0 0 1.5px #1b1410; filter: saturate(.75); }
+html[data-game="mind-dial"] .small .md-stem { top: calc(var(--row) * 17px + 10px); width: 2px; left: -1px; }
+html[data-game="mind-dial"] .small .md-flag { top: calc(var(--row) * 17px + 1px); left: -11px; width: 22px; height: 16px; font-size: .78rem; border-radius: 4px; }
+html[data-game="mind-dial"] .drop .md-pin { animation: mind-dial-drop .42s cubic-bezier(.3, 1.4, .5, 1) calc(var(--d) + .2s) both; }
+@keyframes mind-dial-drop { from { opacity: 0; transform: translateY(-110%); } }
+html[data-game="mind-dial"] .md-bar { position: absolute; bottom: 34px; background: linear-gradient(90deg, #6e2c12, #a8431d 40%, #7d3415); border: 1px solid #2a160d; border-radius: 3px 3px 0 0; transform-origin: bottom; }
+html[data-game="mind-dial"] .md-bar.drop { animation: mind-dial-grow .5s ease-out calc(var(--d) + .2s) both; }
+@keyframes mind-dial-grow { from { transform: scaleY(0); } }
+
+/* Static on the glass while tuning; it clears at the reveal. */
+html[data-game="mind-dial"] .md-static { position: absolute; inset: -40px; opacity: 0; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .08 0 0 0 0 .03 0 0 0 2.4 -1.1'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); transition: opacity .25s; }
+html[data-game="mind-dial"] .tuning .md-static { opacity: .32; animation: mind-dial-static .3s steps(4) infinite; }
+html[data-game="mind-dial"] .clearing .md-static { animation: mind-dial-static .3s steps(4) calc(var(--clear) / 300ms), mind-dial-clear var(--clear) ease-in both; }
+@keyframes mind-dial-static { 0% { transform: none; } 25% { transform: translate(17px, -23px); } 50% { transform: translate(-21px, 11px); } 75% { transform: translate(9px, 29px); } 100% { transform: translate(-13px, -9px); } }
+@keyframes mind-dial-clear { 0%, 60% { opacity: .45; } 100% { opacity: 0; } }
+
+html[data-game="mind-dial"] .md-knob { position: relative; width: 64px; height: 64px; padding: 0; border: 3px solid #1b1410; border-radius: 50%; background: conic-gradient(#e8d9b8, #b7a684, #efe2c4, #a8966f, #e8d9b8); touch-action: none; }
+html[data-game="mind-dial"] .md-knob.l { grid-area: kl; } html[data-game="mind-dial"] .md-knob.r { grid-area: kr; }
+html[data-game="mind-dial"] .md-cap { position: absolute; inset: 7px; border-radius: 50%; background: radial-gradient(circle at 40% 32%, #fbf1da, #cbb98f); box-shadow: inset 0 0 0 1.5px #8d7a5c; transform: rotate(var(--turn, 0deg)); transition: transform .13s ease-out; }
+html[data-game="mind-dial"] .md-cap::after { content: ''; position: absolute; left: 50%; top: 2px; width: 4px; height: 11px; margin-left: -2px; border-radius: 2px; background: #b3261e; }
+html[data-game="mind-dial"] .md-arrow { position: relative; display: block; font-size: 2rem; line-height: .8; font-weight: 700; color: #1b1410; margin-top: -6px; }
+html[data-game="mind-dial"] .md-knob:active:not(:disabled) { transform: scale(.94); }
+html[data-game="mind-dial"] .md-knob:disabled { filter: brightness(.72) saturate(.7); }
+html[data-game="mind-dial"] .md-slot { grid-area: slot; min-width: 0; }
+html[data-game="mind-dial"] .md-lock { min-height: 60px; font-size: 1.45rem !important; background: var(--md-ivory) !important; }
+html[data-game="mind-dial"] .md-lock:disabled { background: #b9a888 !important; }
+html[data-game="mind-dial"] .md-status { min-height: 60px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: #1b1410; color: #ffd27a; font-weight: 700; font-size: 1.3rem; box-shadow: inset 0 0 0 2px #7a5a35; }
+
+/* ---- clue, bets ---- */
+html[data-game="mind-dial"] .pk-entry-box .pk-input { min-height: 54px; border-radius: 12px; border-color: #c9a76a; background: #1b0f08; font-size: 1.2rem; font-weight: 500; padding: 10px 56px 10px 14px; }
+html[data-game="mind-dial"] .pk-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242, 181, 68, .28); }
+html[data-game="mind-dial"] .pk-input[aria-invalid="true"] { border-color: #ff9a86; }
+html[data-game="mind-dial"] .pk-count { font-size: .95rem; bottom: 15px; font-weight: 500; }
+html[data-game="mind-dial"] .pk-send { border-radius: 12px; min-width: 84px; font-size: 1.15rem; }
+html[data-game="mind-dial"] .md-err { margin: 6px 0 0; color: #ffc0b2; font-weight: 700; font-size: 1.08rem; line-height: 1.2; }
+html[data-game="mind-dial"] .md-clue-entry.shake { animation: mind-dial-shake .3s; }
+@keyframes mind-dial-shake { 25% { transform: translateX(-7px); } 60% { transform: translateX(6px); } 85% { transform: translateX(-3px); } }
+html[data-game="mind-dial"] .md-bet { display: flex; gap: 10px; }
+
+/* ---- who is ready ---- */
+html[data-game="mind-dial"] .md-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+html[data-game="mind-dial"] .md-chips li { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 8px; background: #23120a; border: 1.5px solid #6b4a2c; font-weight: 500; font-size: 1rem; }
+html[data-game="mind-dial"] .md-chips li.done { border-color: #f2b544; background: #4a2f12; }
+html[data-game="mind-dial"] .md-chips li b { color: #ffd27a; min-width: .9em; text-align: center; }
+html[data-game="mind-dial"] .md-count { display: flex; flex-direction: column; gap: 6px; align-items: center; font-size: 1.15rem; }
+html[data-game="mind-dial"] .md-count-bar { width: min(100%, 360px); height: 12px; border-radius: 4px; background: #1b0f08; box-shadow: inset 0 0 0 1px #a88a55; overflow: hidden; }
+html[data-game="mind-dial"] .md-count-who { font-size: 1rem; color: #dcc398; text-align: center; line-height: 1.2; }
+html[data-game="mind-dial"] .md-count-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d8922a, #ffd27a); transform-origin: left; transition: transform .3s; }
+
+/* ---- reveal and score lists ---- */
+html[data-game="mind-dial"] .after { animation: mind-dial-after .35s ease-out calc(var(--after, 0ms) + var(--d, 0ms)) both; }
+@keyframes mind-dial-after { from { opacity: 0; transform: translateY(8px); } }
+html[data-game="mind-dial"] .md-verdict { text-align: center; line-height: 1.15; }
+html[data-game="mind-dial"] .md-verdict b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; color: #ffd27a; }
+html[data-game="mind-dial"] .md-verdict span { font-weight: 500; font-size: 1.15rem; }
+html[data-game="mind-dial"] .md-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="mind-dial"] .md-row { display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 6px; border-radius: 8px; background: rgba(27, 15, 8, .72); }
+html[data-game="mind-dial"] .md-row.me { box-shadow: inset 0 0 0 2px #c9a76a; }
+html[data-game="mind-dial"] .md-row.won { background: #5a3a12; }
+html[data-game="mind-dial"] .md-row-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; }
+html[data-game="mind-dial"] .md-row-name b { font-weight: 700; font-size: 1.1rem; overflow-wrap: anywhere; }
+html[data-game="mind-dial"] .md-row-name small { font-size: .95rem; color: #dcc398; }
+html[data-game="mind-dial"] .md-rank { flex: none; width: 1.7em; text-align: center; font-weight: 700; color: #ffd27a; font-size: 1.1rem; }
+html[data-game="mind-dial"] .md-plus { flex: none; width: 3em; text-align: center; font-weight: 700; font-size: 1.1rem; }
+html[data-game="mind-dial"] .md-row-score { flex: none; min-width: 2em; text-align: right; font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+html[data-game="mind-dial"] .md-row-off { flex: none; font-weight: 700; }
+html[data-game="mind-dial"] .md-row-head { background: none; padding-block: 0; }
+html[data-game="mind-dial"] .md-row-head .md-plus, html[data-game="mind-dial"] .md-row-head .md-row-score { font-size: .95rem; font-weight: 500; color: #dcc398; }
+html[data-game="mind-dial"] .md-plus.p4 { background: #fff3d6; color: #1b1410; border-radius: 6px; }
+html[data-game="mind-dial"] .md-plus.p3 { background: #e8862e; color: #1b1410; border-radius: 6px; }
+html[data-game="mind-dial"] .md-plus.p2 { background: #7a3f14; color: #fff3d6; border-radius: 6px; }
+html[data-game="mind-dial"] .md-more { text-align: center; color: var(--dim); list-style: none; }
+html[data-game="mind-dial"] .md-crowd { display: flex; flex-direction: column; gap: 8px; }
+html[data-game="mind-dial"] .md-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+html[data-game="mind-dial"] .md-tiles div { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding: 5px 2px; border-radius: 8px; background: #23120a; }
+html[data-game="mind-dial"] .md-tiles b { font-size: 1.5rem; }
+html[data-game="mind-dial"] .md-tiles .z4 { background: #fff3d6; color: #1b1410; } html[data-game="mind-dial"] .md-tiles .z3 { background: #e8862e; color: #1b1410; } html[data-game="mind-dial"] .md-tiles .z2 { background: #7a3f14; color: #fff3d6; }
+html[data-game="mind-dial"] .md-versus { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html[data-game="mind-dial"] .md-versus div { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding: 6px; border-radius: 10px; background: #23120a; border: 2px solid var(--team); }
+html[data-game="mind-dial"] .md-versus b { font-size: 1.9rem; }
+html[data-game="mind-dial"] .md-versus small { font-size: .95rem; color: #dcc398; }
+
+/* ---- results ---- */
+html[data-game="mind-dial"] .md-results, html[data-game="mind-dial"] .md-res-a, html[data-game="mind-dial"] .md-res-b { display: flex; flex-direction: column; gap: 10px; }
+html[data-game="mind-dial"] .md-res-a:empty { display: none; }
+html[data-game="mind-dial"] .md-best { background: #f3e6c8; color: #2a180d; border: 2px solid #1b1410; border-radius: 10px; padding: 8px 12px 9px; line-height: 1.15; }
+html[data-game="mind-dial"] .md-best .md-label { color: #6b3a10; }
+html[data-game="mind-dial"] .md-best-clue { font-weight: 700; font-size: 1.55rem; line-height: 1.05; overflow-wrap: anywhere; }
+html[data-game="mind-dial"] .md-best-by { font-weight: 500; font-size: 1.05rem; }
+html[data-game="mind-dial"] .md-strip { position: relative; height: 16px; margin: 8px 0 3px; border-radius: 4px; background: repeating-linear-gradient(90deg, #2a160d 0 1.5px, transparent 1.5px 10%), #e9a93d; box-shadow: 0 0 0 2px #1b1410; }
+html[data-game="mind-dial"] .md-strip .st { position: absolute; top: 0; bottom: 0; background: #fff9ea; box-shadow: 0 0 0 1.5px #1b1410; }
+html[data-game="mind-dial"] .md-strip .at { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: #c9281e; box-shadow: 0 0 0 1px #1b1410; }
+html[data-game="mind-dial"] .md-best-ends { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-size: 1rem; }
+html[data-game="mind-dial"] .md-best-ends span:last-child { text-align: right; }
+html[data-game="mind-dial"] .md-results .md-row { animation: mind-dial-after .35s ease-out var(--d, 0ms) both; }
+html[data-game="mind-dial"] .md-team-box { border: 2px solid var(--team); border-radius: 12px; padding: 6px; background: rgba(27, 15, 8, .5); }
+html[data-game="mind-dial"] .md-team-head { display: flex; align-items: center; gap: 8px; padding: 2px 10px 6px 2px; font-size: 1.3rem; }
+html[data-game="mind-dial"] .md-team-head b { flex: 1; font-family: var(--font-display); font-weight: 400; color: var(--team); }
+html[data-game="mind-dial"] .md-team-head .md-row-score { font-size: 1.6rem; }
+html[data-game="mind-dial"] .md-rating { display: flex; align-items: center; justify-content: center; gap: 16px; }
+html[data-game="mind-dial"] .md-rating > div:last-child { display: flex; flex-direction: column; line-height: 1.15; font-size: 1.1rem; }
+html[data-game="mind-dial"] .md-rating > div:last-child b { font-size: 1.3rem; }
+html[data-game="mind-dial"] .md-meter { display: flex; align-items: flex-end; gap: 5px; height: 48px; padding: 6px 8px; border-radius: 8px; background: #1b1410; box-shadow: 0 0 0 2px #c9a76a; }
+html[data-game="mind-dial"] .md-meter i { width: 10px; border-radius: 2px; background: #4a3420; }
+html[data-game="mind-dial"] .md-meter i.on { background: linear-gradient(#ffe0a0, #f2b544); }
+html[data-game="mind-dial"] .md-meter i:nth-child(1) { height: 25%; } html[data-game="mind-dial"] .md-meter i:nth-child(2) { height: 44%; } html[data-game="mind-dial"] .md-meter i:nth-child(3) { height: 62%; } html[data-game="mind-dial"] .md-meter i:nth-child(4) { height: 81%; } html[data-game="mind-dial"] .md-meter i:nth-child(5) { height: 100%; }
+html[data-game="mind-dial"] .md-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="mind-dial"] .md-log li { display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 6px; border-radius: 8px; background: rgba(27, 15, 8, .72); }
+
+@media (max-width: 480px) {
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-glass { height: clamp(148px, 24dvh, 220px); }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-info { gap: 6px; }
+  html[data-game="mind-dial"] .md-verdict b { font-size: 1.35rem; }
+  html[data-game="mind-dial"] .md-verdict span { font-size: 1.08rem; }
+  html[data-game="mind-dial"] .md-tiles div { flex-direction: row; justify-content: center; gap: 5px; align-items: baseline; }
+  html[data-game="mind-dial"] .md-tiles b { font-size: 1.2rem; }
+  html[data-game="mind-dial"] .md-tiles span { font-size: .95rem; }
+  html[data-game="mind-dial"] .md-crowd { gap: 5px; }
+  html[data-game="mind-dial"] .mbar-title h2 { font-size: 1.2rem; }
+  html[data-game="mind-dial"] .btn.ghost.small { padding-inline: 12px; }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  html[data-game="mind-dial"] .md { gap: 14px; padding-top: 14px; }
+  html[data-game="mind-dial"] .md-radio { padding: 16px; gap: 14px 18px; }
+  html[data-game="mind-dial"] .md-glass { height: clamp(200px, 34dvh, 330px); }
+  html[data-game="mind-dial"] .md-ends { font-size: 1.6rem; padding: 10px 16px 2px; }
+  html[data-game="mind-dial"] .md-track { margin: 0 26px; }
+  html[data-game="mind-dial"] .md-lane { left: -26px; right: -26px; height: 38px; }
+  html[data-game="mind-dial"] .md-zones { left: 26px; right: 26px; }
+  html[data-game="mind-dial"] .md-needle { bottom: 39px; }
+  html[data-game="mind-dial"] .pinned .md-tag { bottom: 46px; }
+  html[data-game="mind-dial"] .md-stem { bottom: 39px; }
+  html[data-game="mind-dial"] .md-hint { left: calc(50% + 22px); transform: translateY(-50%); }
+  html[data-game="mind-dial"] .md-ticks { bottom: 42px; height: 34px; }
+  html[data-game="mind-dial"] .md-beams { inset: 0 0 38px; }
+  html[data-game="mind-dial"] .md-bar { bottom: 42px; }
+  html[data-game="mind-dial"] .md-foot { width: 100%; max-width: 520px; align-self: center; }
+  html[data-game="mind-dial"] .md-info > * { width: 100%; max-width: 560px; margin-inline: auto; }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] { max-width: 1180px; display: grid; gap: 14px 24px; grid-template: 'head head' auto 'card card' auto 'radio info' auto 'foot info' minmax(60px, 1fr) / minmax(0, 13fr) minmax(0, 9fr); }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-head { grid-area: head; }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-card { grid-area: card; }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-radio { grid-area: radio; }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-info { grid-area: info; }
+  html[data-game="mind-dial"] .md[data-phase="reveal"] .md-foot { grid-area: foot; align-self: start; justify-self: center; }
+}
+/* Phone on its side: tuning gets the full width with the knobs under the thumbs; everything else is radio left, text right. */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="mind-dial"] .mbar { background: none; border: 0; }
+  html[data-game="mind-dial"] .match::before { content: ''; grid-area: 1 / 1 / 2 / -1; background: linear-gradient(#2f180d, #23110a); border-bottom: 2px solid #c9a76a; }
+  html[data-game="mind-dial"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="mind-dial"] .match > .strip { padding: 5px 0; }
+  html[data-game="mind-dial"] .md { max-width: 1000px; display: grid; gap: 6px 14px; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); grid-template: 'head card' auto 'radio info' minmax(0, 1fr) 'foot info' auto / minmax(0, 13fr) minmax(0, 10fr); }
+  html[data-game="mind-dial"] .md[data-phase="clue"], html[data-game="mind-dial"] .md[data-phase="bet"] { grid-template: 'head card' auto 'radio foot' auto 'radio info' minmax(0, 1fr) / minmax(0, 13fr) minmax(0, 10fr); }
+  html[data-game="mind-dial"] .md.wide { grid-template: 'head card' auto 'radio radio' auto 'info info' minmax(0, 1fr) / auto minmax(0, 1fr); }
+  html[data-game="mind-dial"] .md-head { grid-area: head; align-self: center; }
+  html[data-game="mind-dial"] .md.wide .md-head { min-width: 270px; }
+  html[data-game="mind-dial"] .md-card { grid-area: card; align-self: center; }
+  html[data-game="mind-dial"] .md-radio { grid-area: radio; align-self: start; padding: 8px; }
+  html[data-game="mind-dial"] .md-info { grid-area: info; gap: 6px; }
+  html[data-game="mind-dial"] .md-foot { grid-area: foot; }
+  html[data-game="mind-dial"] .md-title { font-size: 1.15rem; }
+  html[data-game="mind-dial"] .md-clue { font-size: 1.6rem; } html[data-game="mind-dial"] .md-clue.long { font-size: 1.25rem; }
+  html[data-game="mind-dial"] .md-label { font-size: 1rem; line-height: 1.1; }
+  html[data-game="mind-dial"] .md-glass { height: clamp(140px, 45dvh, 190px); }
+  html[data-game="mind-dial"] .wide .md-radio { grid-template: 'kl glass kr' auto '. slot .' auto / auto minmax(0, 1fr) auto; gap: 6px 12px; }
+  html[data-game="mind-dial"] .wide .md-glass { height: clamp(116px, 36dvh, 170px); }
+  html[data-game="mind-dial"] .wide .md-slot { justify-self: center; width: min(100%, 340px); }
+  html[data-game="mind-dial"] .md-lock, html[data-game="mind-dial"] .md-status { min-height: 46px !important; font-size: 1.25rem !important; }
+  html[data-game="mind-dial"] .md-verdict b { font-size: 1.25rem; }
+  html[data-game="mind-dial"] .md-hint { left: calc(50% + 20px); top: 48%; transform: translateY(-50%); }
+  html[data-game="mind-dial"] .wide .md-count { flex-direction: row; justify-content: center; gap: 12px; font-size: 1.05rem; }
+  html[data-game="mind-dial"] .wide .md-count-bar { width: 110px; }
+  html[data-game="mind-dial"] .modal-head { padding: 6px 16px 2px; }
+  html[data-game="mind-dial"] .modal-foot { padding: 6px 16px 10px; }
+  html[data-game="mind-dial"] .result-text { margin-bottom: 4px; }
+  html[data-game="mind-dial"] .md-note { font-size: 1.05rem; }
+  html[data-game="mind-dial"] .md-hero { flex-direction: row; }
+  html[data-game="mind-dial"] .md-hero-art { flex: 0 0 240px; }
+  html[data-game="mind-dial"] .md-hero-guide { flex: 1; min-width: 0; }
+  html[data-game="mind-dial"] .gamepage-body { max-width: 720px; padding-top: 6px; }
+  html[data-game="mind-dial"] .modal.results { width: min(680px, 100%); }
+  html[data-game="mind-dial"] .md-results { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  html[data-game="mind-dial"] .md-results:has(.md-res-a:empty) { grid-template-columns: 1fr; }
+  html[data-game="mind-dial"] .modal-head .modal-close { width: 44px; height: 44px; }
+  html[data-game="mind-dial"] .curtain-card .av-xl { border-radius: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="mind-dial"] *, html[data-game="mind-dial"] *::before, html[data-game="mind-dial"] *::after { animation-delay: 0s !important; transition-delay: 0s !important; }
+  html[data-game="mind-dial"] .md-static { display: none; }
+}
