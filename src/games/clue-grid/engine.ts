@@ -10,7 +10,15 @@
  *           going (up to number + 1 digs; 0 / unlimited = no limit); empty sand or the other crew's tile -> turn
  *           over; whirlpool -> round lost. After at least one dig the crew may end the turn.
  * A crew that digs up all its tiles wins the round (also when the OTHER crew uncovers them by mistake).
- * Match: best of 1 / 3 / 5 rounds. Optional turn timer (clue and guess phases): time up = turn over.
+ * Match: best of 1 / 3 / 5 rounds. Turn timer (clue and guess phases): time up = turn over. 'auto' (the default) is
+ * 3 minutes when everybody has their own phone, so an absent player cannot stall the match, and off on one device.
+ *
+ * After a dig that ends a turn there is a short `hold`: everybody sees what came up before the next Navigator is
+ * called (on one shared phone the hold waits for a tap, because the hand-over curtain would cover the chart).
+ *
+ * People leaving: a crew needs a Navigator and a digger, and nobody who has seen the key may dig. If only one player
+ * is left in a crew, a digger of the other crew changes sides (diggers never saw the key). If the other crew cannot
+ * spare one (it has 2), the crew gives up the round and the match ends on the rounds won so far.
  *
  * Pure and deterministic (seeded rng in the state, `now` passed in). The key lives only in the state, in the two
  * Navigators' private views and, once a round is over, in the public view.
@@ -27,22 +35,22 @@ import { ADULT_IDS, ENTRIES, FAMILY_IDS } from './words';
 export interface CGSettings {
   /** Best of N rounds. */
   rounds: 1 | 3 | 5;
-  /** Turn timer in seconds (0 = off). */
-  timer: 0 | 60 | 90 | 120;
+  /** Turn timer in seconds (0 = off, 'auto' = AUTO_TIMER_S when people play on their own phones, else off). */
+  timer: 'auto' | 0 | 60 | 90 | 120 | 180;
   /** Navigator each round: rotate through the crew, or always the same player. */
   giver: 'rotate' | 'fixed';
-  /** Crews: shuffled at the start of the match, or alternating by seat order (seat 1 Pink, 2 Cyan, 3 Pink...). */
+  /** Crews: shuffled at the start of the match, or alternating by seat order (seat 1 Coral, 2 Tide, 3 Coral...). */
   teams: 'shuffle' | 'alternate';
   adult: boolean;
 }
 
-export const DEFAULT_SETTINGS: CGSettings = { rounds: 3, timer: 0, giver: 'rotate', teams: 'shuffle', adult: false };
+export const DEFAULT_SETTINGS: CGSettings = { rounds: 3, timer: 'auto', giver: 'rotate', teams: 'shuffle', adult: false };
 
 export function parseSettings(x: unknown): CGSettings {
   const o = isObj(x) ? x : {};
   return {
     rounds: pick(o.rounds, [1, 3, 5] as const, DEFAULT_SETTINGS.rounds),
-    timer: pick(o.timer, [0, 60, 90, 120] as const, DEFAULT_SETTINGS.timer),
+    timer: pick(o.timer, ['auto', 0, 60, 90, 120, 180] as const, DEFAULT_SETTINGS.timer),
     giver: pick(o.giver, ['rotate', 'fixed'] as const, DEFAULT_SETTINGS.giver),
     teams: pick(o.teams, ['shuffle', 'alternate'] as const, DEFAULT_SETTINGS.teams),
     adult: bool(o.adult, false),
@@ -56,16 +64,28 @@ export const SIZE = 25;
 export const SAND = 2;
 export const TRAP = 3;
 export const RESULT_MS = 30_000;
+export const AUTO_TIMER_S = 180;
+/** How long a turn-ending dig stays on show before the next Navigator is called. */
+export const HOLD_MS = 2800;
 export const MAX_CLUE = 24;
 /** Clues kept in the round log (public). */
 export const MAX_LOG = 40;
 /** Adult words mixed into a board when 18+ is on. */
 export const ADULT_PER_BOARD = 5;
+/** Clues kept per finished round for the results (the newest ones). */
+export const MAX_PAST_LOG = 24;
+
+/** Crew names (index = team). `color` also tints the shell's player strip and score rows. */
+export const CREWS = [
+  { name: 'Coral crew', short: 'Coral', color: '#c5402e' },
+  { name: 'Tide crew', short: 'Tide', color: '#17616d' },
+] as const;
 
 // ---- state ------------------------------------------------------------------------------------
 
 export type Phase = 'clue' | 'guess' | 'result' | 'over';
 export type Team = 0 | 1;
+export type Hold = 0 | 1 | 2;
 
 export interface Clue {
   team: Team;
@@ -75,6 +95,8 @@ export interface Clue {
   by: Seat;
   /** Own tiles dug up during this clue's turn. */
   got: number;
+  /** Every tile dug up during this clue's turn, in order. */
+  dug: number[];
 }
 
 export interface LastDig {
@@ -86,10 +108,20 @@ export interface LastDig {
 
 export interface RoundResult {
   winner: Team;
-  /** found = all tiles dug up; trap = the loser hit the whirlpool; forfeit = a crew left. */
+  /** found = all tiles dug up; trap = the loser hit the whirlpool; forfeit = the loser has too few players left. */
   how: 'found' | 'trap' | 'forfeit';
   /** Who dug the deciding tile (null for forfeits). */
   by: Seat | null;
+}
+
+/** A finished round, for the results: the whole chart and every clue. */
+export interface PastRound {
+  words: string[];
+  key: number[];
+  /** Per tile: was it dug up? */
+  dug: number[];
+  log: Clue[];
+  result: RoundResult;
 }
 
 export interface Clock {
@@ -100,7 +132,10 @@ export interface Clock {
 
 export interface CGState {
   n: number;
-  pass: boolean;
+  /** One device for several people (pass & play, or vs computer with 2+ humans). */
+  shared: boolean;
+  /** Turn timer in ms, 0 = none ('auto' already resolved). */
+  turnMs: number;
   settings: CGSettings;
   rng: number;
   /** Crew per seat. */
@@ -131,6 +166,12 @@ export interface CGState {
   timeout: boolean;
   clock: Clock;
   result: RoundResult | null;
+  /** 0 = none; 1 = a turn-ending dig is on show until holdUntil; 2 = the same, until somebody taps (shared device). */
+  hold: Hold;
+  holdUntil: number;
+  /** Set when a digger changed sides this round because the other crew was down to one player. */
+  moved: { seat: Seat; team: Team } | null;
+  past: PastRound[];
   /** Word ids already used this match (no repeats). */
   used: number[];
 }
@@ -220,6 +261,10 @@ export interface CGPub {
   result: RoundResult | null;
   /** Which seats were human at the start (public: the player strip shows bots anyway). */
   human: boolean[];
+  hold: Hold;
+  moved: { seat: Seat; team: Team } | null;
+  /** All finished rounds; only sent once the match is over. */
+  past: PastRound[];
 }
 
 /** Navigators only: the key as 25 small ints. */
@@ -265,6 +310,9 @@ export function publicView(s: CGState): CGPub {
     timer: s.clock.limitMs > 0 && s.clock.endsAt !== null ? { n: s.clock.n, limitMs: s.clock.limitMs } : null,
     result: s.result ? { ...s.result } : null,
     human: s.human.slice(),
+    hold: s.hold,
+    moved: s.moved ? { ...s.moved } : null,
+    past: s.phase === 'over' ? s.past : [],
   };
 }
 
@@ -277,12 +325,40 @@ export function privateView(s: CGState, seat: Seat): CGPriv | null {
 const PHASES: Phase[] = ['clue', 'guess', 'result', 'over'];
 const HOWS: RoundResult['how'][] = ['found', 'trap', 'forfeit'];
 const boolArr = (x: unknown, n: number): x is boolean[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === 'boolean');
+/** A list of different tiles. */
+const isCards = (x: unknown): x is number[] => Array.isArray(x) && x.length <= SIZE && x.every((c) => isInt(c, 0, SIZE - 1)) && new Set(x).size === x.length;
 const isTeam = (x: unknown): x is Team => x === 0 || x === 1;
 const pair = (x: unknown, min: number, max: number): x is [number, number] => isIntArray(x, 2, min, max);
 
 function parseClue(x: unknown, n: number): Clue | null {
   if (!isObj(x) || !isTeam(x.team) || !isStr(x.word, MAX_CLUE * 2) || !x.word || !(x.num === null || isInt(x.num, 0, 9)) || !isInt(x.by, 0, n - 1) || !isInt(x.got, 0, SIZE)) return null;
-  return { team: x.team, word: x.word, num: x.num as number | null, by: x.by, got: x.got };
+  if (!isCards(x.dug)) return null;
+  return { team: x.team, word: x.word, num: x.num as number | null, by: x.by, got: x.got, dug: x.dug };
+}
+
+function parseLog(x: unknown, n: number, max: number): Clue[] | null {
+  if (!Array.isArray(x) || x.length > max) return null;
+  const log: Clue[] = [];
+  for (const c of x) {
+    const v = parseClue(c, n);
+    if (!v) return null;
+    log.push(v);
+  }
+  return log;
+}
+
+function parseResult(r: unknown, n: number): RoundResult | null {
+  if (!isObj(r) || !isTeam(r.winner) || !HOWS.includes(r.how as RoundResult['how']) || !(r.by === null || isInt(r.by, 0, n - 1))) return null;
+  return { winner: r.winner, how: r.how as RoundResult['how'], by: r.by as Seat | null };
+}
+
+const isBoard = (x: unknown): x is string[] => Array.isArray(x) && x.length === SIZE && x.every((w) => isStr(w, 16) && w.length > 0);
+
+function parsePast(x: unknown, n: number): PastRound | null {
+  if (!isObj(x) || !isBoard(x.words) || !isIntArray(x.key, SIZE, 0, 3) || !isCards(x.dug)) return null;
+  const log = parseLog(x.log, n, MAX_PAST_LOG);
+  const result = parseResult(x.result, n);
+  return log && result ? { words: x.words, key: x.key, dug: x.dug, log, result } : null;
 }
 
 /** Validate an untrusted `{ pub, priv }`. */
@@ -293,7 +369,7 @@ export function parseView(x: unknown): CGView | null {
   const n = p.n;
   if (!isInt(p.round, 1, 9) || !isInt(p.rounds, 1, 5) || !pair(p.wins, 0, 5) || !PHASES.includes(p.phase as Phase)) return null;
   if (!isIntArray(p.team, n, 0, 1) || !boolArr(p.gone, n) || !boolArr(p.human, n) || !isTeam(p.starter) || !isTeam(p.turn)) return null;
-  if (!Array.isArray(p.words) || p.words.length !== SIZE || !p.words.every((w) => isStr(w, 16) && w.length > 0)) return null;
+  if (!isBoard(p.words)) return null;
   if (!isIntArray(p.rev, SIZE, -1, 3)) return null;
   if (!(p.key === null || isIntArray(p.key, SIZE, 0, 3))) return null;
   if (!pair(p.left, 0, 9) || !pair(p.givers, 0, n - 1) || !isInt(p.made, 0, SIZE) || !(p.digs === null || isInt(p.digs, 0, 10))) return null;
@@ -302,13 +378,8 @@ export function parseView(x: unknown): CGView | null {
     clue = parseClue(p.clue, n);
     if (!clue) return null;
   }
-  if (!Array.isArray(p.log) || p.log.length > MAX_LOG) return null;
-  const log: Clue[] = [];
-  for (const c of p.log) {
-    const v = parseClue(c, n);
-    if (!v) return null;
-    log.push(v);
-  }
+  const log = parseLog(p.log, n, MAX_LOG);
+  if (!log) return null;
   if (!isIntArray(p.point, n, -1, SIZE - 1)) return null;
   let last: LastDig | null = null;
   if (p.last !== null) {
@@ -325,9 +396,21 @@ export function parseView(x: unknown): CGView | null {
   }
   let result: RoundResult | null = null;
   if (p.result !== null) {
-    const r = p.result;
-    if (!isObj(r) || !isTeam(r.winner) || !HOWS.includes(r.how as RoundResult['how']) || !(r.by === null || isInt(r.by, 0, n - 1))) return null;
-    result = { winner: r.winner, how: r.how as RoundResult['how'], by: r.by as Seat | null };
+    result = parseResult(p.result, n);
+    if (!result) return null;
+  }
+  if (!isInt(p.hold, 0, 2)) return null;
+  let moved: CGPub['moved'] = null;
+  if (p.moved !== null) {
+    if (!isObj(p.moved) || !isInt(p.moved.seat, 0, n - 1) || !isTeam(p.moved.team)) return null;
+    moved = { seat: p.moved.seat, team: p.moved.team };
+  }
+  if (!Array.isArray(p.past) || p.past.length > 9) return null;
+  const past: PastRound[] = [];
+  for (const r of p.past) {
+    const v = parsePast(r, n);
+    if (!v) return null;
+    past.push(v);
   }
   const pub: CGPub = {
     n,
@@ -354,6 +437,9 @@ export function parseView(x: unknown): CGView | null {
     timer,
     result,
     human: p.human,
+    hold: p.hold as Hold,
+    moved,
+    past,
   };
   let priv: CGPriv | null = null;
   if (x.priv !== null && x.priv !== undefined) {
@@ -369,11 +455,9 @@ export function parseView(x: unknown): CGView | null {
 /** Live members of a crew, by seat order. */
 export const members = (p: { team: Team[]; gone: boolean[] }, t: Team): Seat[] => p.team.map((x, i) => (x === t && !p.gone[i] ? i : -1)).filter((i) => i >= 0);
 
-/** Diggers of a crew: everyone but the Navigator (a crew of one digs for itself). */
+/** Diggers of a crew: everyone but the Navigator, who has seen the key and never digs. */
 export function diggers(p: { team: Team[]; gone: boolean[]; givers: [Seat, Seat] }, t: Team): Seat[] {
-  const m = members(p, t);
-  const d = m.filter((i) => i !== p.givers[t]);
-  return d.length ? d : m;
+  return members(p, t).filter((i) => i !== p.givers[t]);
 }
 
 const other = (t: Team): Team => (t === 0 ? 1 : 0);
@@ -382,8 +466,7 @@ const needWins = (rounds: number): number => Math.floor(rounds / 2) + 1;
 // ---- rules ------------------------------------------------------------------------------------
 
 function restartClock(s: CGState, now: number): Clock {
-  const ms = s.settings.timer * 1000;
-  return { n: s.clock.n + 1, limitMs: ms, endsAt: ms > 0 ? now + ms : null };
+  return { n: s.clock.n + 1, limitMs: s.turnMs, endsAt: s.turnMs > 0 ? now + s.turnMs : null };
 }
 
 function pickGiver(s: CGState, t: Team, round: number): Seat {
@@ -421,6 +504,8 @@ function deal(s: CGState, round: number, now: number): CGState {
     last: null,
     timeout: false,
     result: null,
+    hold: 0,
+    moved: null,
     used: [...fam, ...words],
   };
   t.givers = [pickGiver(t, 0, round), pickGiver(t, 1, round)];
@@ -438,7 +523,8 @@ export function init(players: PlayerInfo[], settings: CGSettings, seed: number, 
   order.forEach((seat, i) => (team[seat] = (i % 2) as Team));
   const base: CGState = {
     n,
-    pass: mode === 'pass',
+    shared: mode === 'pass' || (mode === 'bots' && players.filter((p) => p.kind !== 'bot').length > 1),
+    turnMs: (st.timer === 'auto' ? (mode === 'online' || mode === 'big' ? AUTO_TIMER_S : 0) : st.timer) * 1000,
     settings: st,
     rng: rng.state(),
     team,
@@ -461,6 +547,10 @@ export function init(players: PlayerInfo[], settings: CGSettings, seed: number, 
     timeout: false,
     clock: { n: 0, limitMs: 0, endsAt: null },
     result: null,
+    hold: 0,
+    holdUntil: 0,
+    moved: null,
+    past: [],
     used: [],
   };
   return deal(base, 1, now);
@@ -472,33 +562,73 @@ function endTurn(s: CGState, now: number, timeout = false): CGState {
   return t;
 }
 
+/** A dig ended the turn: leave it on show for a moment before the next Navigator is called. */
+function endTurnAfterDig(s: CGState, now: number): CGState {
+  const t = endTurn(s, now);
+  const wait: Hold = t.shared && t.human[t.givers[t.turn]] ? 2 : 1;
+  return { ...t, hold: wait, holdUntil: now + HOLD_MS, clock: { n: t.clock.n, limitMs: 0, endsAt: null } };
+}
+
+/** The dig has been seen: the next Navigator's time starts now. */
+function release(s: CGState, now: number): CGState {
+  const t: CGState = { ...s, hold: 0 };
+  t.clock = restartClock(t, now);
+  return t;
+}
+
 function finishRound(s: CGState, winner: Team, how: RoundResult['how'], by: Seat | null, now: number): CGState {
   const wins: [number, number] = [s.wins[0], s.wins[1]];
   wins[winner]++;
+  const result: RoundResult = { winner, how, by };
+  const dug = s.rev.map((r, i) => (r ? i : -1)).filter((i) => i >= 0);
+  const past: PastRound = { words: s.words.map((id) => ENTRIES[id]!.word), key: s.key, dug, log: s.log.slice(-MAX_PAST_LOG), result };
   return {
     ...s,
     phase: 'result',
+    hold: 0,
     wins,
-    result: { winner, how, by },
+    result,
+    past: [...s.past, past],
     point: Array<number>(s.n).fill(-1),
-    clock: { n: s.clock.n + 1, limitMs: RESULT_MS, endsAt: now + RESULT_MS },
+    // People around one device go on when they are ready.
+    clock: s.shared ? { n: s.clock.n + 1, limitMs: 0, endsAt: null } : { n: s.clock.n + 1, limitMs: RESULT_MS, endsAt: now + RESULT_MS },
   };
 }
 
 function nextRound(s: CGState, now: number): CGState {
   const need = needWins(s.settings.rounds);
-  const empty = members(s, 0).length === 0 || members(s, 1).length === 0;
-  if (s.wins[0] >= need || s.wins[1] >= need || empty || s.round >= 9) return { ...s, phase: 'over', clock: { n: s.clock.n + 1, limitMs: 0, endsAt: null } };
-  return deal(s, s.round + 1, now);
+  const full = staff(s);
+  if (s.wins[0] >= need || s.wins[1] >= need || !full || s.round >= 9) return { ...s, phase: 'over', clock: { n: s.clock.n + 1, limitMs: 0, endsAt: null } };
+  return { ...deal(full, s.round + 1, now), moved: full.moved };
 }
 
-/** Replace the log's last entry for the current clue (its `got` counter). */
-function bumpGot(s: CGState): Pick<CGState, 'clue' | 'log'> {
+/**
+ * Give a crew of one a digger from the other crew (bots first, then the last seat). Navigators stay where they are:
+ * they know the key. Null = a crew cannot play any more.
+ */
+function staff(s: CGState): CGState | null {
+  for (const t of [0, 1] as Team[]) {
+    const here = members(s, t);
+    if (here.length === 0) return null;
+    if (here.length > 1) continue;
+    const from = other(t);
+    if (members(s, from).length < 3) return null;
+    const spare = diggers(s, from);
+    const seat = spare.find((i) => !s.human[i]) ?? spare[spare.length - 1]!;
+    const team = s.team.slice();
+    team[seat] = t;
+    const point = s.point.slice();
+    point[seat] = -1;
+    return { ...s, team, point, moved: { seat, team: t } };
+  }
+  return { ...s, moved: null };
+}
+
+/** Write a dig into the current clue (and its copy at the end of the log). */
+function logDig(s: CGState, card: number, own: boolean): Pick<CGState, 'clue' | 'log'> {
   if (!s.clue) return { clue: s.clue, log: s.log };
-  const clue = { ...s.clue, got: s.clue.got + 1 };
-  const log = s.log.slice();
-  if (log.length) log[log.length - 1] = clue;
-  return { clue, log };
+  const clue: Clue = { ...s.clue, got: s.clue.got + (own ? 1 : 0), dug: [...s.clue.dug, card] };
+  return { clue, log: [...s.log.slice(0, -1), clue] };
 }
 
 export function apply(s: CGState, seat: Seat, a: CGAction, now: number): CGState | null {
@@ -507,9 +637,9 @@ export function apply(s: CGState, seat: Seat, a: CGAction, now: number): CGState
     case 'clue': {
       if (s.phase !== 'clue' || s.givers[s.turn] !== seat) return null;
       if (clueProblem(a.word, s.words.map((id) => ENTRIES[id]!.word))) return null;
-      const clue: Clue = { team: s.turn, word: a.word, num: a.num, by: seat, got: 0 };
+      const clue: Clue = { team: s.turn, word: a.word, num: a.num, by: seat, got: 0, dug: [] };
       const log = [...s.log, clue].slice(-MAX_LOG);
-      const t: CGState = { ...s, phase: 'guess', clue, log, made: 0, point: Array<number>(s.n).fill(-1), timeout: false };
+      const t: CGState = { ...s, phase: 'guess', clue, log, made: 0, hold: 0, point: Array<number>(s.n).fill(-1), timeout: false };
       t.clock = restartClock(t, now);
       return t;
     }
@@ -526,27 +656,28 @@ export function apply(s: CGState, seat: Seat, a: CGAction, now: number): CGState
       const rev = s.rev.slice();
       rev[a.card] = true;
       const kind = s.key[a.card]!;
-      let t: CGState = { ...s, rev, made: s.made + 1, last: { card: a.card, by: seat, kind }, point: s.point.map((p) => (p === a.card ? -1 : p)) };
+      const t: CGState = { ...s, ...logDig(s, a.card, kind === s.turn), rev, made: s.made + 1, last: { card: a.card, by: seat, kind }, point: s.point.map((p) => (p === a.card ? -1 : p)) };
       if (kind === TRAP) return finishRound(t, other(s.turn), 'trap', seat, now);
       const left = leftOf(t);
       if (kind === s.turn) {
-        t = { ...t, ...bumpGot(t) };
         if (left[s.turn] === 0) return finishRound(t, s.turn, 'found', seat, now);
         const lim = limitOf(s.clue?.num ?? null);
-        return lim !== null && t.made >= lim ? endTurn(t, now) : t;
+        return lim !== null && t.made >= lim ? endTurnAfterDig(t, now) : t;
       }
       if (kind < 2 && left[kind as Team] === 0) return finishRound(t, kind as Team, 'found', seat, now);
-      return endTurn(t, now);
+      return endTurnAfterDig(t, now);
     }
     case 'pass':
       if (s.phase !== 'guess' || s.made < 1 || !diggers(s, s.turn).includes(seat)) return null;
       return endTurn(s, now);
     case 'next':
+      if (s.hold === 2) return release(s, now);
       return s.phase === 'result' ? nextRound(s, now) : null;
   }
 }
 
 export function tick(s: CGState, now: number): CGState | null {
+  if (s.hold === 1 && now >= s.holdUntil) return release(s, now);
   if (s.clock.endsAt === null || now < s.clock.endsAt) return null;
   switch (s.phase) {
     case 'clue':
@@ -559,7 +690,7 @@ export function tick(s: CGState, now: number): CGState | null {
   }
 }
 
-/** A player left for good: hand the Navigator job on, forfeit the round if a crew is empty. */
+/** A player left for good: hand the Navigator job on, and see that both crews can still play. */
 export function leave(s: CGState, seat: Seat, now: number): CGState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
   const gone = s.gone.slice();
@@ -569,33 +700,42 @@ export function leave(s: CGState, seat: Seat, now: number): CGState | null {
   let t: CGState = { ...s, gone, point };
   if (s.phase === 'over' || s.phase === 'result') return t;
   const tm = s.team[seat]!;
-  if (members(t, tm).length === 0) return finishRound(t, other(tm), 'forfeit', null, now);
-  if (t.givers[tm] === seat) {
+  if (members(t, tm).length > 0 && t.givers[tm] === seat) {
     const givers: [Seat, Seat] = [t.givers[0], t.givers[1]];
     const m = members(t, tm);
     givers[tm] = m.find((i) => i > seat) ?? m[0]!;
-    t = { ...t, givers };
+    // The new Navigator sees the key from now on: no more pointing.
+    const pt = t.point.slice();
+    pt[givers[tm]] = -1;
+    t = { ...t, givers, point: pt };
   }
-  return t;
+  const full = staff(t);
+  if (!full) return finishRound(t, other(tm), 'forfeit', null, now);
+  // The hand-over tap may have been waiting for the person who just left.
+  return { ...full, moved: full.moved ?? s.moved };
 }
 
 export function summary(p: CGPub): ViewSummary {
   const all = Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]);
-  const name = ['Pink', 'Cyan'];
   let toAct: Seat[] = [];
   let passTo: Seat | null = null;
-  let status = `Round ${p.round} · ${name[0]} ${p.left[0]} left · ${name[1]} ${p.left[1]} left`;
+  let turnText: string | undefined;
+  let status = `Round ${p.round} · ${CREWS[0].short} ${p.left[0]} left · ${CREWS[1].short} ${p.left[1]} left`;
   switch (p.phase) {
     case 'clue':
+      // While a dig is on show nobody is called yet.
+      if (p.hold) break;
       toAct = p.gone[p.givers[p.turn]] ? [] : [p.givers[p.turn]];
       passTo = toAct[0] ?? null;
+      turnText = 'Give a clue!';
       break;
     case 'guess':
       toAct = diggers(p, p.turn);
+      turnText = 'Your crew digs!';
       break;
     case 'result':
       toAct = all;
-      status = p.result ? `Round ${p.round} · ${name[p.result.winner]} crew wins it` : status;
+      status = p.result ? `Round ${p.round} · ${CREWS[p.result.winner].name} wins it` : status;
       break;
     case 'over':
       status = 'Game over';
@@ -605,19 +745,29 @@ export function summary(p: CGPub): ViewSummary {
     toAct,
     passTo,
     status,
+    turnText,
+    quiet: p.phase === 'result',
     teams: p.team.slice(),
     scores: p.team.map((t) => p.wins[t]),
     outcome: p.phase === 'over' ? outcome(p) : null,
+    endMs: 1200,
   };
 }
 
 function outcome(p: CGPub): Outcome {
   const [a, b] = p.wins;
-  if (a === b) return { winners: [], text: `A draw: ${a} to ${b}` };
-  const w: Team = a > b ? 0 : 1;
-  const names = ['Pink', 'Cyan'];
+  // Stopped between rounds because somebody left: the last round's ending is not the reason.
+  const early = Math.max(a, b) < needWins(p.rounds) && p.result?.how !== 'forfeit';
+  // How the last round ended is told by the results panel (with names).
+  const why = early ? ' Too few players left to go on.' : '';
+  // A crew that is gone altogether cannot win, whatever the score was.
+  const empty = [0, 1].map((t) => members(p, t as Team).length === 0);
+  if (a === b && empty[0] === empty[1]) return { winners: [], title: "It's a draw", text: `${a} to ${b} in rounds.${why}` };
+  const w: Team = empty[0] !== empty[1] ? (empty[0] ? 1 : 0) : a > b ? 0 : 1;
   const winners = p.team.map((t, i) => (t === w ? i : -1)).filter((i) => i >= 0);
-  return { winners, text: `The ${names[w]} crew wins ${Math.max(a, b)} to ${Math.min(a, b)}` };
+  const score = p.rounds > 1 ? `${p.wins[w]} to ${p.wins[other(w)]} in rounds.` : '';
+  const text = `${score}${why}`.trim();
+  return { winners, title: `${CREWS[w].name} wins!`, ...(text ? { text } : {}) };
 }
 
 export const engine: GameEngine<CGState, CGAction, CGPub, CGPriv, CGSettings> = {
@@ -631,5 +781,5 @@ export const engine: GameEngine<CGState, CGAction, CGPub, CGPriv, CGSettings> = 
   summary,
   leave,
   bot: (s: CGState, seat: Seat, level: BotLevel, rng: Rng) => botMove(s, seat, level, rng),
-  botDelayMs: 1100,
+  botDelayMs: 1500,
 };

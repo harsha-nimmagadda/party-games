@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/clue-grid';
 import { botMove, dig, navigate } from '../src/games/clue-grid/bot';
-import { apply, clueProblem, diggers, init, leave, MAX_LOG, parseAction, parseView, privateView, publicView, RESULT_MS, SAND, summary, tick, TRAP, type CGAction, type CGSettings, type CGState, type Team } from '../src/games/clue-grid/engine';
+import { apply, AUTO_TIMER_S, clueProblem, CREWS, diggers, HOLD_MS, init, leave, MAX_LOG, MAX_PAST_LOG, members, parseAction, parseView, privateView, publicView, RESULT_MS, SAND, summary, tick, TRAP, type CGAction, type CGSettings, type CGState, type Team } from '../src/games/clue-grid/engine';
 import { ADULT_IDS, ENTRIES, FAMILY_IDS } from '../src/games/clue-grid/words';
 import { makeRng } from '../src/games/rng';
 import type { BotLevel, PlayerInfo } from '../src/games/types';
@@ -218,20 +218,115 @@ describe('clue grid rules', () => {
     expect(s.team[navigator(s)]).toBe(s.turn);
     expect(privateView(s, navigator(s))).not.toBeNull();
     expect(privateView(s, nav)).toBeNull();
-    // Crew of one: that player is navigator and digger.
-    let t = init(players(4), ST, 14, T0);
-    const solo = t.team.map((x, i) => (x === t.turn && i !== t.givers[t.turn] ? i : -1)).filter((i) => i >= 0)[0]!;
-    t = leave(t, solo, T0)!;
-    expect(diggers(t, t.turn)).toEqual([t.givers[t.turn]]);
-    t = clued(t);
-    t = must(t, t.givers[t.turn], { t: 'reveal', card: tilesOf(t, SAND)[0]! });
-    // Last member leaves: forfeit.
-    const team0 = t.team.map((x, i) => (x === 0 && !t.gone[i] ? i : -1)).filter((i) => i >= 0);
-    for (const p of team0) t = leave(t, p, T0) ?? t;
+    // Everybody in a crew leaves: the other crew wins, whatever the score was.
+    let t: CGState = { ...init(players(4), { ...ST, rounds: 5 }, 14, T0), wins: [2, 0] };
+    for (const p of members(t, 0)) t = leave(t, p, T0) ?? t;
     expect(t.result).toMatchObject({ winner: 1, how: 'forfeit' });
-    t = must(t, t.team.findIndex((x, i) => x === 1 && !t.gone[i]), { t: 'next' });
+    t = must(t, members(t, 1)[0]!, { t: 'next' });
     expect(t.phase).toBe('over');
     expect(summary(publicView(t)).outcome!.winners.every((i) => t.team[i] === 1)).toBe(true);
+  });
+
+  it('a crew of one gets a digger from the other crew, who never saw the key', () => {
+    for (const goes of ['digger', 'navigator'] as const) {
+      const s = clued(init(players(6), ST, 21, T0));
+      const small = (1 - s.turn) as Team;
+      const all = members(s, small);
+      const [first, second] = goes === 'digger' ? all.filter((i) => i !== s.givers[small]) : [s.givers[small], all.find((i) => i !== s.givers[small])!];
+      const t = leave(leave(s, first!, T0)!, second!, T0)!;
+      expect(t.phase).toBe('guess');
+      expect(t.moved!.team).toBe(small);
+      const mover = t.moved!.seat;
+      expect(s.givers).not.toContain(mover);
+      expect(members(t, small)).toHaveLength(2);
+      expect(members(t, s.turn)).toHaveLength(2);
+      expect(privateView(t, mover)).toBeNull();
+      expect(diggers(t, small)).toEqual([mover]);
+      // Nobody who sees the key can dig, for either crew.
+      for (const c of [0, 1] as Team[]) {
+        const g: CGState = { ...t, turn: c, phase: 'guess' };
+        for (let seat = 0; seat < 6; seat++) if (privateView(g, seat)) expect(apply(g, seat, { t: 'reveal', card: 0 }, T0)).toBeNull();
+      }
+      expect(parseView(JSON.parse(JSON.stringify({ pub: publicView(t), priv: null })))).not.toBeNull();
+    }
+  });
+
+  it('a crew of one nobody can join gives up the round and the match ends; its Navigator never digs', () => {
+    for (const phase of ['clue', 'guess']) {
+      const s0 = init(players(4), ST, 14, T0);
+      const s = phase === 'clue' ? s0 : clued(s0);
+      const t = leave(s, digger(s), T0)!;
+      expect(t.result).toMatchObject({ winner: 1 - s.turn, how: 'forfeit' });
+      expect(diggers(t, s.turn)).toEqual([]);
+      const o = must(t, members(t, 0)[0]!, { t: 'next' });
+      expect(o.phase).toBe('over');
+      expect(summary(publicView(o)).outcome!.title).toBe(`${CREWS[1 - s.turn]!.name} wins!`);
+    }
+    // Somebody leaves while a finished round is on show: there is no next round.
+    let r = clued(init(players(4), ST, 14, T0));
+    r = must(r, digger(r), { t: 'reveal', card: tilesOf(r, TRAP)[0]! });
+    r = leave(r, digger(r), T0)!;
+    r = must(r, members(r, 0)[0]!, { t: 'next' });
+    expect(r.phase).toBe('over');
+    expect(summary(publicView(r)).outcome!.text).toContain('Too few players left');
+  });
+
+  it('a digger who becomes Navigator loses the flag', () => {
+    let s = clued(init(players(6), ST, 22, T0));
+    const [a, b] = diggers(s, s.turn) as [number, number];
+    s = must(must(s, a, { t: 'point', card: 1 }), b, { t: 'point', card: 2 });
+    const t = leave(s, navigator(s), T0)!;
+    expect(t.point[navigator(t)]).toBe(-1);
+    expect(apply(t, navigator(t), { t: 'reveal', card: 1 }, T0)).toBeNull();
+  });
+
+  it('auto timer: 3 minutes on own phones, none on one device; an absent Navigator only costs the turn', () => {
+    const auto: CGSettings = { ...ST, timer: 'auto' };
+    expect(game.settings.defaults.timer).toBe('auto');
+    for (const mode of ['pass', 'bots'] as const) expect(publicView(init(players(4), auto, 3, T0, mode)).timer).toBeNull();
+    for (const mode of ['online', 'big'] as const) {
+      const s = init(players(4), auto, 3, T0, mode);
+      expect(publicView(s).timer!.limitMs).toBe(AUTO_TIMER_S * 1000);
+      expect(tick(s, T0 + AUTO_TIMER_S * 1000)).toMatchObject({ phase: 'clue', turn: 1 - s.turn, timeout: true });
+    }
+    expect(publicView(init(players(4), ST, 3, T0, 'online')).timer).toBeNull(); // "Off" stays untimed
+  });
+
+  it('a dig that ends the turn stays on show: a moment online, until a tap on a shared device', () => {
+    const sandDig = (s: CGState) => must(clued(s), digger(clued(s)), { t: 'reveal', card: tilesOf(s, SAND)[0]! });
+    const s = sandDig(init(players(4), { ...ST, timer: 60 }, 5, T0));
+    expect(s.hold).toBe(1);
+    expect(summary(publicView(s))).toMatchObject({ toAct: [], passTo: null });
+    expect(publicView(s).timer).toBeNull();
+    expect(tick(s, T0 + HOLD_MS - 1)).toBeNull();
+    const t = tick(s, T0 + HOLD_MS)!;
+    expect(summary(publicView(t)).toAct).toEqual([navigator(t)]);
+    expect(t.clock.endsAt).toBe(T0 + HOLD_MS + 60_000);
+    const p = sandDig(init(players(4), ST, 5, T0, 'pass'));
+    expect(p.hold).toBe(2);
+    expect(tick(p, T0 + 10 ** 8)).toBeNull();
+    expect(summary(publicView(p)).passTo).toBeNull();
+    const q = must(p, 0, { t: 'next' });
+    expect(summary(publicView(q)).passTo).toBe(navigator(q));
+  });
+
+  it('the log keeps every dig, and all finished rounds are told once the match is over', () => {
+    let s = clued(init(players(4), { ...ST, rounds: 1 }, 5, T0), 3);
+    const own = tilesOf(s, s.turn)[0]!;
+    const sand = tilesOf(s, SAND)[0]!;
+    s = must(s, digger(s), { t: 'reveal', card: own });
+    s = must(s, digger(s), { t: 'reveal', card: sand });
+    expect(s.log[0]).toMatchObject({ got: 1, dug: [own, sand] });
+    s = clued(s);
+    const trap = tilesOf(s, TRAP)[0]!;
+    s = must(s, digger(s), { t: 'reveal', card: trap });
+    expect(publicView(s).past).toEqual([]);
+    s = must(s, 0, { t: 'next' });
+    const [r] = publicView(s).past;
+    expect(r!.result.how).toBe('trap');
+    expect(r!.log.map((c) => c.dug)).toEqual([[own, sand], [trap]]);
+    expect(new Set(r!.dug)).toEqual(new Set([own, sand, trap]));
+    expect(r!.key).toEqual(s.key);
   });
 });
 
@@ -309,9 +404,12 @@ describe('clue grid views', () => {
   it('big room (60 players): public view <= 24 KB with a full log and everyone pointing; private <= 300 bytes', () => {
     let s = clued(init(players(60), { ...ST, timer: 120 }, 17, T0));
     const long = 'x'.repeat(24);
-    s = { ...s, log: Array.from({ length: MAX_LOG }, () => ({ team: 0 as Team, word: long, num: null, by: 59, got: 9 })), clue: { team: s.turn, word: long, num: 9, by: 59, got: 0 }, point: s.point.map(() => 24) };
+    s = { ...s, log: Array.from({ length: MAX_LOG }, () => ({ team: 0 as Team, word: long, num: null, by: 59, got: 9, dug: [1, 2, 3, 4, 5, 6, 7, 8, 9] })), clue: { team: s.turn, word: long, num: 9, by: 59, got: 0, dug: [] }, point: s.point.map(() => 24) };
     s = { ...s, last: { card: 24, by: 59, kind: 3 } };
     expect(jsonSize(publicView(s))).toBeLessThanOrEqual(24 * 1024);
+    // The end of a best of 5 with full logs in every round.
+    const past = Array.from({ length: 5 }, () => ({ words: Array(25).fill('MARSHMALLOWS'), key: s.key, dug: s.key.map((_, i) => i), log: s.log.slice(-MAX_PAST_LOG), result: { winner: 0 as Team, how: 'trap' as const, by: 59 } }));
+    expect(jsonSize(publicView({ ...s, phase: 'over', past }))).toBeLessThanOrEqual(24 * 1024);
     for (let seat = 0; seat < 60; seat++) expect(jsonSize(privateView(s, seat))).toBeLessThanOrEqual(300);
     expect(jsonSize({ t: 'clue', word: long, num: 9 })).toBeLessThan(4096);
   });
@@ -334,7 +432,13 @@ describe('clue grid views', () => {
 function botRound(levels: [BotLevel, BotLevel], seed: number): { winner: number; how: string } {
   let s = init(players(4, [0, 1, 2, 3]), { ...ST, rounds: 1 }, seed, 0);
   const rng = makeRng(seed * 977 + 1);
+  let now = 0;
   for (let guard = 0; guard < 400 && s.phase !== 'result'; guard++) {
+    if (s.hold) {
+      now += HOLD_MS;
+      s = tick(s, now)!;
+      continue;
+    }
     const sum = summary(publicView(s));
     let moved = false;
     for (const seat of sum.toAct) {
@@ -400,21 +504,29 @@ describe('clue grid bots', () => {
     expect(botMove(t, bot, 'hard', makeRng(1))).toBeNull();
   });
 
-  it('hard crews beat easy crews (and normal beats easy) over many games', () => {
-    const N = 80;
-    let hardWins = 0;
-    let normalWins = 0;
-    for (let i = 0; i < N; i++) {
-      // Alternate sides so the starting crew does not bias the result.
-      const side = i % 2;
-      const r = botRound(side === 0 ? ['hard', 'easy'] : ['easy', 'hard'], i + 1);
-      if (r.winner === side) hardWins++;
-      const q = botRound(side === 0 ? ['normal', 'easy'] : ['easy', 'normal'], i + 101);
-      if (q.winner === side) normalWins++;
-    }
-    expect(hardWins / N).toBeGreaterThan(0.75);
-    expect(normalWins / N).toBeGreaterThan(0.65);
+  // Measured over 1000 rounds each: hard beats normal in 90%, normal beats easy in 97%.
+  it('hard beats normal and normal beats easy (same maps, sides swapped)', () => {
+    const wins = (a: BotLevel, b: BotLevel, maps: number) => {
+      let w = 0;
+      for (let i = 1; i <= maps; i++) w += (botRound([a, b], i).winner === 0 ? 1 : 0) + (botRound([b, a], i).winner === 1 ? 1 : 0);
+      return w / (2 * maps);
+    };
+    expect(wins('hard', 'normal', 25)).toBeGreaterThan(0.7);
+    expect(wins('normal', 'easy', 25)).toBeGreaterThan(0.8);
   }, 60_000);
+
+  it('hard opens with clues for two or more tiles, and its crew finds exactly those', () => {
+    let sum = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      let s = init(players(4, [0, 1, 2, 3]), ST, seed, T0);
+      const a = navigate(publicView(s), s.key, 'hard', makeRng(seed)) as { num: number } & CGAction;
+      sum += a.num;
+      s = must(s, navigator(s), a);
+      for (let k = 0; k < a.num; k++) s = must(s, digger(s), dig(publicView(s), digger(s), 'hard', makeRng(1))!);
+      expect(s.log[0]!.got).toBe(a.num);
+    }
+    expect(sum / 30).toBeGreaterThan(1.8);
+  });
 });
 
 // ---- full matches -------------------------------------------------------------------------------
@@ -428,6 +540,11 @@ describe('clue grid full matches (MatchRunner, manual mode)', () => {
       let guard = 0;
       while (!r.over && guard++ < 2000) {
         const s = st();
+        if (s.hold) {
+          clock += HOLD_MS;
+          r.tick();
+          continue;
+        }
         for (let seat = 0; seat < n; seat++) expect(game.engine.parseView(JSON.parse(JSON.stringify(r.view(seat))))).not.toBeNull();
         const sum = r.summary();
         switch (s.phase) {
