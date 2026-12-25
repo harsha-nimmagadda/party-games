@@ -29,7 +29,7 @@ export function sym(s: Sym, cls = ''): HTMLElement {
 export const symOf = (kind: number): Sym => (kind === TRAP ? 'whirl' : kind === SAND ? 'sand' : kind === 1 ? 'shell' : 'gem');
 
 /** Map words are stored in capitals; "Butterfly" is narrower than "BUTTERFLY" and so can be set larger. */
-export const nice = (w: string): string => w.charAt(0) + w.slice(1).toLowerCase();
+export const nice = (w: string): string => (w.toLowerCase() === 'icecream' ? 'Ice cream' : w.charAt(0) + w.slice(1).toLowerCase());
 
 // ---- fitting words into tiles -------------------------------------------------------------------
 

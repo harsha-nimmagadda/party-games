@@ -9,7 +9,7 @@ import { adultToggle, segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { heroMarkup } from './art';
 import { AUTO_TIMER_S, CREWS, DEFAULT_SETTINGS, engine, parseSettings, type CGAction, type CGPriv, type CGPub, type CGSettings, type CGState } from './engine';
-import { openGuide } from './guide';
+import { guideCard, openGuide } from './guide';
 import { renderResults } from './results';
 import './theme.css';
 import { createUI } from './ui';
@@ -94,6 +94,11 @@ const game: GameDef<CGState, CGAction, CGPub, CGPriv, CGSettings> = {
   createUI,
   teamStyle: CREWS.map(({ name, color }) => ({ name, color })),
   curtainNote: 'The key is only for the Navigator. Everyone else: look away!',
+  renderHelp() {
+    const host = h('div');
+    host.append(guideCard(() => host.remove()));
+    return host;
+  },
   renderHero() {
     const el = h('div', { class: 'cg-hero' });
     el.innerHTML = heroMarkup;
