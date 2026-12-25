@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/mind-dial';
-import { apply, BET_MS, CLUE_MS, init, leave, parseAction, parseSettings, parseView, pointsFor, privateView, publicView, REVEAL_MS, summary, tick, type MDAction, type MDSettings, type MDState } from '../src/games/mind-dial/engine';
+import { clueProblem } from '../src/games/mind-dial/clue';
+import { apply, bestClue, BET_MS, CLUE_MS, init, leave, parseAction, parseSettings, parseView, pointsFor, privateView, publicView, ranksOf, rating, REVEAL_MS, summary, tick, type MDAction, type MDLog, type MDSettings, type MDState } from '../src/games/mind-dial/engine';
 import { ADULT_SPECTRA, FAMILY_SPECTRA, SPECTRA } from '../src/games/mind-dial/spectra';
 import type { PlayerInfo, PlayMode } from '../src/games/types';
 import { jsonSize } from '../src/games/util';
@@ -230,7 +231,6 @@ describe('mind dial pass & play', () => {
     s = must(s, g[0]!, { t: 'lock', v: s.target });
     expect(s.phase).toBe('reveal');
     for (const i of g) expect(s.result!.pts[i]).toBe(4);
-    expect(s.scores[s.reader]).toBe(4);
     expect(tick(s, T0 + 10 ** 9)).toBeNull();
     expect(summary(publicView(s)).passTo).toBeNull();
   });
@@ -376,7 +376,7 @@ describe('mind dial full matches (MatchRunner, manual mode)', () => {
           if (s.idx % 5 === 4 && mode !== 'pass') {
             clock += CLUE_MS; // a reader dozes off
             r.tick();
-          } else expect(r.submit(sum.toAct[0]!, { t: 'clue', text: `clue ${s.idx}` })).toBe(true);
+          } else expect(r.submit(sum.toAct[0]!, { t: 'clue', text: `clue ${'abcdefghijklmnopqrstuvwxyz'[s.idx]}` })).toBe(true);
           break;
         case 'guess':
           if (s.idx % 3 === 0 || mode === 'pass') {
@@ -404,7 +404,9 @@ describe('mind dial full matches (MatchRunner, manual mode)', () => {
     }
     expect(r.over).toBe(true);
     const out = r.summary().outcome!;
-    expect(out.winners.length).toBeGreaterThan(0);
+    if (mode !== 'pass') expect(out.winners.length).toBeGreaterThan(0);
+    expect(game.engine.parseView(JSON.parse(JSON.stringify(r.view(null))))).toEqual(JSON.parse(JSON.stringify(r.view(null))));
+    expect(jsonSize(r.view(null))).toBeLessThan(24 * 1024);
     for (let seat = 0; seat < n; seat++) expect(r.view(seat).priv).toBeNull();
     const fin = st();
     if (mode !== 'pass') expect(fin.scores.some((x) => x > 0)).toBe(true);
@@ -423,4 +425,107 @@ describe('mind dial full matches (MatchRunner, manual mode)', () => {
   it('16 players', () => void run(16, 'online', { turns: 2, adult: true }, 5));
   it('100 players in a big room', () => void run(100, 'big', {}, 6));
   it('pass & play with 4 players', () => void run(4, 'pass', {}, 7));
+});
+
+describe('mind dial: no numbers in clues', () => {
+  it('refuses digits, percentages and spelled-out numbers', () => {
+    const bad = ['93', 'about 93', '９３', '½', '⑨', 'R2-D2', '4x4', '50%', '💯', '🔟', 'fifty percent', 'per cent', 'ninety three', 'ninety-three', 'NinetyThree', 'ninety-third', 'ninetieth birthday',
+      'fourty', 'sixtyish', 'two', 'World War Two', 'ten out of ten', 'a hundred', 'zero', 'twelve', 'n i n e', 'n-i-n-e', 'XCIII', 'LXV', 'fífty', 'fifty-fifty'];
+    for (const c of bad) expect(clueProblem(c), c).not.toBeNull();
+  });
+  it('refuses number-like words only when nothing else is said', () => {
+    for (const c of ['the sixties', 'mid sixties', 'Sixties', 'half', 'about halfway', 'a third', 'one quarter', 'a dozen', 'one', 'in the late eighties']) expect(clueProblem(c), c).not.toBeNull();
+    for (const c of ['sixties music', 'disco in the seventies', 'half asleep', 'third wheel', 'seventh heaven', 'a dozen eggs', 'million dollar baby', 'dressed to the nines', 'thousand island dressing']) expect(clueProblem(c), c).toBeNull();
+  });
+  it('leaves ordinary words alone', () => {
+    for (const c of ['someone', 'no one', 'the one ring', 'often', 'tent', 'weight', 'freight train', 'canine', 'phone', 'height', 'attention', 'Tennessee', 'heightened', 'first date', 'second-hand sofa', 'soup', 'won', 'for ever', 'LIVE', 'DVD', 'MIX', 'XXL', 'горячий суп', 'crème brûlée', '🍲', 'a or b'])
+      expect(clueProblem(c), c).toBeNull();
+  });
+  it('the host refuses such a clue and the reader can try again', () => {
+    const s = init(players(4), base, 3, T0);
+    expect(apply(s, s.reader, { t: 'clue', text: String(s.target) }, T0)).toBeNull();
+    expect(apply(s, s.reader, { t: 'clue', text: 'ninety three' }, T0)).toBeNull();
+    expect(must(s, s.reader, { t: 'clue', text: 'someone often in a tent' }).phase).toBe('guess');
+  });
+});
+
+describe('mind dial: drafts, co-op and results', () => {
+  it('a draft counts at time-out and is invisible to everybody else', () => {
+    const s = guessing(5);
+    const [a, b] = guessers(s) as [number, number];
+    const t = must(s, a, { t: 'pos', v: s.target });
+    expect(publicView(t)).toEqual(publicView(s));
+    for (let seat = 0; seat < 5; seat++) if (seat !== a) expect(privateView(t, seat)).toEqual(privateView(s, seat));
+    const u = tick(t, T0 + 60_000)!;
+    expect(u.result!.pts[a]).toBe(4);
+    expect(u.result!.needles[b]).toBe(-1); // never touched: no guess, not a guess in the middle
+  });
+
+  it('one phone is co-op: one shared score, a rating, no ranking and no per-player scores', () => {
+    let s = init(players(5), base, 6, T0, 'pass');
+    const play = (d: number) => {
+      s = must(s, s.reader, { t: 'clue', text: 'toast' });
+      const v = s.target + d <= 100 ? s.target + d : s.target - d;
+      s = must(s, guessers(s)[0]!, { t: 'lock', v });
+      expect(s.result!.teamAt).toBe(v);
+    };
+    play(0);
+    expect(publicView(s).coop).toEqual({ score: 4, max: 4 });
+    expect(s.scores).toEqual([0, 0, 0, 0, 0]);
+    expect(summary(publicView(s)).scores).toBeUndefined();
+    for (const d of [6, 12, 0, 40]) {
+      s = must(s, 0, { t: 'next' });
+      play(d);
+    }
+    s = must(s, 0, { t: 'next' });
+    const pub = publicView(s);
+    expect(pub.coop).toEqual({ score: 13, max: 20 });
+    const out = summary(pub).outcome!;
+    expect(out.noRanking).toBe(true);
+    expect(out.title).toBe('Strong signal!');
+    expect(out.text).toContain('13 of 20 points');
+    expect(pub.log!.map((e) => e.pts / 10)).toEqual([4, 3, 2, 4, 0]);
+    expect(rating(0, 20).level).toBe(1);
+    expect(rating(20, 20).level).toBe(5);
+  });
+
+  it('average miss and best clue, only told once the match is over', () => {
+    let s = init(players(2), base, 5, T0);
+    s = must(s, s.reader, { t: 'clue', text: 'soup' });
+    const g1 = guessers(s)[0]!;
+    const off = (d: number) => (s.target + d <= 100 ? s.target + d : s.target - d);
+    s = must(s, g1, { t: 'lock', v: off(7) });
+    expect(publicView(s).miss).toBeNull();
+    expect(publicView(s).log).toBeNull();
+    s = must(s, 0, { t: 'next' });
+    s = must(s, s.reader, { t: 'clue', text: 'ice' });
+    s = tick(s, T0 + 60_000)!; // the other one never touches the needle
+    s = must(s, 0, { t: 'next' });
+    const pub = publicView(s);
+    expect(pub.miss![g1]).toBe(70);
+    expect(pub.miss![1 - g1]).toBe(-1);
+    expect(bestClue(pub.log!)!.clue).toBe('soup');
+    expect(pub.log![1]!.at).toBe(-1);
+    const e = (pts: number, miss: number, clue: string): MDLog => ({ reader: 0, spec: 0, clue, target: 50, at: 50, pts, miss });
+    expect(bestClue([e(20, 90, 'a'), e(30, 60, 'b'), e(30, 50, 'c'), e(30, 50, 'd')])!.clue).toBe('c');
+    expect(bestClue([e(0, 300, 'a')])).toBeNull();
+  });
+
+  it('equal scores share a rank', () => {
+    expect(ranksOf([5, 9, 5, 9, 1])).toEqual([3, 1, 3, 1, 5]);
+  });
+
+  it('nobody scored: nobody wins', () => {
+    let s = init(players(3), base, 5, T0);
+    for (let i = 0; i < 3; i++) s = tick(s, T0 + CLUE_MS * (i + 1) * 2)!;
+    const out = summary(publicView(s)).outcome!;
+    expect(out.winners).toEqual([]);
+    expect(out.title).toBe('Nothing but static');
+  });
+
+  it('own team names, "1 point"', () => {
+    const s = { ...init(players(4), { ...base, mode: 'teams' }, 4, T0), phase: 'over' as const, teamScores: [1, 0], log: [] };
+    expect(summary(publicView(s)).outcome!.text).toBe('Team AM has 1 point');
+    expect(game.teamStyle!.map((t) => t.name)).toEqual(['Team AM', 'Team FM']);
+  });
 });

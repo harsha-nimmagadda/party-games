@@ -9,15 +9,24 @@
  *  - Teams (2 teams, 4+ players, online only): only the reader's team guesses; the team dial is the average of its
  *    needles and the team scores for it. The other team then sees the team dial and may bet "target is further left /
  *    right" for +1 (majority of bets right, and not a bullseye).
- *  - Pass & play: the reader sees the target privately; then the phone is shared and the guessers move ONE dial together.
- * Positions travel privately: the public view only says who has locked in. Pure and deterministic.
+ *  - Pass & play: CO-OP. The reader sees the target privately; then the phone is shared and the guessers move ONE dial
+ *    together. The whole table has one score, and the match ends with a rating instead of a winner.
+ * A clue must not contain numbers (clue.ts). Positions travel privately ({t:'pos'} drafts): the public view only says who
+ * has locked in, and a draft counts when the time runs out. A dial that was never touched is no guess (-1).
+ * Pure and deterministic.
  */
 import { pickDistinct } from '../../content/pick';
 import { makeRng, shuffle } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
-import { teamName } from '../../party/colors';
 import { bool, cleanText, isInt, isIntArray, isObj, pick } from '../util';
+import { clueProblem } from './clue';
 import { FAMILY_COUNT, SPECTRA } from './spectra';
+
+/** The two teams (index = team). */
+export const TEAMS = [
+  { name: 'Team AM', color: '#f0a63a' },
+  { name: 'Team FM', color: '#6cc9ba' },
+];
 
 // ---- settings ---------------------------------------------------------------------------------
 
@@ -73,13 +82,27 @@ export interface MDResult {
   pts: number[];
   /** Points gained this round per seat (the reader's average, team scores...). */
   delta: number[];
-  /** Teams: the team dial (average needle) and its points, else null. */
+  /** Teams: the team dial (average needle) and its points. Pass & play: the shared dial. Else null. */
   teamAt: number | null;
   teamPts: number | null;
   /** Teams: bet per seat (0 none, 1 left, 2 right) or null when bets were off. */
   bets: number[] | null;
   /** Teams: did the bettors win a point? */
   betWon: boolean | null;
+}
+
+/** One finished round, for the results. */
+export interface MDLog {
+  reader: Seat;
+  spec: number;
+  clue: string;
+  target: number;
+  /** Average needle, -1 = nobody placed one. */
+  at: number;
+  /** Average points of the guessers, in tenths. */
+  pts: number;
+  /** Average miss of the placed needles, in tenths (-1 = none). */
+  miss: number;
 }
 
 export interface MDState {
@@ -110,6 +133,12 @@ export interface MDState {
   result: MDResult | null;
   scores: number[];
   teamScores: number[];
+  /** Pass & play: the table's shared score. */
+  coop: number;
+  log: MDLog[];
+  /** Per seat: sum of misses and number of placed needles. */
+  missSum: number[];
+  missN: number[];
   gone: boolean[];
 }
 
@@ -188,6 +217,10 @@ export function init(players: PlayerInfo[], settingsIn: MDSettings, seed: number
     result: null,
     scores: Array(n).fill(0),
     teamScores: [0, 0],
+    coop: 0,
+    log: [],
+    missSum: Array(n).fill(0),
+    missN: Array(n).fill(0),
     gone: Array(n).fill(false),
   };
   return startRound(s, now)!;
@@ -257,7 +290,7 @@ export function apply(s: MDState, seat: Seat, a: MDAction, now: number): MDState
     case 'clue': {
       if (s.phase !== 'clue' || seat !== s.reader) return null;
       const text = cleanText(a.text, CLUE_MAX);
-      if (!text) return null;
+      if (!text || clueProblem(text)) return null;
       return { ...s, phase: 'guess', clue: text, skipped: null, clock: setClock(s.clock, s.settings.guessSec * 1000, now, timed(s)) };
     }
     case 'pos': {
@@ -336,7 +369,14 @@ function reveal(s: MDState, now: number): MDState {
   let teamPts: number | null = null;
   let bets: number[] | null = null;
   let betWon: boolean | null = null;
-  if (!s.teams) {
+  let teamAt = s.teams ? s.teamAt : null;
+  let coop = s.coop;
+  if (s.mode === 'pass') {
+    // One shared dial, one shared score: no points for single players.
+    teamAt = gs.length && needles[gs[0]!]! >= 0 ? needles[gs[0]!]! : null;
+    teamPts = teamAt === null ? 0 : pointsFor(Math.abs(teamAt - s.target));
+    coop += teamPts;
+  } else if (!s.teams) {
     for (const i of gs) delta[i] = pts[i]!;
     delta[s.reader] = gs.length ? Math.round(avg(gs.map((i) => pts[i]!))) : 0;
     for (let i = 0; i < s.n; i++) scores[i]! += delta[i]!;
@@ -362,8 +402,24 @@ function reveal(s: MDState, now: number): MDState {
       delta[i] = teamDelta[s.teamOf[i]!]!;
     }
   }
-  const result: MDResult = { target: s.target, needles, pts, delta, teamAt: s.teams ? s.teamAt : null, teamPts, bets, betWon };
-  return { ...s, phase: 'reveal', result, scores, teamScores, clock: setClock(s.clock, REVEAL_MS, now, timed(s)) };
+  const result: MDResult = { target: s.target, needles, pts, delta, teamAt, teamPts, bets, betWon };
+  const placed = gs.filter((i) => needles[i]! >= 0);
+  const missSum = s.missSum.slice();
+  const missN = s.missN.slice();
+  for (const i of placed) {
+    missSum[i]! += Math.abs(needles[i]! - s.target);
+    missN[i]! += 1;
+  }
+  const entry: MDLog = {
+    reader: s.reader,
+    spec: s.spec,
+    clue: s.clue ?? '',
+    target: s.target,
+    at: placed.length ? Math.round(avg(placed.map((i) => needles[i]!))) : -1,
+    pts: gs.length ? Math.round(10 * avg(gs.map((i) => pts[i]!))) : 0,
+    miss: placed.length ? Math.round(10 * avg(placed.map((i) => Math.abs(needles[i]! - s.target)))) : -1,
+  };
+  return { ...s, phase: 'reveal', result, scores, teamScores, coop, log: [...s.log, entry], missSum, missN, clock: setClock(s.clock, REVEAL_MS, now, timed(s)) };
 }
 
 // ---- tick / leave -----------------------------------------------------------------------------
@@ -437,6 +493,12 @@ export interface MDPub {
   result: MDResult | null;
   scores: number[];
   teamScores: number[] | null;
+  /** Pass & play: the shared score, and the most it could have been so far. */
+  coop: { score: number; max: number } | null;
+  /** Once the match is over: average miss per seat in tenths (-1 = never placed a needle). */
+  miss: number[] | null;
+  /** Once the match is over: every finished round. */
+  log: MDLog[] | null;
 }
 
 /** Private view: the reader's target, or a guesser's own needle (so a reconnecting phone restores it). */
@@ -466,6 +528,9 @@ export function publicView(s: MDState): MDPub {
     result: s.phase === 'reveal' || s.phase === 'over' ? s.result : null,
     scores: s.scores.slice(),
     teamScores: s.teams ? s.teamScores.slice() : null,
+    coop: s.mode === 'pass' ? { score: s.coop, max: 4 * s.log.length } : null,
+    miss: s.phase === 'over' ? s.missSum.map((m, i) => (s.missN[i]! ? Math.round((10 * m) / s.missN[i]!) : -1)) : null,
+    log: s.phase === 'over' ? s.log : null,
   };
 }
 
@@ -489,6 +554,17 @@ function parseResult(x: unknown, n: number): MDResult | null | undefined {
   return { target: x.target, needles: x.needles, pts: x.pts, delta: x.delta, teamAt: x.teamAt as number | null, teamPts: x.teamPts as number | null, bets: x.bets as number[] | null, betWon: x.betWon as boolean | null };
 }
 
+function parseLog(x: unknown, n: number): MDLog[] | null {
+  if (!Array.isArray(x) || x.length > MAX_ROUNDS) return null;
+  const out: MDLog[] = [];
+  for (const e of x) {
+    if (!isObj(e) || !isInt(e.reader, 0, n - 1) || !isInt(e.spec, 0, SPECTRA.length - 1) || typeof e.clue !== 'string' || e.clue.length > CLUE_MAX * 2) return null;
+    if (!isInt(e.target, 0, 100) || !isInt(e.at, -1, 100) || !isInt(e.pts, 0, 40) || !isInt(e.miss, -1, 1000)) return null;
+    out.push({ reader: e.reader, spec: e.spec, clue: e.clue, target: e.target, at: e.at, pts: e.pts, miss: e.miss });
+  }
+  return out;
+}
+
 export function parseView(x: unknown): MDView | null {
   if (!isObj(x) || !isObj(x.pub)) return null;
   const p = x.pub;
@@ -510,6 +586,16 @@ export function parseView(x: unknown): MDView | null {
   const result = parseResult(p.result, n);
   if (result === undefined || !isIntArray(p.scores, n, -1000, 1000)) return null;
   if (!(p.teamScores === null || isIntArray(p.teamScores, 2, -1000, 1000))) return null;
+  let coop: MDPub['coop'] = null;
+  if (p.coop !== null) {
+    const c = p.coop;
+    if (!isObj(c) || !isInt(c.score, 0, 4 * MAX_ROUNDS) || !isInt(c.max, 0, 4 * MAX_ROUNDS)) return null;
+    coop = { score: c.score, max: c.max };
+  }
+  if (p.pass !== (coop !== null)) return null;
+  if (!(p.miss === null || isIntArray(p.miss, n, -1, 1000))) return null;
+  const log = p.log === null ? null : parseLog(p.log, n);
+  if (p.log !== null && log === null) return null;
   const pub: MDPub = {
     n,
     round: p.round,
@@ -529,6 +615,9 @@ export function parseView(x: unknown): MDView | null {
     result,
     scores: p.scores,
     teamScores: p.teamScores as number[] | null,
+    coop,
+    miss: p.miss as number[] | null,
+    log,
   };
   let priv: MDPriv | null = null;
   if (x.priv !== null && x.priv !== undefined) {
@@ -567,7 +656,7 @@ export function summary(p: MDPub): ViewSummary {
       break;
     case 'guess':
       toAct = guessersOfPub(p).filter((i) => p.done[i] === '0');
-      status += ' · place your dial';
+      status += ' · tuning in';
       break;
     case 'bet':
       toAct = live.filter((i) => p.team![i] !== p.team![p.reader] && p.done[i] === '0');
@@ -581,19 +670,58 @@ export function summary(p: MDPub): ViewSummary {
       status = 'Game over';
       break;
   }
-  return { toAct, passTo, status, scores: p.scores, teams: p.team ?? undefined, outcome: p.phase === 'over' ? outcome(p) : null };
+  return {
+    toAct,
+    passTo,
+    status,
+    // One phone: one shared score, so nothing beside the names.
+    scores: p.coop ? undefined : p.scores,
+    teams: p.team ?? undefined,
+    turnText: p.phase === 'guess' ? 'Tune in!' : p.phase === 'bet' ? 'Place your bet!' : undefined,
+    quiet: p.phase === 'reveal',
+    endMs: 3200,
+    outcome: p.phase === 'over' ? outcome(p) : null,
+  };
+}
+
+export const points = (n: number): string => `${n} point${n === 1 ? '' : 's'}`;
+
+/** Rank per entry, best score first: equal scores share a rank (1, 1, 3). */
+export const ranksOf = (scores: readonly number[]): number[] => scores.map((v) => 1 + scores.filter((o) => o > v).length);
+
+/** The round whose clue worked best: most points on average, then the smallest miss, then the earlier one. */
+export function bestClue(log: readonly MDLog[]): MDLog | null {
+  let best: MDLog | null = null;
+  for (const e of log) if (e.pts > 0 && (!best || e.pts > best.pts || (e.pts === best.pts && e.miss < best.miss))) best = e;
+  return best;
+}
+
+/** Co-op rating, level 1..5. */
+export function rating(score: number, max: number): { level: number; name: string; line: string } {
+  const f = max > 0 ? score / max : 0;
+  if (f >= 0.85) return { level: 5, name: 'Crystal clear', line: 'You barely needed the radio.' };
+  if (f >= 0.65) return { level: 4, name: 'Strong signal', line: 'You are clearly tuned in to each other.' };
+  if (f >= 0.45) return { level: 3, name: 'Good reception', line: 'You found the station more often than not.' };
+  if (f >= 0.2) return { level: 2, name: 'A bit of static', line: 'Some good moments between the crackles.' };
+  return { level: 1, name: 'Dead air', line: 'Adjust the aerial and try again.' };
 }
 
 function outcome(p: MDPub): Outcome {
+  if (p.coop) {
+    const r = rating(p.coop.score, p.coop.max);
+    return { winners: r.level >= 3 ? p.scores.map((_, i) => i) : [], title: `${r.name}!`, text: `${p.coop.score} of ${points(p.coop.max)} together. ${r.line}`, noRanking: true };
+  }
   if (p.teams && p.teamScores && p.team) {
     const top = Math.max(...p.teamScores);
+    if (top === 0) return { winners: [], title: 'Nothing but static', text: 'Neither team scored a point.' };
     const winners = p.team.map((t, i) => (p.teamScores![t] === top ? i : -1)).filter((i) => i >= 0);
     const tied = p.teamScores[0] === p.teamScores[1];
-    return { winners, text: tied ? `Teams tie on ${top}` : `${teamName(p.teamScores[0]! > p.teamScores[1]! ? 0 : 1)} team wins with ${top} points` };
+    return { winners, text: tied ? `Both teams have ${points(top)}` : `${TEAMS[p.teamScores[0]! > p.teamScores[1]! ? 0 : 1]!.name} has ${points(top)}` };
   }
   const top = Math.max(...p.scores);
+  if (top === 0) return { winners: [], title: 'Nothing but static', text: 'Nobody scored a point.' };
   const winners = p.scores.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-  return { winners, text: `Top score: ${top} point${top === 1 ? '' : 's'}` };
+  return { winners, text: `Top score: ${points(top)}` };
 }
 
 export const engine: GameEngine<MDState, MDAction, MDPub, MDPriv, MDSettings> = {
