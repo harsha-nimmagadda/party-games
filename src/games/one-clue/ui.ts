@@ -1,71 +1,184 @@
 /**
- * One Clue UI. Own phone per player:
- *  - clue givers see the secret word (tap-to-reveal card), write one word, then review all clues together;
- *  - the guesser sees nothing until the guess phase, then only the surviving clues.
- * Text boxes are created once and kept across updates; the body is only rebuilt when its "key" changes.
+ * One Clue UI ("Firefly Jar"). Every clue is a firefly:
+ *  - clue givers peek at the secret word, send one word (two with three players), then check all clues together;
+ *  - the guesser waits with the jar, then opens it and sees only the clues still glowing;
+ *  - pass & play uses the same screens one after another, plus a shared screen for each result.
+ * Text boxes and lists are created once and patched, so typing, scroll and animations survive the frequent updates.
  */
-import { avatar, bigButton, burstConfetti, injectStyle, note, PartyScreen, promptCard, revealList, scoreboard, SecretCard, TextEntry, type RevealRow } from '../../party/kit';
+import { avatar, bigButton, note, PartyScreen, TextEntry } from '../../party/kit';
 import { h } from '../../ui/dom';
-import type { GameUI, Seat, UICtx } from '../types';
-import { MAX_CLUE, MAX_GUESS, R_DUP, R_MANUAL, R_MULTI, R_OK, R_SECRET, rating, tooClose, type ClueRow, type OCAction, type OCPriv, type OCPub, type OCSettings, type OCView } from './engine';
+import type { GameUI, PlayerInfo, Seat, UICtx } from '../types';
+import { firefly, garden, jar, lantern, setJar, type LanternState } from './art';
+import { MAX_CLUE, MAX_GUESS, R_DUP, R_MANUAL, R_MULTI, R_OK, R_SECRET, rating, sameClue, tooClose, writers, type ClueRow, type OCAction, type OCPriv, type OCPub, type OCSettings, type OCView } from './engine';
+import { guide, guideSeen } from './guide';
+import { wordList } from './results';
+import { play } from './sounds';
 
-const CSS = `
-.oc .oc-pips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; padding: 2px 8px 6px; flex: none; }
-.oc .oc-pip { width: 18px; height: 18px; border-radius: 6px; border: 2px solid var(--border); background: transparent; display: grid; place-items: center; font-size: .6rem; font-weight: 900; color: #1b1035; }
-.oc .oc-pip.w { background: var(--good); border-color: var(--good); }
-.oc .oc-pip.l { background: var(--danger); border-color: var(--danger); }
-.oc .oc-pip.b { background: rgba(255, 94, 122, .25); border-color: var(--danger); color: var(--danger); }
-.oc .oc-pip.p { background: var(--dim); border-color: var(--dim); }
-.oc .oc-pip.c { border-color: var(--accent); background: rgba(255, 210, 63, .25); animation: pulse 1.4s ease-in-out infinite; }
-.oc .oc-word { font-family: var(--font-display); font-size: clamp(1.7rem, 8vw, 2.7rem); font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; text-transform: uppercase; letter-spacing: .02em; }
-.oc .oc-wordlabel { font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 900; color: var(--accent); margin-bottom: 4px; }
-.oc .oc-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.oc .oc-chip { display: flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; border-radius: 999px; background: var(--panel); border: 2px solid var(--border-soft); font-weight: 700; }
-.oc .oc-chip.done { border-color: var(--good); }
-.oc .oc-chip.wait { opacity: .6; }
-.oc .oc-chip .oc-tick { color: var(--good); font-weight: 900; }
-.oc .oc-hint { min-height: 1.3em; margin: 6px 4px 0; text-align: center; font-weight: 700; color: var(--dim); font-size: .92rem; }
-.oc .oc-hint.bad { color: var(--danger); }
-.oc .oc-locked { text-align: center; padding: 14px; border-radius: 20px; background: rgba(61, 220, 132, .12); border: 2px solid var(--good); }
-.oc .oc-locked b { display: block; font-family: var(--font-display); font-size: 1.6rem; margin-top: 4px; overflow-wrap: anywhere; }
-.oc .oc-rows { display: flex; flex-direction: column; gap: 8px; }
-.oc .oc-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px 8px 8px; border-radius: 20px; border: 2px solid var(--border-soft); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.oc .oc-row[disabled] { cursor: default; }
-.oc .oc-row .oc-t { flex: 1; font-weight: 900; font-size: 1.15rem; overflow-wrap: anywhere; }
-.oc .oc-row .oc-r { font-size: .72rem; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
-.oc .oc-row.keep { border-color: var(--good); }
-.oc .oc-row.out { opacity: .6; border-style: dashed; }
-.oc .oc-row.out .oc-t { text-decoration: line-through; text-decoration-thickness: 3px; text-decoration-color: var(--danger); }
-.oc .oc-row.out .oc-r { color: var(--danger); }
-.oc .oc-row.mine { box-shadow: inset 0 0 0 2px var(--cyan); }
-.oc .oc-cluewall { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; padding: 6px 0; }
-.oc .oc-clue { padding: 12px 20px; border-radius: 18px; font-family: var(--font-display); font-weight: 900; font-size: clamp(1.3rem, 6vw, 2rem); color: #1b1035; background: var(--c, var(--accent)); box-shadow: 0 4px 0 rgba(0,0,0,.35); transform: rotate(var(--rot, 0deg)); animation: oc-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: var(--d, 0ms); overflow-wrap: anywhere; }
-@keyframes oc-pop { from { transform: scale(.2) rotate(var(--rot, 0deg)); opacity: 0; } to { transform: scale(1) rotate(var(--rot, 0deg)); opacity: 1; } }
-.oc .oc-big { font-family: var(--font-display); font-size: 3.2rem; font-weight: 900; line-height: 1; }
-.oc .oc-hist { margin-top: 4px; }
-.oc .oc-sub { margin: 14px 0 6px; text-align: center; color: var(--dim); font-size: .75rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
-`;
+type Giver = Extract<OCPriv, { role: 'giver' }>;
 
-const COLORS = ['#ffd23f', '#2de2e6', '#ff4fa3', '#3ddc84', '#ff9a3c', '#a98bff'];
-const REASON: Record<number, string> = { [R_OK]: 'counts', [R_DUP]: 'duplicate', [R_SECRET]: 'too close', [R_MULTI]: 'not one word', [R_MANUAL]: 'cancelled' };
-const PHASE_LABEL: Record<OCPub['phase'], string> = { clue: 'Write a clue', check: 'Check clues', guess: 'Guess!', reveal: 'Reveal', over: 'Final score' };
-const HIST_MARK = { w: '✓ got it', l: '✗ missed', p: '⏭ passed', b: '🗑 discarded' } as const;
+const REASON: Record<number, string> = { [R_OK]: 'Glowing', [R_DUP]: 'Out: same clue', [R_SECRET]: 'Out: too close', [R_MULTI]: 'Out: not one word', [R_MANUAL]: 'Out: your team' };
+const PHASE_LABEL: Record<OCPub['phase'], string> = { clue: 'Write clues', check: 'Check clues', guess: 'Guess', reveal: 'Result', over: 'The end' };
+const PATH_LABEL: Record<LanternState, string> = { w: 'won', l: 'missed', p: 'passed', b: 'lost', now: 'now', todo: 'to come' };
+/** The jar opens by itself after this long, so nobody is stuck on it. */
+const JAR_MS = 3500;
+
+const plural = (k: number, one: string, many = `${one}s`): string => `${k} ${k === 1 ? one : many}`;
+
+/** The secret word under a flap: tap to look, tap to hide. While shut, the word is not on the page at all. */
+class Peek {
+  private text = h('span', { class: 'oc-peek-text' });
+  private tip = h('span', { class: 'oc-peek-tip' });
+  readonly el = h('button', { class: 'oc-peek', attrs: { type: 'button' }, on: { click: () => (play('tap'), this.toggle()) } }, this.text, this.tip);
+  private word = '';
+  private open = false;
+
+  set(word: string): void {
+    this.word = word;
+    this.sync();
+  }
+  toggle(force?: boolean): void {
+    this.open = force ?? !this.open;
+    this.sync();
+  }
+  private sync(): void {
+    this.el.classList.toggle('open', this.open);
+    this.el.setAttribute('aria-expanded', String(this.open));
+    this.text.textContent = this.open ? this.word : 'Tap to see the secret word';
+    this.tip.textContent = this.open ? 'Hide' : 'Look';
+  }
+}
+
+/** All clues of a card with their state. Tiles stay put while people switch clues on and off. */
+class ClueList {
+  readonly el = h('div', { class: 'oc-clues', attrs: { role: 'list' } });
+  private key = '';
+  private tiles: { el: HTMLElement; state: HTMLElement; btn: HTMLButtonElement | null }[] = [];
+
+  constructor(private players: PlayerInfo[], private onTap: (r: ClueRow) => void) {}
+
+  update(rows: ClueRow[], opts: { key: string; viewer: Seat | null; tappable: boolean }): void {
+    // Clues that went out by themselves come last, twins next to each other.
+    const auto = (r: ClueRow) => r.r !== R_OK && r.r !== R_MANUAL;
+    const list = [...rows].sort((a, b) => Number(auto(a)) - Number(auto(b)) || (auto(a) ? a.r - b.r || Number(sameFirst(rows, a)) - Number(sameFirst(rows, b)) : 0) || a.s - b.s || a.i - b.i);
+    const key = `${opts.key}|${opts.tappable}|${opts.viewer}|${list.map((r) => `${r.s}.${r.i}`).join()}`;
+    if (key !== this.key) {
+      const calm = this.key.startsWith(`${opts.key}|`);
+      this.key = key;
+      this.el.classList.toggle('many', list.length > 5);
+      this.el.classList.toggle('calm', calm);
+      this.tiles = list.map((r, k) => this.tile(r, k, opts));
+      this.el.replaceChildren(...this.tiles.map((t) => t.el));
+    }
+    list.forEach((r, k) => {
+      const t = this.tiles[k]!;
+      const out = r.r !== R_OK;
+      t.el.classList.toggle('out', out);
+      t.el.classList.toggle('twin', r.r === R_DUP);
+      const label = REASON[r.r] ?? '';
+      if (t.state.textContent !== label) t.state.textContent = label;
+      if (t.btn) {
+        t.btn.textContent = out ? 'Light again' : 'Put out';
+        t.btn.setAttribute('aria-label', `${out ? 'Light again' : 'Put out'}: ${r.t}`);
+        t.btn.onclick = () => this.onTap(r);
+      }
+    });
+  }
+
+  private tile(r: ClueRow, k: number, opts: { viewer: Seat | null; tappable: boolean }): { el: HTMLElement; state: HTMLElement; btn: HTMLButtonElement | null } {
+    const state = h('span', { class: 'oc-state' });
+    const btn = opts.tappable && (r.r === R_OK || r.r === R_MANUAL) ? h('button', { class: 'oc-toggle', attrs: { type: 'button' } }) : null;
+    const who = r.s === opts.viewer ? 'You' : (this.players[r.s]?.name ?? '?');
+    const el = h(
+      'div',
+      { class: 'oc-tile', attrs: { role: 'listitem' } },
+      firefly(),
+      h('span', { class: 'oc-tile-main' }, h('span', { class: 'oc-tile-word' }, h('span', { text: r.t })), h('span', { class: 'oc-tile-by' }, h('span', { class: 'oc-tile-who', text: who }), state)),
+      btn,
+    );
+    el.style.setProperty('--k', String(Math.min(k, 14)));
+    el.style.setProperty('--dir', k % 2 ? '-1' : '1');
+    return { el, state, btn };
+  }
+}
+
+/** Index of the first clue with the same text: keeps twins side by side. */
+const sameFirst = (rows: ClueRow[], r: ClueRow): number => rows.findIndex((x) => sameClue(x.t, r.t));
+
+/** The clue givers and how far each one is: a firefly rises from a name when a clue is in. */
+class ReadyList {
+  readonly el = h('ul', { class: 'oc-ready', attrs: { 'aria-label': 'Clue givers' } });
+  private key = '';
+  private many = false;
+  private items = new Map<Seat, { el: HTMLElement; text: HTMLElement }>();
+
+  constructor(private players: PlayerInfo[], private me: Seat | null) {}
+
+  update(pub: OCPub): void {
+    const seats = writers(pub).sort((a, b) => a - b);
+    const key = seats.join();
+    if (key !== this.key) {
+      this.key = key;
+      this.items.clear();
+      for (const s of seats) {
+        const text = h('span', { class: 'oc-ready-state' });
+        const name = this.players[s]?.name ?? '?';
+        this.items.set(s, { text, el: h('li', { class: 'oc-ready-item' }, avatar(name, s, 'sm'), h('span', { class: 'oc-ready-name', text: s === this.me ? 'You' : name }), text, firefly()) });
+      }
+      this.many = seats.length > 6;
+      this.el.classList.toggle('many', this.many);
+      this.el.replaceChildren(...[...this.items.values()].map((x) => x.el));
+    }
+    for (const [s, it] of this.items) {
+      const n = pub.submitted[s] ?? 0;
+      const done = pub.phase === 'check' ? !!pub.ok[s] : n >= pub.per;
+      it.el.classList.toggle('done', done);
+      const long = done ? '✓ ready' : pub.phase === 'check' ? 'checking' : pub.per > 1 ? `${n} of ${pub.per}` : 'writing';
+      // A crowd gets marks only, so that names fit; the words stay for screen readers.
+      const text = !this.many ? long : done ? '✓' : pub.phase === 'clue' && n > 0 ? '½' : '…';
+      if (it.text.textContent !== text) it.text.textContent = text;
+      if (this.many) it.text.setAttribute('aria-label', long);
+    }
+  }
+}
 
 export function createUI(ctx: UICtx<OCAction, OCSettings>): GameUI<OCPub, OCPriv> {
-  injectStyle('one-clue', CSS);
   const scr = new PartyScreen(ctx.mount, { className: 'oc' });
   scr.countdown.onLow = () => ctx.sound('tick');
-  const pips = h('div', { class: 'oc-pips' });
-  scr.el.insertBefore(pips, scr.el.children[1] ?? null);
+  const path = h('div', { class: 'oc-path', attrs: { role: 'img' } });
+  scr.el.querySelector('.pk-head')!.append(path);
+  const passMode = ctx.mode === 'pass';
+  const me = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
   const name = (s: Seat) => ctx.players[s]?.name ?? '?';
+  const finePointer = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false;
 
-  const secret = new SecretCard('Tap to see the secret word');
-  const hint = h('p', { class: 'oc-hint' });
+  const peek = new Peek();
+  const ready = new ReadyList(ctx.players, me);
+  const clueList = new ClueList(ctx.players, (r) => {
+    play('tap');
+    ctx.act({ t: 'cancel', seat: r.s, i: r.i, on: r.r === R_OK });
+  });
+  const waitJar = jar(0);
+  const hint = h('p', { class: 'oc-hint', attrs: { 'aria-live': 'polite' } });
+  const checkNote = h('p', { class: 'oc-tip' });
+
+  // ---- text boxes -------------------------------------------------------------------------------
   let curWord = '';
+  let curMine: string[] = [];
+  const HINT = 'One word. If someone writes the same, both go dark.';
+  const clueProblem = (t: string): string | null => {
+    if (/\s/.test(t.trim())) return 'One word only, no spaces.';
+    if (curWord && tooClose(t, curWord)) return 'Too close to the secret word.';
+    if (curMine.some((c) => sameClue(c, t))) return 'You already sent that one. Think of another.';
+    return null;
+  };
+  const setHint = (text: string, bad = false) => {
+    if (hint.textContent !== text) hint.textContent = text;
+    hint.classList.toggle('bad', bad);
+  };
   const clueEntry = new TextEntry({
     max: MAX_CLUE,
     placeholder: 'One word',
-    submitText: 'Lock in',
+    submitText: 'Send',
     clearOnSubmit: false,
     onSubmit: (t) => {
       const bad = clueProblem(t);
@@ -74,240 +187,263 @@ export function createUI(ctx: UICtx<OCAction, OCSettings>): GameUI<OCPub, OCPriv
         ctx.sound('error');
         return;
       }
-      ctx.sound('pen');
       ctx.act({ t: 'clue', text: t });
     },
   });
-  const guessEntry = new TextEntry({
-    max: MAX_GUESS,
-    placeholder: 'Your guess',
-    submitText: 'Guess',
-    autocomplete: true,
-    onSubmit: (t) => ctx.act({ t: 'guess', text: t }),
-  });
-  const chips = h('div', { class: 'oc-chips' });
-
-  function clueProblem(t: string): string | null {
-    if (/\s/.test(t.trim())) return 'One word only, no spaces!';
-    if (curWord && tooClose(t, curWord)) return 'Too close to the secret word.';
-    return null;
-  }
-  function setHint(text: string, bad = false) {
-    hint.textContent = text;
-    hint.classList.toggle('bad', bad);
-  }
   clueEntry.input.addEventListener('input', () => {
     const v = clueEntry.value;
     const bad = v ? clueProblem(v) : null;
-    setHint(bad ?? (v ? '' : 'One word. Different from the others, so it does not cancel!'), !!bad);
+    setHint(bad ?? HINT, !!bad);
   });
+  const guessEntry = new TextEntry({ max: MAX_GUESS, placeholder: 'Your guess', submitText: 'Guess', onSubmit: (t) => ctx.act({ t: 'guess', text: t }) });
 
-  let bodyKey = '';
-  let cardKey = '';
-  let phaseKey = '';
+  // ---- phone keyboard: keep the input and its button above it -------------------------------------
+  const vv = window.visualViewport;
+  const onViewport = () => {
+    if (!vv) return;
+    const kb = vv.scale > 1.05 ? 0 : Math.max(0, window.innerHeight - vv.height);
+    const open = kb > 120;
+    scr.el.classList.toggle('kb', open);
+    scr.el.style.setProperty('--kb', open ? `${Math.round(kb)}px` : '0px');
+  };
+  vv?.addEventListener('resize', onViewport);
+  onViewport();
 
-  function setBodyKeyed(key: string, build: () => HTMLElement[]): boolean {
-    if (key === bodyKey) return false;
-    bodyKey = key;
-    scr.setBody(...build());
+  // ---- keyed slots: rebuilt only when what they show changes ----------------------------------------
+  const keys = { prompt: '', body: '', foot: '' };
+  const slot = (which: keyof typeof keys, key: string, build: () => (HTMLElement | null)[]): boolean => {
+    if (keys[which] === key) return false;
+    keys[which] = key;
+    const nodes = build();
+    if (which === 'prompt') scr.setPrompt(...nodes);
+    else if (which === 'foot') scr.setFooter(...nodes);
+    else {
+      scr.setBody(...nodes);
+      scr.body.scrollTop = 0;
+    }
     return true;
-  }
+  };
+  const say = (title: string, text = '', cls = ''): HTMLElement => h('div', { class: `oc-say ${cls}`.trim() }, h('h3', { text: title }), text ? h('p', { text }) : null);
 
-  function renderPips(pub: OCPub) {
-    const cells: HTMLElement[] = [];
-    for (let j = 0; j < pub.cards; j++) {
-      const r = pub.history[j]?.r;
-      const cur = !r && j === pub.history.length && pub.phase !== 'reveal' && pub.phase !== 'over';
-      cells.push(h('span', { class: `oc-pip ${r ?? (cur ? 'c' : '')}`, text: r === 'b' ? '×' : '' }));
-    }
-    pips.replaceChildren(...cells);
-  }
+  let jarTimer: ReturnType<typeof setTimeout> | null = null;
+  const stopJar = () => {
+    if (jarTimer) clearTimeout(jarTimer);
+    jarTimer = null;
+  };
+  let entryKey = '';
+  let phaseKey = '';
+  let pathKey = '';
+  let sent = 0;
+  let allReady = 0;
 
-  function statusChips(pub: OCPub, mode: 'clue' | 'check'): HTMLElement {
-    const els: HTMLElement[] = [];
-    for (let s = 0; s < pub.n; s++) {
-      if (s === pub.guesser || pub.gone[s]) continue;
-      const done = mode === 'clue' ? pub.submitted[s] : pub.ok[s];
-      els.push(h('span', { class: `oc-chip ${done ? 'done' : 'wait'}` }, avatar(name(s), s, 'sm'), h('span', { text: name(s) }), done ? h('span', { class: 'oc-tick', text: '✓' }) : null));
-    }
-    chips.replaceChildren(...els);
-    return chips;
-  }
-
-  function wordCard(priv: Extract<OCPriv, { role: 'giver' }>): HTMLElement {
-    secret.set(h('div', {}, h('div', { class: 'oc-wordlabel', text: 'Secret word' }), h('div', { class: 'oc-word', text: priv.word })));
-    return secret.el;
-  }
-
-  function rowList(rows: ClueRow[], opts: { onTap?: (r: ClueRow) => void; viewer: Seat | null }): HTMLElement {
-    return h(
-      'div',
-      { class: 'oc-rows' },
-      ...rows.map((r) => {
-        const out = r.r !== R_OK;
-        const tappable = !!opts.onTap && (r.r === R_OK || r.r === R_MANUAL);
-        const b = h(
-          'button',
-          { class: `oc-row ${out ? 'out' : 'keep'}${r.s === opts.viewer ? ' mine' : ''}`, attrs: { type: 'button' }, on: { click: () => opts.onTap?.(r) } },
-          avatar(name(r.s), r.s, 'sm'),
-          h('span', { class: 'oc-t', text: r.t }),
-          h('span', { class: 'oc-r', text: tappable && r.r === R_OK ? 'tap to cancel' : tappable ? 'tap to restore' : REASON[r.r] ?? '' }),
-        );
-        b.disabled = !tappable;
-        return b;
-      }),
-    );
-  }
-
-  function clueWall(texts: string[]): HTMLElement {
-    return h(
-      'div',
-      { class: 'oc-cluewall' },
-      ...texts.map((t, i) => {
-        const el = h('span', { class: 'oc-clue', text: t });
-        el.style.setProperty('--c', COLORS[i % COLORS.length]!);
-        el.style.setProperty('--rot', `${((i * 7) % 9) - 4}deg`);
-        el.style.setProperty('--d', `${i * 120}ms`);
+  function renderPath(pub: OCPub): void {
+    const st: LanternState[] = Array.from({ length: pub.cards }, (_, j) => pub.history[j]?.r ?? (j === pub.pos && pub.phase !== 'over' ? 'now' : 'todo'));
+    const key = st.join();
+    if (key === pathKey) return;
+    const old = pathKey.split(',');
+    const first = pathKey === '';
+    pathKey = key;
+    path.replaceChildren(
+      ...st.map((x, j) => {
+        const el = lantern(x);
+        if (!first && old[j] !== x && x !== 'todo') el.classList.add('new');
         return el;
       }),
     );
+    path.setAttribute('aria-label', `Cards: ${st.map((x) => PATH_LABEL[x]).join(', ')}`);
+  }
+
+  /** What the guesser sees: a jar to open, then the lights that are left. */
+  function guessBody(clues: string[], live: boolean): HTMLElement[] {
+    const wall = h('div', { class: `oc-wall${clues.length > 6 ? ' many' : ''}` });
+    const j = jar(clues.length);
+    const btn = h('button', { class: 'oc-openjar', attrs: { type: 'button' } }, j, h('span', { class: 'oc-openjar-text', text: 'Open the jar' }));
+    const box = h('div', { class: 'oc-guess' }, wall, btn);
+    const open = (quiet = false) => {
+      stopJar();
+      if (box.classList.contains('open')) return;
+      box.classList.add('open');
+      btn.disabled = true;
+      wall.replaceChildren(
+        ...(clues.length
+          ? clues.map((t, i) => {
+              const el = h('span', { class: 'oc-light' }, firefly(), h('span', { class: 'oc-light-word', text: t }));
+              el.style.setProperty('--k', String(i));
+              return el;
+            })
+          : [note('Every clue went out. Take a wild guess, or pass.')]),
+      );
+      if (!quiet) {
+        play('jar');
+        play('lights', clues.length);
+      }
+    };
+    if (live) {
+      btn.addEventListener('click', () => open());
+      jarTimer = setTimeout(() => open(), JAR_MS);
+    } else open(true);
+    return [box];
+  }
+
+  function resetEntries(key: string): void {
+    if (key === entryKey) return;
+    entryKey = key;
+    peek.toggle(passMode); // the curtain already keeps others out
+    clueEntry.clear();
+    guessEntry.clear();
+    sent = -1;
+    setHint(HINT);
+  }
+
+  function phaseSounds(pub: OCPub): void {
+    const pk = `${pub.history.length}:${pub.pos}:${pub.phase}`;
+    if (pk === phaseKey) return;
+    phaseKey = pk;
+    allReady = pub.submitted.reduce((a, b) => a + b, 0);
+    if (pub.phase === 'check') play('check');
+    else if (pub.phase === 'reveal' && pub.reveal) play(pub.reveal.res === 'w' ? 'lantern' : 'dark');
+    else if (pub.phase === 'over') play('garden', pub.won);
   }
 
   function render(view: OCView, viewer: Seat | null, canAct: boolean): void {
     const { pub, priv } = view;
-    const giver = priv?.role === 'giver' ? priv : null;
+    const giver: Giver | null = priv?.role === 'giver' ? priv : null;
     const amGuesser = viewer !== null && viewer === pub.guesser;
     const gName = name(pub.guesser);
+    const card = `${pub.history.length}:${pub.guesser}`;
+    const base = `${card}:${viewer}:${pub.phase}`;
+    const last = pub.history.length >= pub.cards;
 
-    // New card: hide the word again, reset inputs.
-    const ck = `${pub.pos}:${pub.history.length}`;
-    if (pub.phase === 'clue' && ck !== cardKey) {
-      cardKey = ck;
-      secret.toggle(false);
-      clueEntry.clear();
-      guessEntry.clear();
-      setHint('One word. Different from the others, so it does not cancel!');
-    }
+    if (pub.phase !== 'guess' || !amGuesser) stopJar();
+    phaseSounds(pub);
+    renderPath(pub);
+    if (pub.phase === 'clue' || passMode) resetEntries(`${card}:${viewer}${pub.phase === 'guess' ? 'g' : ''}`);
     curWord = giver?.word ?? '';
+    curMine = giver?.mine ?? [];
+    if (giver) peek.set(giver.word);
 
-    // Phase change: sounds and confetti.
-    const pk = `${pub.pos}:${pub.phase}`;
-    if (pk !== phaseKey) {
-      phaseKey = pk;
-      if (pub.phase === 'check') ctx.sound('flip');
-      else if (pub.phase === 'guess') ctx.sound(amGuesser ? 'turn' : 'flip');
-      else if (pub.phase === 'reveal' && pub.reveal) {
-        ctx.sound(pub.reveal.res === 'w' ? 'win' : pub.reveal.res === 'l' ? 'lose' : 'click');
-        if (pub.reveal.res === 'w') burstConfetti();
-      } else if (pub.phase === 'over') {
-        const good = pub.won * 2 >= pub.cards;
-        ctx.sound(good ? 'win' : 'lose');
-        if (good) burstConfetti();
-      }
-    }
-
-    renderPips(pub);
     scr.setHeader(pub.phase === 'over' ? 'Match over' : `Card ${Math.min(pub.pos + 1, pub.cards)} of ${pub.cards}`, PHASE_LABEL[pub.phase]);
     scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
+    scr.el.dataset.phase = pub.phase;
+    scr.el.dataset.role = amGuesser ? 'guesser' : giver ? 'giver' : 'all';
+
+    const total = pub.submitted.reduce((a, b) => a + b, 0);
+    if (pub.phase === 'clue' || pub.phase === 'check') {
+      ready.update(pub);
+      setJar(waitJar, total);
+      if (pub.phase === 'clue' && total > allReady && !passMode) play('ready');
+      allReady = total;
+      const all = writers(pub);
+      const n = pub.phase === 'clue' ? all.filter((s) => pub.submitted[s]! >= pub.per).length : pub.ok.filter(Boolean).length;
+      const text = `${n} of ${pub.phase === 'clue' ? all.length : pub.need} ready`;
+      if (checkNote.textContent !== text) checkNote.textContent = text;
+    }
 
     switch (pub.phase) {
       case 'clue': {
-        if (amGuesser) {
-          scr.setPrompt(promptCard('You are the guesser', 'Look away!', { sub: `Everyone else is writing a one-word clue. ${pub.won} of ${pub.cards} cards won so far.`, tone: 'team' }));
-          setBodyKeyed(`g-clue:${ck}`, () => [note('Waiting for clues…', { pulse: true }), chips]);
-          statusChips(pub, 'clue');
-          scr.setFooter();
-          return;
-        }
         if (!giver) {
-          scr.setPrompt(promptCard('Spectating', `${gName} is guessing`, { sub: 'Clue givers are writing one word each.' }));
-          setBodyKeyed(`s-clue:${ck}`, () => [chips]);
-          statusChips(pub, 'clue');
-          scr.setFooter();
+          slot('prompt', base, () => [amGuesser ? say('You guess this one', 'The others are writing clues for you. No peeking at their phones!') : say(`${gName} guesses this one`, 'The others are writing clues.')]);
+          const g = amGuesser && !guideSeen();
+          slot('body', `${base}:${g}`, () => [g ? guide(() => undefined) : null, h('div', { class: 'oc-jarwrap' }, waitJar), checkNote, ready.el]);
+          slot('foot', base, () => []);
           return;
         }
-        scr.setPrompt(promptCard('', `Get ${gName} to say it`, { sub: 'Tap the card to peek at the word. Write ONE word that your teammates will not think of.', tone: 'secret' }), wordCard(giver));
-        setBodyKeyed(`clue:${ck}:${giver.mine ?? ''}`, () =>
-          giver.mine
-            ? [h('div', { class: 'oc-locked' }, 'Your clue is locked in', h('b', { text: giver.mine })), note('Waiting for the others…', { pulse: true }), chips]
-            : [clueEntry.el, hint, chips],
-        );
-        statusChips(pub, 'clue');
-        scr.setFooter();
+        const mine = giver.mine;
+        if (sent !== mine.length) {
+          // My clue has landed (or a new card began): clear the box for the next one.
+          if (sent >= 0 && mine.length > sent) play('send');
+          sent = mine.length;
+          clueEntry.clear();
+          setHint(HINT);
+        }
+        const doneW = mine.length >= pub.per;
+        const what = doneW ? (pub.per > 1 ? 'Both clues sent' : 'Clue sent') : pub.per > 1 ? `Clue ${mine.length + 1} of 2 for ${gName}` : `Your clue for ${gName}`;
+        slot('prompt', `${base}:${what}`, () => [h('div', { class: 'oc-task' }, h('h3', { text: what }), peek.el)]);
+        const g = doneW && !passMode && !guideSeen();
+        const fresh = slot('body', `${base}:${mine.join(' ')}:${doneW}:${g}`, () => {
+          const flies = mine.map((c) => h('span', { class: 'oc-light mine' }, firefly(), h('span', { class: 'oc-light-word', text: c })));
+          if (!doneW) return [clueEntry.el, hint, flies.length ? h('div', { class: 'oc-mine' }, ...flies) : null, passMode ? null : ready.el];
+          return [h('div', { class: 'oc-mine big' }, ...flies), passMode ? note('Glowing in the jar.') : checkNote, g ? guide(() => undefined) : null, passMode ? null : ready.el];
+        });
+        clueEntry.setDisabled(!canAct);
+        if (fresh && !doneW && finePointer && canAct) clueEntry.focus();
+        slot('foot', base, () => []);
         return;
       }
 
       case 'check': {
-        if (amGuesser || !giver) {
-          scr.setPrompt(promptCard(amGuesser ? 'You are the guesser' : 'Spectating', 'Clues are being checked', { sub: 'Duplicates and rule-breakers get cancelled. You only see what survives.', tone: 'team' }));
-          setBodyKeyed(`g-check:${ck}:${pub.ok.filter(Boolean).length}`, () => [note(`${pub.ok.filter(Boolean).length} of ${pub.need} needed say "looks good"`, { pulse: true }), chips]);
-          statusChips(pub, 'check');
-          scr.setFooter();
+        if (!giver) {
+          slot('prompt', base, () => [say(amGuesser ? 'Almost your turn' : `${gName} guesses next`, 'The others are checking the clues. Twins go dark.')]);
+          slot('body', base, () => [h('div', { class: 'oc-jarwrap' }, waitJar), checkNote, ready.el]);
+          slot('foot', base, () => []);
           return;
         }
-        scr.setPrompt(promptCard('Check the clues', 'Cancel look-alikes', { sub: 'Same word family, a translation, a near-duplicate? Tap it to cancel. Then press "Looks good".', tone: 'secret' }), wordCard(giver));
-        scr.setBody(rowList(giver.rows, { viewer, onTap: giver.ok ? undefined : (r) => ctx.act({ t: 'cancel', seat: r.s }) }));
-        bodyKey = '';
+        const lit = giver.rows.filter((r) => r.r === R_OK).length;
+        clueList.update(giver.rows, { key: `${card}:check`, viewer: passMode ? null : viewer, tappable: canAct });
+        slot('prompt', `${base}:${lit}`, () => [h('div', { class: 'oc-task slim' }, h('h3', { text: `${lit} of ${giver.rows.length} glowing` }), peek.el)]);
+        slot('body', base, () => [clueList.el]);
         const have = pub.ok.filter(Boolean).length;
-        scr.setFooter(giver.ok ? note(`${have} of ${pub.need} needed`, { pulse: true }) : bigButton('Looks good', () => ctx.act({ t: 'ok' }), { variant: 'good', sub: `${have} of ${pub.need} needed` }));
+        const more = scr.body.scrollHeight > scr.body.clientHeight + 20 ? ` Scroll to see all ${giver.rows.length}.` : '';
+        slot('foot', `${base}:${canAct}:${have}:${more}`, () => [
+          h('p', { class: 'oc-tip', text: passMode ? `Everyone except ${gName}: look together. Put out clues that are nearly the same.${more}` : `Nearly the same, or a translation? Put it out.${more}` }),
+          canAct ? bigButton('Looks good', () => ctx.act({ t: 'ok' }), { variant: 'primary', sub: passMode ? `then pass the phone to ${gName}` : `${have} of ${pub.need} ready` }) : note(`You are ready. ${have} of ${pub.need} so far.`),
+        ]);
         return;
       }
 
       case 'guess': {
         if (amGuesser) {
           const clues = priv?.role === 'guesser' ? priv.clues : [];
-          scr.setPrompt(promptCard('Your turn', clues.length ? 'Guess the secret word' : 'All clues were cancelled!', { sub: clues.length ? `${clues.length} clue${clues.length === 1 ? '' : 's'} survived. A wrong guess loses two cards, a pass loses one.` : 'Guess blind or pass.', tone: 'good' }));
-          const fresh = setBodyKeyed(`guess:${ck}:${clues.join('|')}`, () => [clueWall(clues), guessEntry.el]);
-          scr.setFooter(canAct ? bigButton('Pass', () => ctx.act({ t: 'pass' }), { variant: 'ghost', sub: 'lose this card only' }) : null);
-          if (canAct && fresh) guessEntry.focus();
+          slot('prompt', base, () => [say('What is the word?', clues.length ? `${plural(clues.length, 'clue is', 'clues are')} still glowing.` : 'No clue is left.', 'slim')]);
+          slot('body', base, () => (stopJar(), guessBody(clues, canAct)));
+          slot('foot', `${base}:${canAct}`, () =>
+            canAct ? [guessEntry.el, h('div', { class: 'oc-passrow' }, h('span', { text: 'Wrong: this card and the next are lost.' }), h('button', { class: 'btn small', text: 'Pass, lose only this', attrs: { type: 'button' }, on: { click: () => ctx.act({ t: 'pass' }) } }))] : [],
+          );
           return;
         }
         if (giver) {
-          scr.setPrompt(promptCard('', `${gName} is guessing`, { sub: 'Fingers crossed!', tone: 'secret' }), wordCard(giver));
-          scr.setBody(rowList(giver.rows, { viewer }));
-          bodyKey = '';
+          clueList.update(giver.rows, { key: `${card}:check`, viewer: passMode ? null : viewer, tappable: false });
+          slot('prompt', base, () => [h('div', { class: 'oc-task' }, h('h3', { text: `${gName} is guessing. No hints!` }), peek.el)]);
+          slot('body', base, () => [clueList.el]);
         } else {
-          scr.setPrompt(promptCard('', `${gName} is guessing`, { sub: `${pub.survivors ?? 0} clue${pub.survivors === 1 ? '' : 's'} survived the check.`, tone: 'team' }));
-          scr.setBody(note('Waiting for the guess…', { pulse: true }));
-          bodyKey = '';
+          slot('prompt', base, () => [say(`${gName} is guessing`, `${plural(pub.survivors ?? 0, 'clue is', 'clues are')} still glowing.`)]);
+          slot('body', base, () => [h('div', { class: 'oc-jarwrap' }, jar(pub.survivors ?? 0))]);
         }
-        scr.setFooter();
+        slot('foot', base, () => []);
         return;
       }
 
       case 'reveal': {
         const r = pub.reveal;
         if (!r) return;
-        const tone = r.res === 'w' ? 'good' : 'bad';
-        const label = r.res === 'w' ? 'Got it!' : r.res === 'p' ? 'Passed' : 'Missed!';
-        const sub =
-          r.res === 'w' ? `${name(r.guesser)} guessed "${r.guess}"` : r.res === 'p' ? `${name(r.guesser)} passed. This card is lost.` : `${name(r.guesser)} said "${r.guess}". This card is lost${r.burned ? ', and so is the next one' : ''}.`;
-        scr.setPrompt(promptCard(label, r.word.toUpperCase(), { sub, tone }));
-        const rows: RevealRow[] = r.clues.map((c) => ({ label: c.t, value: REASON[c.r] ?? '', seat: c.s, highlight: c.r === R_OK }));
-        scr.setBody(r.clues.length ? revealList(ctx.players, rows) : note('Nobody wrote a clue.'), r.burned ? note('The next card was discarded too.') : null);
-        bodyKey = '';
-        const lastCard = pub.pos >= pub.cards;
-        scr.setFooter(viewer !== null && canAct ? bigButton(lastCard ? 'Final score' : 'Next card', () => ctx.act({ t: 'next' }), { variant: 'primary' }) : null);
+        const who = r.guesser === me ? 'You' : name(r.guesser);
+        const title = r.res === 'w' ? 'Lantern lit!' : r.res === 'p' ? 'Passed' : 'Not this one';
+        const line = r.res === 'w' ? `${who} got it.` : r.res === 'p' ? `${who} passed. This card is lost.` : `${who} said "${r.guess ?? ''}". This card is lost${r.burned ? `, and the next one too: ${r.burned}` : ''}.`;
+        slot('prompt', base, () => [
+          h('div', { class: `oc-result ${r.res}` }, lantern(r.res), h('div', { class: 'oc-result-text' }, h('span', { class: 'oc-result-title', text: title }), h('b', { class: 'oc-result-word', text: r.word }), h('p', { text: line }))),
+        ]);
+        clueList.update(r.clues, { key: `${card}:reveal`, viewer: passMode ? null : viewer, tappable: false });
+        slot('body', base, () => [r.clues.length ? clueList.el : note('Nobody wrote a clue.')]);
+        const seat = passMode ? ctx.localSeats[0] : undefined;
+        const can = passMode || (viewer !== null && canAct);
+        slot('foot', `${base}:${can}`, () => [can ? bigButton(last ? 'See the garden' : 'Next card', () => ctx.act({ t: 'next' }, seat), { variant: 'primary' }) : null]);
         return;
       }
 
       case 'over': {
-        const good = pub.won * 2 >= pub.cards;
-        scr.setPrompt(promptCard(pub.aborted ? 'Not enough players left' : 'Final score', `${pub.won} of ${pub.cards}`, { sub: rating(pub.won, pub.cards), tone: good ? 'good' : 'bad' }));
-        const rows: RevealRow[] = pub.history.map((x) => ({ label: x.w, value: x.g && x.r !== 'w' ? `${HIST_MARK[x.r]} · "${x.g}"` : HIST_MARK[x.r], highlight: x.r === 'w' }));
-        scr.setBody(h('div', { class: 'oc-sub', text: 'Your deck' }), rows.length ? revealList(ctx.players, rows, { stepMs: 60 }) : null, h('div', { class: 'oc-sub', text: 'Right guesses by guesser' }), scoreboard(ctx.players, pub.scores, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-        bodyKey = '';
-        scr.setFooter();
+        slot('prompt', base, () => [say(pub.aborted ? 'The match stopped early' : `${pub.won} of ${pub.cards} lanterns lit`, pub.aborted ? 'Too few players were left.' : rating(pub.won, pub.cards))]);
+        slot('body', base, () => [garden(pub.history, pub.cards), wordList(pub.history, ctx.players)]);
+        slot('foot', base, () => []);
         return;
       }
     }
   }
 
   return {
-    update(view, viewer, canAct) {
-      render(view, viewer, canAct);
-    },
+    update: render,
     destroy() {
+      stopJar();
+      vv?.removeEventListener('resize', onViewport);
       scr.destroy();
     },
   };

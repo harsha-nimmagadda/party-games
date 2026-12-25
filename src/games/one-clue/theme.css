@@ -1,0 +1,319 @@
+/*
+ * One Clue: "Firefly Jar". A summer night garden: night blue sky, dark hedges, warm firefly light, pale glass.
+ * Everything is scoped to html[data-game="one-clue"], including the shell pieces. Motion is transform / opacity only.
+ */
+html[data-game="one-clue"] {
+  --bg: #0b1b33;
+  --bg-2: #12323a;
+  --panel: rgba(20, 48, 66, .92);
+  --panel-2: rgba(30, 68, 84, .96);
+  --panel-solid: #12293f;
+  --input-bg: #081526;
+  --border: rgba(207, 234, 242, .42);
+  --border-soft: rgba(207, 234, 242, .2);
+  --text: #f3f8f6;
+  --dim: #b7cbd3;
+  --accent: #ffd447;
+  --accent-ink: #2b1d00;
+  --pink: #f0a154;
+  --cyan: #a9dfee;
+  --lime: #ffe98a;
+  --good: #a5dc8c;
+  --danger: #ff9d8a;
+  --warn: #ffc46b;
+  --font: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --shadow: 0 10px 26px rgba(2, 9, 20, .45);
+  background: #0b1b33;
+}
+html[data-game="one-clue"] body {
+  background:
+    url('./assets/garden.svg') center bottom / max(100%, 900px) 170px no-repeat fixed,
+    radial-gradient(circle at 14% 12%, rgba(232, 244, 248, .5) 0 1px, transparent 1.8px) 0 0 / 190px 210px fixed,
+    radial-gradient(circle at 70% 58%, rgba(232, 244, 248, .4) 0 1px, transparent 1.8px) 0 0 / 260px 230px fixed,
+    radial-gradient(circle at 40% 80%, rgba(255, 233, 138, .4) 0 1px, transparent 2px) 0 0 / 310px 340px fixed,
+    linear-gradient(#0b1b33 0%, #0f2a3b 55%, #17443f 100%) fixed;
+}
+
+/* ---- shell pieces ---- */
+html[data-game="one-clue"] .mbar-title h2,
+html[data-game="one-clue"] .modal-title { font-weight: 800; letter-spacing: 0; }
+html[data-game="one-clue"] .btn { font-weight: 700; box-shadow: 0 3px 0 rgba(2, 9, 20, .55); }
+html[data-game="one-clue"] .btn:hover:not(:disabled),
+html[data-game="one-clue"] .icon-btn:hover { border-color: rgba(207, 234, 242, .75); }
+html[data-game="one-clue"] .btn.primary { background: linear-gradient(#ffe07a, #ffc93a); color: var(--accent-ink); font-weight: 900; box-shadow: 0 4px 0 #a86f12; }
+html[data-game="one-clue"] .btn.primary:active:not(:disabled) { box-shadow: 0 1px 0 #a86f12; }
+html[data-game="one-clue"] .btn.primary .big-sub { opacity: 1; }
+html[data-game="one-clue"] .btn.danger { color: #ffc9bd; border-color: var(--danger); background: rgba(255, 157, 138, .1); }
+html[data-game="one-clue"] .btn.ghost { box-shadow: none; }
+html[data-game="one-clue"] .btn.small { min-height: 44px; }
+html[data-game="one-clue"] .btn.tiny { min-height: 44px; min-width: 44px; }
+html[data-game="one-clue"] .icon-btn,
+html[data-game="one-clue"] .modal-close { width: 44px; height: 44px; }
+html[data-game="one-clue"] .avatar { color: #10192a; filter: saturate(.7); box-shadow: none; }
+html[data-game="one-clue"] .strip.many .chip .avatar { font-size: .7rem; }
+html[data-game="one-clue"] .chip { background: rgba(10, 26, 44, .85); border-color: var(--border-soft); }
+html[data-game="one-clue"] .chip.me { border-color: var(--border); }
+html[data-game="one-clue"] .chip.active { border-color: var(--accent); transform: none; }
+html[data-game="one-clue"] .chip.won { background: rgba(255, 212, 71, .2); border-color: var(--accent); color: var(--text); }
+html[data-game="one-clue"] .chip.gone { opacity: .6; }
+html[data-game="one-clue"] .backdrop { background: rgba(4, 11, 22, .76); }
+html[data-game="one-clue"] .modal { border-color: rgba(207, 234, 242, .5); }
+html[data-game="one-clue"] .curtain { background: url('./assets/garden.svg') center bottom / max(100%, 900px) 170px no-repeat, linear-gradient(#0b1b33, #17443f); }
+html[data-game="one-clue"] .curtain-card { border-color: var(--border); }
+html[data-game="one-clue"] .curtain-big { font-weight: 800; }
+html[data-game="one-clue"] .turn-banner { top: 22%; font-size: clamp(1.4rem, 6.5vw, 2.1rem); border: 3px solid var(--accent); color: var(--accent); font-weight: 800; }
+html[data-game="one-clue"] .seg.on,
+html[data-game="one-clue"] .btn.active { background: rgba(255, 212, 71, .16); border-color: var(--accent); color: var(--accent); }
+html[data-game="one-clue"] .seg:disabled:not(.on) { opacity: .65; }
+html[data-game="one-clue"] .toggle input:checked + .switch { background: var(--accent); border-color: var(--accent); }
+html[data-game="one-clue"] .toggle input:checked + .switch::after { background: #2b1d00; }
+html[data-game="one-clue"] .spinner { border-color: rgba(255, 212, 71, .25); border-top-color: var(--accent); }
+html[data-game="one-clue"] .room-code { text-shadow: none; font-weight: 800; }
+html[data-game="one-clue"] .rules li::marker { color: var(--accent); }
+html[data-game="one-clue"] ::placeholder { color: #93abb7; opacity: 1; }
+html[data-game="one-clue"] .lobby-actions { background: #0e2637; }
+html[data-game="one-clue"] .badge-count { color: #2b1200; }
+html[data-game="one-clue"] .confetti i { width: 9px; height: 9px; border-radius: 50%; background: #ffe07a !important; box-shadow: 0 0 0 4px rgba(255, 212, 71, .25); }
+html[data-game="one-clue"] .vote-note { text-shadow: 0 1px 2px #06121f; }
+
+/* ---- game page ---- */
+html[data-game="one-clue"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 10px; }
+html[data-game="one-clue"] .gamepage-blurb { text-align: center; font-weight: 700; text-wrap: balance; }
+html[data-game="one-clue"] .oc-hero-art {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; height: 170px; overflow: hidden;
+  border-radius: 24px; border: 2px solid var(--border-soft); background: url('./assets/garden.svg') center bottom / 900px 120px no-repeat, linear-gradient(#0b1b33, #15383e);
+}
+html[data-game="one-clue"] .oc-hero-art .oc-jar { height: 144px; margin-top: 12px; }
+html[data-game="one-clue"] .oc-logo { display: flex; flex-direction: column; font-family: var(--font-display); font-weight: 800; font-size: clamp(2.9rem, 15vw, 4.2rem); line-height: .92; color: #fff3c4; }
+html[data-game="one-clue"] .oc-logo span:last-child { color: var(--accent); margin-left: .28em; }
+html[data-game="one-clue"] .oc-hero-fly { position: absolute; width: 34px; animation: one-clue-hover 4s ease-in-out 3 alternate; }
+html[data-game="one-clue"] .oc-hero-fly.f0 { left: 5%; top: 16%; }
+html[data-game="one-clue"] .oc-hero-fly.f1 { right: 5%; top: 7%; width: 26px; animation-delay: .5s; }
+html[data-game="one-clue"] .oc-hero-fly.f2 { left: 10%; bottom: 14%; width: 24px; animation-delay: .9s; }
+html[data-game="one-clue"] .oc-hero-fly.f3 { right: 9%; bottom: 10%; animation-delay: .2s; }
+@media (max-width: 480px) { html[data-game="one-clue"] .oc-hero-fly.f3 { display: none; } }
+@keyframes one-clue-hover { to { transform: translate(8px, -12px); } }
+html[data-game="one-clue"] .oc-hero-guide { margin-top: 10px; display: flex; justify-content: center; }
+
+/* ---- first-time guide ---- */
+html[data-game="one-clue"] .oc-guide {
+  width: 100%; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 12px 14px;
+  border-radius: 20px; border: 2px solid var(--accent); background: var(--panel-solid); flex: none;
+}
+html[data-game="one-clue"] .oc-guide-art { height: 104px; display: grid; grid-template-columns: auto auto; place-content: center; place-items: center; gap: 2px 6px; border-radius: 14px; background: #0b1b33; }
+html[data-game="one-clue"] .oc-guide-art .oc-fly { width: 34px; }
+html[data-game="one-clue"] .oc-guide-art .oc-jar { height: 98px; }
+html[data-game="one-clue"] .oc-guide-word { font-family: var(--font-display); font-weight: 600; font-size: 1.05rem; }
+html[data-game="one-clue"] .oc-guide-for { grid-column: 1 / -1; color: var(--dim); font-size: .82rem; font-weight: 700; }
+html[data-game="one-clue"] .oc-guide h3 { color: var(--accent); font-size: 1.12rem; }
+html[data-game="one-clue"] .oc-guide p { margin: 3px 0 0; font-size: .94rem; line-height: 1.35; }
+html[data-game="one-clue"] .oc-guide-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+html[data-game="one-clue"] .oc-guide-count { margin-right: auto; color: var(--dim); font-weight: 700; font-size: .88rem; }
+
+/* ---- art ---- */
+html[data-game="one-clue"] .oc-fly { display: inline-flex; flex: none; width: 40px; }
+html[data-game="one-clue"] :is(.oc-fly, .oc-jar, .oc-lantern) svg { display: block; width: 100%; height: 100%; overflow: visible; }
+html[data-game="one-clue"] .oc-jar { display: inline-block; aspect-ratio: 100 / 132; flex: none; }
+html[data-game="one-clue"] .oc-lit { transition: opacity .5s; }
+html[data-game="one-clue"] .oc-dead { opacity: 0; transition: opacity .5s; }
+html[data-game="one-clue"] .out .oc-lit { opacity: 0; }
+html[data-game="one-clue"] .out .oc-dead { opacity: 1; }
+html[data-game="one-clue"] .oc-spot { opacity: 0; transform: translateY(40px); transition: opacity .5s, transform .9s cubic-bezier(.2, .8, .3, 1); }
+html[data-game="one-clue"] .oc-spot.on { opacity: 1; transform: none; }
+
+/* ---- match frame ---- */
+html[data-game="one-clue"] .oc { gap: 8px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+html[data-game="one-clue"] .oc .pk-head { gap: 6px 8px; }
+html[data-game="one-clue"] .oc .pk-round { color: var(--text); font-weight: 900; font-size: .95rem; }
+html[data-game="one-clue"] .oc .pk-phase { background: rgba(207, 234, 242, .14); font-weight: 700; }
+html[data-game="one-clue"] .oc .pk-cd { min-width: 84px; flex: 1 1 84px; }
+html[data-game="one-clue"] .oc :is(.oc-tip, .oc-hint, .oc-say h3, .oc-say p, .oc-task h3, .pk-note) { text-wrap: balance; }
+html[data-game="one-clue"] .oc .pk-cd-fill { background: linear-gradient(90deg, #f0a154, #ffe07a); }
+html[data-game="one-clue"] .oc .pk-cd.low .pk-cd-fill { background: var(--danger); }
+html[data-game="one-clue"] .oc .pk-body { gap: 10px; scrollbar-width: thin; scrollbar-color: rgba(207, 234, 242, .5) transparent; }
+html[data-game="one-clue"] .oc .pk-body > * { flex: none; }
+html[data-game="one-clue"] .oc .pk-note { color: var(--text); font-weight: 700; }
+html[data-game="one-clue"] .oc .pk-input { background: #081526; border-color: rgba(207, 234, 242, .6); font-size: 1.15rem; font-weight: 700; border-radius: 16px; }
+html[data-game="one-clue"] .oc .pk-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 212, 71, .25); }
+html[data-game="one-clue"] .oc .pk-send { border-radius: 16px; }
+html[data-game="one-clue"] .oc-path { flex: 1 0 100%; display: flex; justify-content: center; gap: 1px; height: 30px; }
+html[data-game="one-clue"] .oc-lantern { flex: 0 1 21px; min-width: 0; height: 30px; }
+html[data-game="one-clue"] .oc-path .new { animation: one-clue-pop .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes one-clue-pop { from { opacity: 0; transform: translateY(8px) scale(.3); } }
+
+html[data-game="one-clue"] .oc-say { text-align: center; padding: 4px 8px; }
+html[data-game="one-clue"] .oc-say h3 { font-weight: 800; font-size: clamp(1.45rem, 6.5vw, 2rem); line-height: 1.15; overflow-wrap: anywhere; }
+html[data-game="one-clue"] .oc-say p { margin: 4px 0 0; color: var(--dim); font-weight: 700; line-height: 1.35; }
+html[data-game="one-clue"] .oc-task { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="one-clue"] .oc-task h3 { font-size: 1.16rem; font-weight: 600; text-align: center; overflow-wrap: anywhere; line-height: 1.2; }
+html[data-game="one-clue"] .oc-peek {
+  width: 100%; min-height: 58px; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 16px; text-align: left;
+  border: 2px dashed var(--accent); background: rgba(8, 21, 38, .9); color: var(--accent);
+}
+html[data-game="one-clue"] .oc-peek-text { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+html[data-game="one-clue"] .oc-peek-tip { flex: none; color: var(--dim); font-size: .85rem; font-weight: 700; text-decoration: underline; }
+html[data-game="one-clue"] .oc-peek.open { border-style: solid; background: #fff3c4; color: #2b1d00; }
+html[data-game="one-clue"] .oc-peek.open .oc-peek-text { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.35rem, 6.6vw, 1.9rem); line-height: 1.1; }
+html[data-game="one-clue"] .oc-peek.open .oc-peek-tip { color: #5a4312; }
+html[data-game="one-clue"] .oc-task.slim { flex-direction: row; align-items: center; gap: 10px; }
+html[data-game="one-clue"] .oc-task.slim h3 { flex: none; text-align: left; font-size: 1.05rem; max-width: 7.2em; }
+html[data-game="one-clue"] .oc-task.slim .oc-peek { flex: 1; min-width: 0; min-height: 48px; padding: 5px 12px; }
+html[data-game="one-clue"] .oc-task.slim .oc-peek.open .oc-peek-text { font-size: 1.15rem; }
+html[data-game="one-clue"] .oc-hint { margin: 0; text-align: center; font-weight: 700; color: var(--dim); font-size: .92rem; min-height: 1.4em; }
+html[data-game="one-clue"] .oc-hint.bad { color: var(--danger); }
+html[data-game="one-clue"] .oc-tip { margin: 0; text-align: center; color: var(--text); font-weight: 700; font-size: .92rem; line-height: 1.3; }
+
+/* ---- who is ready ---- */
+html[data-game="one-clue"] .oc-jarwrap { display: flex; justify-content: center; }
+html[data-game="one-clue"] .oc-jarwrap .oc-jar { height: clamp(130px, 27dvh, 220px); }
+html[data-game="one-clue"] .oc-ready { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 420px; align-self: center; }
+html[data-game="one-clue"] .oc-ready.many { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+html[data-game="one-clue"] .oc-ready-item { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 8px; border-radius: 14px; background: rgba(10, 26, 44, .82); border: 1px solid var(--border-soft); }
+html[data-game="one-clue"] .oc-ready-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+html[data-game="one-clue"] .oc-ready-state { color: var(--dim); font-size: .85rem; font-weight: 700; white-space: nowrap; }
+html[data-game="one-clue"] .oc-ready-item .oc-fly { width: 26px; opacity: 0; transform: translateY(16px) scale(.4); transition: transform .8s cubic-bezier(.2, 1.3, .4, 1), opacity .4s; }
+html[data-game="one-clue"] .oc-ready-item.done { border-color: rgba(255, 212, 71, .7); }
+html[data-game="one-clue"] .oc-ready-item.done .oc-ready-state { color: var(--accent); }
+html[data-game="one-clue"] .oc-ready-item.done .oc-fly { opacity: 1; transform: none; }
+html[data-game="one-clue"] .oc-ready.many .oc-fly { display: none; }
+html[data-game="one-clue"] .oc-ready.many .oc-ready-item { font-size: .86rem; gap: 6px; padding: 3px 8px 3px 5px; }
+html[data-game="one-clue"] .oc-ready.many .oc-ready-state { font-size: 1rem; }
+html[data-game="one-clue"] .curtain .btn { text-wrap: balance; }
+
+/* ---- the clues of a card ---- */
+html[data-game="one-clue"] .oc-clues { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); padding: 1px; }
+html[data-game="one-clue"] .oc-tile {
+  position: relative; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 5px 8px 5px 4px; border-radius: 16px;
+  background: #1c3a3f; border: 2px solid rgba(255, 212, 71, .75); animation: one-clue-rise .55s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 45ms);
+}
+html[data-game="one-clue"] .calm .oc-tile { animation: none; }
+@keyframes one-clue-rise { from { opacity: 0; transform: translateY(46px); } }
+html[data-game="one-clue"] .oc-tile-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+html[data-game="one-clue"] .oc-tile-word { font-family: var(--font-display); font-weight: 600; font-size: 1.28rem; line-height: 1.12; overflow-wrap: anywhere; color: #fff6d2; }
+html[data-game="one-clue"] .oc-tile-by { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: .84rem; font-weight: 700; color: var(--dim); }
+html[data-game="one-clue"] .oc-tile-who { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+html[data-game="one-clue"] .oc-state { color: var(--accent); }
+html[data-game="one-clue"] .oc-tile.out { background: #172433; border: 2px dashed #8296a6; }
+html[data-game="one-clue"] .oc-tile.out .oc-tile-word { color: #c3ced8; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--danger); }
+html[data-game="one-clue"] .oc-tile.out .oc-state { color: var(--danger); }
+/* Twins bump into each other, then go dark. */
+html[data-game="one-clue"] .oc-clues:not(.calm) .oc-tile.twin .oc-tile-main { animation: one-clue-bump .7s ease-in-out .55s 1 both; }
+html[data-game="one-clue"] .oc-clues:not(.calm) .oc-tile.twin .oc-lit { animation: one-clue-out .9s ease-in .6s 1 backwards; }
+@keyframes one-clue-bump { 25%, 65% { transform: translateX(calc(var(--dir) * 9px)); } 45% { transform: translateX(calc(var(--dir) * -4px)); } }
+@keyframes one-clue-out { 0%, 40%, 65% { opacity: 1; } 50% { opacity: .2; } 100% { opacity: 0; } }
+html[data-game="one-clue"] .oc-toggle { flex: none; min-height: 44px; min-width: 84px; padding: 4px 10px; border-radius: 12px; border: 2px solid var(--border); background: #0b1b33; color: var(--text); font-size: .88rem; font-weight: 700; }
+html[data-game="one-clue"] .oc-clues.many { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 6px; }
+html[data-game="one-clue"] .oc-clues.many .oc-tile { min-height: 54px; }
+html[data-game="one-clue"] .oc-clues.many .oc-fly { width: 32px; }
+html[data-game="one-clue"] .oc-clues.many .oc-tile-word { font-size: 1.12rem; }
+
+/* ---- my clue, the jar and the lights ---- */
+html[data-game="one-clue"] .oc-light { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 16px 3px 4px; border-radius: 999px; background: #fff3c4; color: #2b1d00; }
+html[data-game="one-clue"] .oc-light .oc-fly { background: #17443f; border-radius: 50%; }
+html[data-game="one-clue"] .oc-light-word { min-width: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1.1; overflow-wrap: anywhere; padding-left: 4px; }
+html[data-game="one-clue"] .oc-mine { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+html[data-game="one-clue"] .oc-mine.big { padding-top: 6px; }
+html[data-game="one-clue"] .oc-mine .oc-light { animation: one-clue-light .8s cubic-bezier(.2, 1.1, .3, 1) both; }
+html[data-game="one-clue"] .oc-guess { position: relative; flex: 1 0 auto !important; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+html[data-game="one-clue"] .oc-openjar { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 18px; border-radius: 20px; color: inherit; }
+html[data-game="one-clue"] .oc-openjar .oc-jar { height: clamp(120px, 30dvh, 250px); }
+html[data-game="one-clue"] .oc-openjar-text { padding: 10px 22px; border-radius: 999px; background: linear-gradient(#ffe07a, #ffc93a); color: #2b1d00; font-weight: 900; box-shadow: 0 4px 0 #a86f12; }
+html[data-game="one-clue"] .oc-guess.open .oc-openjar-text { display: none; }
+html[data-game="one-clue"] .oc-guess.open .oc-openjar { opacity: 1; padding: 0; }
+html[data-game="one-clue"] .oc-guess.open .oc-jar { height: clamp(70px, 15dvh, 130px); }
+html[data-game="one-clue"] .oc-guess.open .oc-spot { opacity: 0; transform: translateY(-50px); }
+html[data-game="one-clue"] .oc-lid { transition: transform .5s cubic-bezier(.2, .9, .3, 1); }
+html[data-game="one-clue"] .oc-guess.open .oc-lid { transform: translate(30px, -4px) rotate(24deg); }
+html[data-game="one-clue"] .oc-guess.open .oc-wall.many + .oc-openjar { display: none; }
+html[data-game="one-clue"] .oc-wall { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 10px; }
+html[data-game="one-clue"] .oc-wall:empty { display: none; }
+html[data-game="one-clue"] .oc-wall .oc-light { animation: one-clue-light 1s cubic-bezier(.2, 1.1, .3, 1) both; animation-delay: calc(150ms + var(--k) * 130ms); }
+html[data-game="one-clue"] .oc-wall.many { gap: 6px; }
+html[data-game="one-clue"] .oc-wall.many .oc-fly { width: 28px; }
+html[data-game="one-clue"] .oc-wall.many .oc-light { padding: 2px 11px 2px 3px; }
+html[data-game="one-clue"] .oc-wall.many .oc-light-word { font-size: 1.08rem; }
+@keyframes one-clue-light { from { opacity: 0; transform: translateY(110px) scale(.4); } }
+html[data-game="one-clue"] .oc-passrow { display: flex; align-items: center; gap: 10px; }
+html[data-game="one-clue"] .oc-passrow span { flex: 1; min-width: 0; font-size: .88rem; font-weight: 700; line-height: 1.25; }
+html[data-game="one-clue"] .oc-passrow .btn { flex: none; }
+
+/* ---- result of a card ---- */
+html[data-game="one-clue"] .oc-result { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 20px; background: #13293f; border: 2px solid #8296a6; }
+html[data-game="one-clue"] .oc-result.w { border-color: var(--accent); background: #2f3a2c; }
+html[data-game="one-clue"] .oc-result .oc-lantern { flex: none; width: 58px; height: 81px; animation: one-clue-pop .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+html[data-game="one-clue"] .oc-result-text { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+html[data-game="one-clue"] .oc-result-title { font-weight: 900; color: var(--danger); }
+html[data-game="one-clue"] .oc-result.w .oc-result-title { color: var(--accent); }
+html[data-game="one-clue"] .oc-result.p .oc-result-title { color: var(--cyan); }
+html[data-game="one-clue"] .oc-result-word { font-family: var(--font-display); font-weight: 800; font-size: clamp(1.5rem, 7.4vw, 2.3rem); line-height: 1.08; overflow-wrap: anywhere; }
+html[data-game="one-clue"] .oc-result p { margin: 4px 0 0; font-weight: 700; font-size: .95rem; line-height: 1.3; overflow-wrap: anywhere; }
+
+/* ---- the garden and the word list ---- */
+html[data-game="one-clue"] .oc-garden { display: block; width: 100%; border-radius: 18px; overflow: hidden; border: 2px solid var(--border-soft); }
+html[data-game="one-clue"] .oc-garden svg { display: block; width: 100%; height: auto; }
+html[data-game="one-clue"] .oc-post.lit { animation: one-clue-fade .6s ease-out both; animation-delay: calc(200ms + var(--i) * 100ms); }
+@keyframes one-clue-fade { from { opacity: 0; } }
+html[data-game="one-clue"] .oc-results-h { font-size: 1.05rem; font-weight: 800; margin: 12px 0 6px; }
+html[data-game="one-clue"] .oc-words { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px; }
+html[data-game="one-clue"] .oc-wordrow { display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 8px; border-radius: 14px; background: #1a3247; min-width: 0; }
+html[data-game="one-clue"] .oc-wordrow.w { background: #2f3a2c; }
+html[data-game="one-clue"] .oc-wordrow .oc-lantern { flex: none; width: 24px; height: 34px; }
+html[data-game="one-clue"] .oc-wordtext { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+html[data-game="one-clue"] .oc-wordtext b { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; line-height: 1.15; }
+html[data-game="one-clue"] .oc-wordtext small { font-size: .84rem; font-weight: 700; color: var(--dim); }
+
+/* ---- phone keyboard open (set from the visual viewport) ---- */
+html[data-game="one-clue"] .oc.kb { padding-bottom: calc(var(--kb, 0px) + 6px); }
+html[data-game="one-clue"] .match:has(.oc.kb) .strip,
+html[data-game="one-clue"] .oc.kb :is(.oc-path, .oc-passrow, .oc-openjar),
+html[data-game="one-clue"] .oc.kb .oc-say { display: none; }
+
+/* ---- desktop ---- */
+@media (min-width: 900px) and (min-height: 600px) {
+  html[data-game="one-clue"] .oc { max-width: 780px; gap: 14px; }
+  html[data-game="one-clue"] .oc-lantern { flex-basis: 26px; }
+  html[data-game="one-clue"] .oc-path { height: 38px; gap: 5px; }
+  html[data-game="one-clue"] .oc-path .oc-lantern { height: 38px; }
+  html[data-game="one-clue"] .modal.results { width: min(620px, 100%); }
+}
+
+/* ---- phones on their side ---- */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="one-clue"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="one-clue"] .oc-hero-art { height: 104px; }
+  html[data-game="one-clue"] .oc-hero-art .oc-jar { height: 90px; margin-top: 6px; }
+  html[data-game="one-clue"] .oc-logo { font-size: 2.6rem; }
+  html[data-game="one-clue"] .oc { gap: 4px 14px; }
+  html[data-game="one-clue"] .oc-path { height: 24px; }
+  html[data-game="one-clue"] .oc-path .oc-lantern { height: 24px; }
+  html[data-game="one-clue"] .oc-guide { grid-template-columns: 96px minmax(0, 1fr); padding: 8px 12px; }
+  html[data-game="one-clue"] .oc-openjar { flex-direction: row; }
+  html[data-game="one-clue"] .oc-openjar .oc-jar { height: 150px; }
+  html[data-game="one-clue"] .oc-jarwrap .oc-jar { height: 130px; }
+  html[data-game="one-clue"] .oc-guess.open .oc-jar { height: 70px; }
+  html[data-game="one-clue"] .oc-clues.many { grid-template-columns: minmax(0, 1fr); }
+  html[data-game="one-clue"] .oc-result .oc-lantern { width: 44px; height: 62px; }
+  html[data-game="one-clue"] .oc-results { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+  html[data-game="one-clue"] .oc-results .oc-garden { grid-row: 1 / 3; }
+  html[data-game="one-clue"] .oc-results-h { margin-top: 0; }
+  html[data-game="one-clue"] .oc-results .oc-words { grid-template-columns: minmax(0, 1fr); }
+  html[data-game="one-clue"] .oc.kb { grid-template: 'head' auto 'body' minmax(0, 1fr) 'foot' auto / minmax(0, 1fr); }
+  html[data-game="one-clue"] .oc.kb .pk-prompt-wrap { display: none; }
+}
+/* Browsers that shrink the page for the keyboard make an upright phone look like a small "landscape" one. */
+@media (orientation: landscape) and (max-width: 520px) and (max-height: 520px) {
+  html[data-game="one-clue"] .match { display: flex; flex-direction: column; padding: 0; }
+  html[data-game="one-clue"] .match > .mbar { display: flex; }
+  html[data-game="one-clue"] .match .mbar-title { max-width: none; }
+  html[data-game="one-clue"] .match > .strip,
+  html[data-game="one-clue"] .oc :is(.oc-path, .oc-passrow, .oc-openjar),
+  html[data-game="one-clue"] .oc .oc-say { display: none; }
+  html[data-game="one-clue"] .match > .stage-wrap { flex: 1; }
+  html[data-game="one-clue"] .oc { display: flex; flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="one-clue"] :is(.oc, .oc-hero, .oc-results) *,
+  html[data-game="one-clue"] :is(.oc, .oc-hero, .oc-results) { animation: none !important; transition: none !important; }
+}
