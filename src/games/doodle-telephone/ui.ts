@@ -1,384 +1,491 @@
 /**
- * Doodle Telephone UI (party kit). Every phone works at the same time:
- *  - setup: pick one of two secret words (or write a prompt);
- *  - play: draw the text you were handed on a fixed 4:3 pad, or guess the drawing you were handed;
- *    when the local countdown runs out the phone submits whatever is there (the engine waits a short grace);
- *  - reveal: the current book, entry by entry; anyone taps Next; star a favourite drawing and guess per book;
- *  - over: awards per book + the best doodle.
- * Inputs and canvases are created once and only re-attached when the layout changes, so typing and drawing survive
- * the frequent updates (other players submitting). Drawings already seen in the reveal are cached locally because
- * the public view only carries the newest two.
+ * Doodle Telephone UI. One grid for every screen (theme.css), `data-view` says which:
+ *   pick   choose or write my first phrase        turn   the reveal, one page at a time
+ *   draw   draw the words I was handed            close  a book is closed: first against last words, stars
+ *   say    put the drawing I was handed in words  over   all books are read (the results open on top)
+ *   wait   my page is sent: who are we waiting for
+ * Everything that can be typed into or drawn on is made once and only moved, so nothing is lost when others send pages.
+ * What I am working on is also kept on the device (memory.ts) and comes back after a reload. When the time is up the phone
+ * sends what is there; the host waits a moment longer for it.
  */
-import { avatar, bigButton, injectStyle, note, PartyScreen, promptCard, scoreboard, TextEntry, VoteGrid } from '../../party/kit';
-import { decodeStrokes, DrawPad, encodeStrokes, SketchView, simplify, COORD_MAX, type Stroke } from '../../party/draw';
+import { PartyScreen, seatColor, TextEntry } from '../../party/kit';
+import { decodeStrokes, encodeStrokes, type Stroke } from '../../party/draw';
 import { h } from '../../ui/dom';
+import { InkPad, readInk } from '../_ink/ink';
 import type { GameUI, Seat, UICtx } from '../types';
-import { DRAW_CAP, TEXT_MAX, type DTAction, type DTPriv, type DTPub, type DTSettings, type DTView, type RevEntry } from './engine';
+import { can, line, star } from './art';
+import { caption, compare, lostBefore, lostText, Names, page, words } from './book';
+import { BACK_MIN_MS, DRAW_CAP, LAST_CALL_MS, TEXT_MAX, type DTAction, type DTPriv, type DTPub, type DTSettings, type DTView, type RevEntry } from './engine';
+import { guide, guideSeen } from './guide';
+import { LOOK, SCRAP } from './look';
+import { bestCopy, readDraft, saveDraft } from './memory';
+import { play } from './sounds';
 
-/** Visible logical height of the 4:3 pad (the square canvas is clipped). */
-const VIS_H = Math.round(((COORD_MAX + 1) * 3) / 4) - 1;
+type Task = { step: number; kind: 'pick' | 'draw' | 'say'; src: string; opts: string[]; mine: string | null };
+type Reveal = NonNullable<DTPub['reveal']>;
 
-const CSS = `
-.dt .dt-clip { position: relative; flex: none; width: 100%; max-width: min(100%, max(220px, calc((100dvh - 440px) * 4 / 3))); aspect-ratio: 4 / 3; overflow: hidden; border-radius: 18px; margin: 0 auto; background: #fffdf6; box-shadow: 0 6px 0 rgba(8, 0, 30, .5); }
-.dt .dt-clip .pk-sketch { display: block; width: 100%; max-width: none; aspect-ratio: 1; }
-.dt .dt-clip .pk-canvas { border-radius: 0; box-shadow: none; }
-.dt .dt-pad { display: flex; flex-direction: column; gap: 8px; width: 100%; }
-.dt .dt-pad .pk-draw { gap: 6px; }
-.dt .dt-pad .pk-tools { max-width: 520px; gap: 6px; }
-.dt .dt-pad .pk-swatch { width: 32px; height: 32px; }
-.dt .dt-pad .pk-size { width: 38px; height: 38px; }
-.dt.dt-drawing .pk-body { overflow: hidden; overscroll-behavior: none; }
-.dt.dt-drawing .pk-head { min-height: 26px; }
-.dt .dt-task { display: flex; align-items: baseline; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border-radius: 20px; background: var(--panel-solid); border: 3px solid var(--accent); text-align: center; animation: pop-in .25s cubic-bezier(.2, 1.4, .5, 1); }
-.dt .dt-task-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 900; color: var(--accent); }
-.dt .dt-task-main { font-family: var(--font-display); font-size: clamp(1.3rem, 6vw, 2rem); font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; }
-.dt .dt-guess .dt-clip { max-width: min(100%, max(220px, calc((100dvh - 400px) * 4 / 3))); }
-.dt .dt-prog { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.dt .dt-chip { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 5px; border-radius: 999px; background: var(--panel); border: 2px solid var(--border-soft); font-weight: 800; }
-.dt .dt-chip.done { border-color: var(--good); }
-.dt .dt-chip.done::after { content: '✓'; color: var(--good); font-weight: 900; }
-.dt .dt-chip.wait { animation: pulse 1.6s ease-in-out infinite; }
-.dt .dt-chain { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
-.dt .dt-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: var(--panel); border: 2px solid var(--border-soft); }
-.dt .dt-card.new { animation: dt-flip .5s cubic-bezier(.2, 1.3, .5, 1) both; }
-.dt .dt-card.k-p { border-color: var(--accent); }
-.dt .dt-card-head { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--dim); }
-.dt .dt-card-head .dt-who { color: var(--text); }
-.dt .dt-card-head .dt-star { margin-left: auto; }
-.dt .dt-text { font-family: var(--font-display); font-size: clamp(1.4rem, 6.5vw, 2.1rem); font-weight: 900; text-align: center; overflow-wrap: anywhere; line-height: 1.15; padding: 4px 0; }
-.dt .dt-text.empty { color: var(--dim); font-style: italic; font-size: 1.2rem; }
-.dt .dt-card .dt-clip { max-width: min(100%, 460px); }
-.dt .dt-missing { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #6b5d8f; font-weight: 700; }
-.dt .dt-star { min-height: 40px; min-width: 64px; padding: 4px 12px; border-radius: 999px; border: 2px solid var(--border); background: var(--panel-solid); color: var(--text); font-weight: 900; font-size: 1rem; }
-.dt .dt-star.on { border-color: var(--accent); background: rgba(255, 210, 63, .22); color: var(--accent); animation: pop-in .25s ease-out; }
-.dt .dt-star:disabled { opacity: .8; }
-.dt .dt-awards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.dt .dt-award { padding: 10px 12px; border-radius: 18px; background: var(--panel); animation: slide-in .35s ease-out both; animation-delay: var(--d, 0ms); }
-.dt .dt-award-top { display: flex; align-items: center; gap: 8px; font-weight: 800; }
-.dt .dt-award-chain { margin-top: 4px; font-weight: 700; overflow-wrap: anywhere; }
-.dt .dt-award-chain b { color: var(--accent); }
-.dt .dt-award-sub { color: var(--dim); font-size: .88rem; font-weight: 600; margin-top: 2px; }
-.dt .dt-best { display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.dt .dt-best .dt-clip { max-width: min(100%, 420px); }
-@keyframes dt-flip { from { opacity: 0; transform: perspective(600px) rotateX(-35deg) translateY(16px); } to { opacity: 1; transform: none; } }
-`;
-
-/** A square SketchView clipped to a 4:3 frame. */
-function clip(el: HTMLElement): HTMLElement {
-  return h('div', { class: 'dt-clip' }, el);
-}
-
-/** Strokes for display (null / malformed -> empty). */
-const strokesOf = (v: string | null | undefined): Stroke[] => (v ? (decodeStrokes(v) ?? []) : []);
+/** An optimistic "sent" that the host never confirmed is given up after this. */
+const SURE_MS = 4000;
+const calm = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** One code per stroke, so that undo works on a drawing that comes back. */
+const split = (d: string): string[] => (decodeStrokes(d) ?? []).map((s) => encodeStrokes([s]));
+const button = (cls: string, text: string, click: () => void) => h('button', { class: `btn ${cls}`.trim(), text, attrs: { type: 'button' }, on: { click } });
 
 export function createUI(ctx: UICtx<DTAction, DTSettings>): GameUI<DTPub, DTPriv> {
-  injectStyle('doodle-telephone', CSS);
+  const { players } = ctx;
   const scr = new PartyScreen(ctx.mount, { className: 'dt' });
-  scr.countdown.onLow = () => ctx.sound('tick');
-  const players = ctx.players;
-  const name = (s: Seat) => players[s]?.name ?? '?';
+  const el = scr.el;
+  const main = h('div', { class: 'dt-main' });
+  const task = h('div', { class: 'dt-task' });
+  const side = h('div', { class: 'dt-side' });
+  const act = h('div', { class: 'dt-act' });
+  scr.setBody(task, main, side, act);
 
-  // ---- persistent widgets ----
-  const pad = new DrawPad({ maxChars: DRAW_CAP, onStroke: () => ctx.sound('pen') });
-  pad.root.prepend(clip(pad.el));
-  const padWrap = h('div', { class: 'dt-pad' }, pad.root);
-  const guessSketch = new SketchView();
-  const guessWrap = h('div', { class: 'dt-guess' }, clip(guessSketch.el));
-  const guessEntry = new TextEntry({ max: TEXT_MAX, placeholder: 'What is it?', submitText: 'Guess', onSubmit: (t) => submitGuess(t), clearOnSubmit: false });
-  const writeEntry = new TextEntry({ max: TEXT_MAX, placeholder: 'Write your own prompt…', submitText: 'Use it', onSubmit: (t) => act({ t: 'write', text: t }), clearOnSubmit: false });
-  const pickGrid = new VoteGrid(players, { columns: 1, onPick: (ids) => act({ t: 'pick', i: ids[0] === 1 ? 1 : 0 }) });
-  const prog = h('div', { class: 'dt-prog' });
-  const chain = h('div', { class: 'dt-chain' });
+  let names = new Names(players, ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null);
+  let view: DTView | null = null;
+  let me: Seat | null = null;
+  let key = '';
+  let job: Task | null = null;
+  /** The step I have just sent a page for and the host has not confirmed yet. */
+  let sent: { step: number; at: number; v: string } | null = null;
+  let dropPage: (() => void) | null = null;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (ms: number, f: () => void) => {
+    const t = setTimeout(() => (timers.delete(t), f()), ms);
+    timers.add(t);
+  };
 
-  let layoutKey = '';
-  let timerKey: number | null = null;
-  let deadline = 0;
-  /** Step we already submitted for (avoid double submits). */
-  let sentKey = '';
-  let task: { key: string; kind: 'd' | 'g' | 'setup'; step: number } | null = null;
-  let autoTimer: ReturnType<typeof setInterval> | null = null;
+  // ---- things that live as long as the match ----
 
-  // Reveal state.
-  const cache = new Map<string, string>();
-  let revBook = -1;
-  const cards: { el: HTMLElement; star: HTMLElement | null; sketch: SketchView | null; drawn: string | null }[] = [];
-  let overShown = false;
-  let bestSketch: SketchView | null = null;
+  let scratched = 0;
+  const pad = new InkPad(LOOK, {
+    limits: { chars: DRAW_CAP, strokes: 300, stroke: 1600 },
+    onChange: () => (keepSoon(), syncDraw()),
+    onMove: (d) => {
+      if ((scratched += d) > 90 || d === 0) (scratched = 0), play('crayon');
+    },
+    onFull: () => (fullNote.hidden = false),
+    labels: { clear: 'Start again' },
+  });
+  const fullNote = h('p', { class: 'dt-full', text: 'This page is full. Send it, or undo a bit.', attrs: { role: 'status', hidden: '' } });
+  const sheet = h('div', { class: 'dt-sheet' }, h('div', { class: 'dt-page k-d' }, pad.el), fullNote);
+  const sendDrawing = button('big primary dt-send', 'Fold and send', () => submit());
+  const entry = new TextEntry({ max: TEXT_MAX, placeholder: 'I see...', submitText: 'Send', onSubmit: () => submit(), clearOnSubmit: false });
+  entry.input.addEventListener('input', () => keepSoon());
+  // Scrap paper for the wait: stays on this phone.
+  let scrapInk = 1;
+  const scrap = new InkPad(SCRAP, { limits: { chars: 12_000, strokes: 300, stroke: 1600 }, onChange: () => (wipe.disabled = scrap.empty) });
+  const wipe = button('small dt-wipe', 'Wipe', () => (scrap.load(), (wipe.disabled = true)));
+  const scrapBox = h('div', { class: 'dt-scrap' }, h('div', { class: 'dt-page' }, h('span', { class: 'dt-scrap-label', text: 'Scribble here!' }), scrap.el, wipe));
+  scrap.canvas.addEventListener('pointerdown', () => (scrap.color = scrapInk = (scrapInk % 6) + 1), { capture: true });
+  const rack = h('ul', { class: 'dt-rack' });
+  const waitText = h('p', { class: 'dt-wait-text', attrs: { 'aria-live': 'polite' } });
 
-  const act = (a: DTAction) => ctx.act(a);
+  scr.countdown.onLow = (sec) => {
+    if (job && !sent) play('tick');
+    el.classList.toggle('hurry', sec > 0 && !!job);
+  };
 
-  function submitGuess(text: string): void {
-    if (!task || task.kind !== 'g' || sentKey === task.key) return;
-    sentKey = task.key;
-    act({ t: 'guess', step: task.step, text });
-    ctx.sound('click');
+  // ---- my page ----
+
+  let keepTimer: ReturnType<typeof setTimeout> | null = null;
+  function keepSoon(): void {
+    keepTimer ??= setTimeout(keep, 350);
+  }
+  /** Keep what I have so far on this device. */
+  function keep(): void {
+    if (keepTimer) clearTimeout(keepTimer);
+    keepTimer = null;
+    if (!job || sent || me === null || !view) return;
+    const v = job.kind === 'draw' ? pad.snapshot().strokes.join('.') : entry.value;
+    saveDraft(me, { id: view.pub.id, step: job.step, v });
+  }
+  const onHide = () => document.hidden && keep();
+  window.addEventListener('pagehide', keep);
+  document.addEventListener('visibilitychange', onHide);
+
+  function syncDraw(): void {
+    const none = pad.empty;
+    if (sendDrawing.disabled !== none) sendDrawing.disabled = none;
+    if (pad.fill < 0.97) fullNote.hidden = true;
   }
 
-  function submitDrawing(): void {
-    if (!task || task.kind !== 'd' || sentKey === task.key) return;
-    sentKey = task.key;
-    const strokes = pad.strokesNow.map((s) => ({ ...s, p: s.p.map((v, i) => (i % 2 ? Math.min(v, VIS_H) : v)) }));
-    let d = encodeStrokes(strokes);
-    if (d.length > DRAW_CAP) d = encodeStrokes(strokes.map((s) => ({ ...s, p: simplify(s.p, 8) })));
-    pad.setEnabled(false);
-    act({ t: 'draw', step: task.step, d });
-    ctx.sound('scribble');
+  function hand(a: DTAction, v: string, flyer: HTMLElement): void {
+    if (!job || sent) return;
+    keep();
+    sent = { step: job.step, at: performance.now(), v };
+    play('fold');
+    fly(flyer);
+    ctx.act(a);
+    // The host usually answers at once; if this page got lost, hand the tools back.
+    later(SURE_MS, () => {
+      if (sent && performance.now() - sent.at >= SURE_MS - 50) (sent = null), render();
+    });
+    render();
   }
 
-  /** Local deadline reached: send what is there. */
-  function autoSubmit(): void {
-    if (!task || sentKey === task.key || performance.now() < deadline - 150) return;
-    if (task.kind === 'd') submitDrawing();
-    else if (task.kind === 'g') submitGuess(guessEntry.value);
-    else if (writeEntry.value) {
-      sentKey = task.key;
-      act({ t: 'write', text: writeEntry.value });
+  function submit(): void {
+    if (!job || sent) return;
+    if (job.kind === 'draw') {
+      pad.setEnabled(false); // also finishes the line in progress
+      const strokes: Stroke[] = readInk(pad.snapshot().strokes);
+      if (!strokes.length) return pad.setEnabled(true);
+      const pic = pad.copy();
+      pic.className = 'dt-pic';
+      const d = encodeStrokes(strokes);
+      hand({ t: 'draw', step: job.step, d }, d, pic);
+    } else if (entry.value) {
+      const text = entry.value;
+      hand(job.kind === 'pick' ? { t: 'write', text } : { t: 'guess', step: job.step, text }, text, words(text));
     }
   }
 
-  function progress(pub: DTPub): void {
-    prog.replaceChildren(
-      ...players
-        .filter((p) => pub.busy[p.seat] && !pub.gone[p.seat])
-        .map((p) => h('span', { class: `dt-chip ${pub.done[p.seat] ? 'done' : 'wait'}` }, avatar(p.name, p.seat, 'sm'), h('span', { text: p.name }))),
+  /** The page folds twice and slides away along the string. */
+  function fly(content: HTMLElement): void {
+    if (calm()) return;
+    const from = (main.querySelector('.dt-page') ?? main).getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const f = h('div', { class: 'dt-flyer', attrs: { 'aria-hidden': 'true' } }, h('div', { class: 'dt-page' }, content));
+    f.style.cssText = `left:${from.left - box.left}px;top:${from.top - box.top}px;width:${Math.min(from.width, 560)}px`;
+    el.append(f);
+    later(1150, () => f.remove());
+  }
+
+  /** Time is up: send what is there. */
+  const clock = setInterval(() => {
+    if (!view?.pub.timer) return;
+    const left = scr.countdown.left;
+    if (job && !sent && left <= 200) submit();
+    const back = act.querySelector<HTMLButtonElement>('.dt-back');
+    if (back && left < BACK_MIN_MS) back.disabled = true;
+  }, 150);
+
+  function setTask(label: string, main: string | null, tone = ''): void {
+    task.className = `dt-task ${tone}`.trim();
+    task.replaceChildren(h('span', { class: 'dt-task-label', text: label }));
+    if (main !== null) {
+      const t = h('strong', { class: 'dt-task-main', text: main });
+      t.style.setProperty('--long', String(Math.max(6, ...main.split(/\s+/).map((w) => w.length))));
+      t.classList.toggle('long', main.length > 18);
+      task.append(t);
+    }
+  }
+
+  function openJob(pub: DTPub, j: Task): void {
+    const draft = me === null ? null : readDraft(me, pub.id, j.step);
+    play('arrive');
+    if (j.kind === 'draw') {
+      setTask('Draw this', j.src);
+      pad.load(draft ? draft.split('.') : j.mine ? split(j.mine) : []);
+      pad.setEnabled(true);
+      syncDraw();
+      main.replaceChildren(sheet);
+      side.replaceChildren(pad.tools);
+      act.replaceChildren(sendDrawing);
+      return;
+    }
+    entry.input.value = draft ?? j.mine ?? '';
+    entry.setDisabled(false);
+    if (j.kind === 'say') {
+      setTask('Write what you see', null);
+      entry.input.placeholder = 'I see...';
+      const p = page({ k: 'd', by: 0, v: j.src }, 'arrive');
+      dropPage = p.drop;
+      main.replaceChildren(h('div', { class: 'dt-sheet' }, p.el));
+      side.replaceChildren(h('p', { class: 'dt-tip', text: 'A few words are best. The next player draws them.' }));
+      act.replaceChildren(entry.el);
+      return;
+    }
+    const write = pub.prompts === 'write';
+    setTask(write ? 'Start your book with a secret phrase' : 'Start your book: pick your secret words', null);
+    entry.input.placeholder = 'My own words...';
+    const choose = (i: 0 | 1) => {
+      const w = j.opts[i]!;
+      if (write) {
+        // A suggestion: put it in the box, so it can still be changed.
+        entry.input.value = w;
+        entry.input.dispatchEvent(new Event('input', { bubbles: true }));
+        play('tap');
+      } else hand({ t: 'pick', i }, w, words(w));
+    };
+    main.replaceChildren(
+      h('div', { class: `dt-picks${write ? ' small' : ''}` }, ...j.opts.map((w, i) => h('button', { class: 'dt-page dt-pick', attrs: { type: 'button' }, on: { click: () => choose(i as 0 | 1) } }, words(w)))),
     );
+    side.replaceChildren(h('p', { class: 'dt-tip', text: write ? 'Write your own, or tap a page to borrow its words.' : 'Nobody else sees them. Somebody will have to draw them!' }));
+    act.replaceChildren(...(write ? [entry.el] : []));
   }
 
-  function taskCard(label: string, main: string): HTMLElement {
-    return h('div', { class: 'dt-task' }, h('span', { class: 'dt-task-label', text: label }), h('span', { class: 'dt-task-main', text: main }));
-  }
+  // ---- waiting ----
 
-  // ---- reveal ----
+  const waitingFor = (pub: DTPub): Seat[] => players.map((p) => p.seat).filter((s) => pub.busy[s] && !pub.done[s] && !(sent && s === me));
 
-  function resetChain(): void {
-    for (const c of cards) c.sketch?.destroy();
-    cards.length = 0;
-    chain.replaceChildren();
-  }
-
-  function entryCard(e: RevEntry, owner: Seat, fresh: boolean): (typeof cards)[number] {
-    const head = h('div', { class: 'dt-card-head' }, avatar(name(e.by), e.by, 'sm'));
-    const el = h('div', { class: `dt-card k-${e.k}${fresh ? ' new' : ''}` }, head);
-    let sketch: SketchView | null = null;
-    if (e.k === 'p') {
-      head.append(h('span', { text: `${name(owner)}'s book starts with` }));
-      el.append(h('div', { class: 'dt-text', text: e.v ?? '' }));
-    } else if (e.k === 'g') {
-      head.append(h('span', { class: 'dt-who', text: name(e.by) }), h('span', { text: 'guessed' }));
-      el.append(h('div', { class: `dt-text${e.v ? '' : ' empty'}`, text: e.v ? e.v : '(no guess)' }));
-    } else {
-      head.append(h('span', { class: 'dt-who', text: name(e.by) }), h('span', { text: 'drew' }));
-      sketch = new SketchView();
-      el.append(clip(sketch.el));
-    }
-    return { el, star: null, sketch, drawn: null };
-  }
-
-  function renderReveal(pub: DTPub, viewer: Seat | null): void {
-    const r = pub.reveal!;
-    if (r.book !== revBook) {
-      resetChain();
-      revBook = r.book;
-    }
-    // Cache the drawings we can see now.
-    r.entries.forEach((e, j) => {
-      if (e.k === 'd' && e.v !== null) cache.set(`${r.book}:${j}`, e.v);
-    });
-    let added = false;
-    for (let j = cards.length; j < r.entries.length; j++) {
-      const c = entryCard(r.entries[j]!, r.book, j > 0);
-      cards.push(c);
-      chain.append(c.el);
-      added = true;
-    }
-    // Paint drawings (from the view or the cache).
-    r.entries.forEach((e, j) => {
-      const c = cards[j]!;
-      if (e.k !== 'd' || !c.sketch) return;
-      const v = e.v ?? cache.get(`${r.book}:${j}`) ?? null;
-      if (v === c.drawn) return;
-      c.drawn = v;
-      c.sketch.set(strokesOf(v));
-      if (v === null) c.sketch.el.replaceChildren(h('div', { class: 'dt-missing', text: 'Drawing not loaded' }));
-    });
-    // Stars once the book is complete.
-    const stars = r.stars;
-    r.entries.forEach((e, j) => {
-      const c = cards[j]!;
-      if (!stars || e.k === 'p' || (e.k === 'd' && !(e.v ?? cache.get(`${r.book}:${j}`)))) {
-        c.star?.remove();
-        c.star = null;
-        return;
+  function renderRack(pub: DTPub): void {
+    const on = players.filter((p) => pub.busy[p.seat]);
+    rack.style.setProperty('--cols', String(on.length > 6 ? Math.ceil(on.length / 2) : on.length));
+    for (const p of on) {
+      let li = rack.querySelector<HTMLElement>(`[data-seat="${p.seat}"]`);
+      if (!li) {
+        li = h('li', { attrs: { 'data-seat': String(p.seat) } }, can(seatColor(p.seat)), h('span', { class: 'dt-rack-name', text: names.who(p.seat) }), h('span', { class: 'dt-rack-state' }));
+        rack.append(li);
       }
+      const full = pub.done[p.seat]! || (!!sent && p.seat === me);
+      const state = full ? 'sent' : 'busy';
+      if (li.dataset.state !== state) {
+        if (li.dataset.state && full && p.seat !== me) play('tick');
+        li.dataset.state = state;
+        li.lastElementChild!.textContent = full ? '✓ sent' : 'busy';
+      }
+    }
+    for (const li of [...rack.children] as HTMLElement[]) if (!pub.busy[Number(li.dataset.seat)]) li.remove();
+    const left = waitingFor(pub);
+    const who = left.slice(0, 2).map((s) => names.of(s));
+    waitText.textContent = !left.length ? 'All pages are in!' : left.length <= 2 ? `Waiting for ${who.join(' and ')}` : `Waiting for ${who.join(', ')} and ${left.length - 2} more`;
+  }
+
+  function openWait(pub: DTPub, priv: DTPriv | null, mine: RevEntry | null): void {
+    const gone = me !== null && pub.gone[me];
+    setTask(gone ? 'You left this match' : mine ? (pub.phase === 'setup' ? 'Your book is ready' : 'Your page is sent') : 'No page for you this time', null, 'good');
+    const note = mine ? page(mine, 'mini') : null;
+    dropPage = note?.drop ?? null;
+    const trip = h('div', { class: 'dt-trip' }, can('#3d7ea6'), h('div', { class: 'dt-trip-line' }, line(), note ? h('div', { class: 'dt-rider' }, note.el) : null), can('#e4572e'));
+    rack.replaceChildren();
+    main.replaceChildren(h('div', { class: 'dt-wait' }, trip, waitText, rack));
+    const fill = () => side.replaceChildren(scrapBox);
+    if (guideSeen()) fill();
+    else side.replaceChildren(guide(fill));
+    scrap.setEnabled(true);
+    wipe.disabled = scrap.empty;
+    const step = priv?.ph === 'play' ? priv.step : -1;
+    const back = mine ? button('dt-back', 'Take it back and change it', () => (play('peel'), ctx.act({ t: 'back', step }))) : null;
+    act.replaceChildren(...(back ? [back] : []));
+  }
+
+  // ---- the reveal ----
+
+  let peek: number | null = null;
+  const onwards = h('span', { class: 'dt-ready', attrs: { 'aria-live': 'polite' } });
+
+  function trail(pub: DTPub, r: Reveal): HTMLElement {
+    const shown = Math.min(r.idx, r.len - 1);
+    const row = h('div', { class: 'dt-trail', attrs: { role: 'group', 'aria-label': 'Pages so far' } });
+    for (let j = 0; j < r.len; j++) {
+      const e = r.entries[j];
+      if (!e || j > shown) row.append(h('span', { class: 'dt-dot', attrs: { 'aria-hidden': 'true' } }));
+      else if (!e.v) row.append(h('span', { class: 'dt-dot lost', text: '?', attrs: { title: lostText(names, [e.by]) } }));
+      else {
+        const j0 = j;
+        const label = `Page ${j + 1}, ${names.who(e.by)}`;
+        row.append(h('button', { class: `dt-step k-${e.k}`, text: e.k === 'd' ? '✎' : 'Aa', attrs: { type: 'button', 'aria-label': label, title: label }, on: { click: () => ((peek = j0 === shown ? null : j0), play('tap'), showPage(pub, r, false)) } }));
+      }
+    }
+    return row;
+  }
+
+  function showPage(pub: DTPub, r: Reveal, fresh: boolean): void {
+    dropPage?.();
+    const j = peek ?? r.idx;
+    const e = r.entries[j]!;
+    const p = page(bestCopy(pub.id, r.book, j, e), fresh ? 'unfold' : '');
+    dropPage = p.drop;
+    if (fresh) p.el.append(h('i', { class: 'dt-flap top' }), h('i', { class: 'dt-flap bottom' }));
+    const lost = lostBefore(r.entries, j);
+    main.replaceChildren(h('div', { class: 'dt-reveal' }, caption(names, r.entries, j), h('div', { class: 'dt-sheet' }, p.el), h('p', { class: 'dt-lost', text: peek !== null ? 'An earlier page. Tap the last one to go back.' : lost.length ? lostText(names, lost) : '' })));
+    side.querySelectorAll('.dt-step').forEach((b) => {
+      const at = [...side.querySelector('.dt-trail')!.children].indexOf(b);
+      b.classList.toggle('on', at === j);
+      b.setAttribute('aria-pressed', String(at === j));
+    });
+  }
+
+  function openTurn(pub: DTPub, r: Reveal): void {
+    peek = null;
+    setTask(names.book(r.book), null, 'title');
+    side.replaceChildren(trail(pub, r));
+    showPage(pub, r, true);
+    play('unfold');
+    const on = side.querySelector<HTMLElement>('.dt-step.on');
+    if (on) on.parentElement!.scrollLeft = on.offsetLeft - 120;
+    const here = me !== null && !pub.gone[me];
+    const next = button('big primary', r.idx < r.len - 1 ? 'Next page' : 'Close the book', () => {
+      next.disabled = true;
+      later(1500, () => (next.disabled = false));
+      play('tap');
+      ctx.act({ t: 'next', book: r.book, idx: r.idx });
+    });
+    const hold = button('dt-hold', 'Hold this page', () => ctx.act({ t: 'hold', book: r.book, idx: r.idx }));
+    act.replaceChildren(...(here ? [h('div', { class: 'dt-row' }, hold, next)] : []));
+    syncTurn(r);
+  }
+
+  function syncTurn(r: Reveal): void {
+    const hold = act.querySelector<HTMLButtonElement>('.dt-hold');
+    if (!hold) return;
+    hold.disabled = r.held;
+    hold.textContent = r.held ? 'Held: take your time' : 'Hold this page';
+  }
+
+  /** Star choices of a closed book: made once, then only the numbers change. */
+  let picks: { j: number; slot: 0 | 1; el: HTMLButtonElement; n: HTMLElement }[] = [];
+  let drops: (() => void)[] = [];
+
+  function openClose(pub: DTPub, r: Reveal): void {
+    const c = compare(r.entries);
+    play(c.made ? 'made' : 'close');
+    setTask(names.book(r.book), null, 'title');
+    picks = [];
+    const choice = (j: number): HTMLElement => {
+      const e = r.entries[j]!;
+      const own = e.by === me;
       const slot = e.k === 'd' ? 0 : 1;
-      const count = stars.filter((p) => p[slot] === j).length;
-      const mine = viewer !== null && stars[viewer]?.[slot] === j;
-      const canStar = viewer !== null && e.by !== viewer && !pub.gone[viewer];
-      const btn = h('button', { class: `dt-star${mine ? ' on' : ''}`, text: `${mine ? '★' : '☆'} ${count}`, attrs: { type: 'button', 'aria-label': `Star (${count})`, 'aria-pressed': String(mine) } });
-      btn.disabled = !canStar;
-      btn.addEventListener('click', () => {
-        ctx.sound('click');
-        act({ t: 'star', book: r.book, entry: j });
-      });
-      const head = c.el.querySelector('.dt-card-head')!;
-      if (c.star) c.star.replaceWith(btn);
-      else head.append(btn);
-      c.star = btn;
-    });
-    if (added && cards.length > 1) {
-      ctx.sound(r.entries[r.entries.length - 1]!.k === 'd' ? 'flip' : 'deal');
-      const el = cards[cards.length - 1]!.el;
-      requestAnimationFrame(() => el.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }));
-    }
+      const p = e.k === 'd' ? page(bestCopy(pub.id, r.book, j, e), 'mini') : null;
+      if (p) drops.push(p.drop);
+      const n = h('span', { class: 'dt-vote-n' });
+      const b = h(
+        'button',
+        { class: `dt-vote ${e.k === 'd' ? 'pic' : 'txt'}`, attrs: { type: 'button' }, on: { click: () => (play(b.classList.contains('on') ? 'peel' : 'slap'), ctx.act({ t: 'star', book: r.book, entry: j })) } },
+        p ? p.el : h('span', { class: 'dt-vote-text', text: e.v }),
+        h('span', { class: 'dt-vote-who', text: own ? 'Yours' : names.of(e.by) }),
+        h('span', { class: 'dt-vote-star' }, star(), star(true), n),
+      );
+      b.disabled = own || me === null || !!pub.gone[me];
+      picks.push({ j, slot, el: b, n });
+      return b;
+    };
+    const of = (k: 'd' | 'g') => r.entries.flatMap((e, j) => (e.k === k && e.v ? [j] : []));
+    const group = (title: string, cls: string, list: number[]) => (list.length ? h('section', { class: cls }, h('h3', { text: title }), h('div', { class: 'dt-votes' }, ...list.map(choice))) : null);
+    main.replaceChildren(h('div', { class: 'dt-close' }, c.el, h('div', { class: 'dt-vote-box' }, group('Star the best drawing', 'dt-vote-pics', of('d')), group('Star the best words', 'dt-vote-txts', of('g')))));
+    side.replaceChildren();
+    const last = r.pos + 1 >= r.count;
+    const ready = button('big primary dt-go', last ? 'Done, finish up' : 'Done, next book', () => (play('tap'), ctx.act({ t: 'ready', book: r.book })));
+    act.replaceChildren(...(me !== null && !pub.gone[me] ? [onwards, ready] : [onwards]));
   }
 
-  function renderOver(pub: DTPub): void {
-    const parts: HTMLElement[] = [];
-    if (pub.best) {
-      bestSketch?.destroy();
-      bestSketch = new SketchView();
-      bestSketch.set(strokesOf(pub.best.v));
-      parts.push(h('div', { class: 'dt-best' }, note(`🏆 Doodle of the night: ${name(pub.best.by)} (★ ${pub.best.stars}) in ${name(pub.best.book)}'s book`), clip(bestSketch.el)));
+  function syncClose(pub: DTPub, r: Reveal): void {
+    for (const p of picks) {
+      const count = r.stars!.filter((s) => s[p.slot] === p.j).length;
+      const mine = me !== null && r.stars![me]![p.slot] === p.j;
+      p.n.textContent = count ? String(count) : '';
+      p.el.classList.toggle('on', mine);
+      p.el.classList.toggle('some', count > 0);
+      p.el.setAttribute('aria-pressed', String(mine));
+      const e = r.entries[p.j]!;
+      p.el.setAttribute('aria-label', `${e.k === 'd' ? 'Drawing' : e.v} by ${names.of(e.by)}, ${plural(count, 'star')}`);
     }
-    const list = h(
-      'ol',
-      { class: 'dt-awards' },
-      ...(pub.awards ?? []).map((a, i) => {
-        const li = h(
-          'li',
-          { class: 'dt-award' },
-          h('div', { class: 'dt-award-top' }, avatar(name(a.owner), a.owner, 'sm'), h('span', { text: `${name(a.owner)}'s book` })),
-          h('div', { class: 'dt-award-chain' }, h('b', { text: a.prompt }), a.last !== null ? ` → ${a.last || '(no guess)'}` : ''),
-          a.doodle ? h('div', { class: 'dt-award-sub', text: `Best doodle: ${name(a.doodle.by)} ★${a.doodle.stars}` }) : null,
-          a.guess ? h('div', { class: 'dt-award-sub', text: `Best guess: “${a.guess.v || '(no guess)'}” by ${name(a.guess.by)} ★${a.guess.stars}` }) : null,
-        );
-        li.style.setProperty('--d', `${i * 120}ms`);
-        return li;
-      }),
+    const here = players.filter((p) => !pub.gone[p.seat]);
+    const yes = here.filter((p) => r.ready[p.seat]).length;
+    const go = act.querySelector<HTMLButtonElement>('.dt-go');
+    const mine = me !== null && r.ready[me];
+    if (go && mine) {
+      go.disabled = true;
+      go.textContent = 'You are ready';
+    }
+    onwards.textContent = r.last ? `Last call for stars! ${LAST_CALL_MS / 1000} seconds` : yes ? `${yes} of ${here.length} ready` : 'One star for a drawing, one for words';
+    onwards.classList.toggle('last', r.last);
+  }
+
+  function openOver(pub: DTPub): void {
+    play('end');
+    setTask('What went in, what came out', null, 'title');
+    main.replaceChildren(
+      h(
+        'ul',
+        { class: 'dt-tally' },
+        ...(pub.books ?? []).map((b) => {
+          const end = b.e.slice(1).reverse().find((e) => e.k === 'g' && e.v)?.v;
+          return h('li', null, names.face(b.owner), h('span', null, h('q', { text: b.e[0]!.v }), ' became ', end ? h('q', { text: end }) : 'a picture'));
+        }),
+      ),
     );
-    parts.push(list, note('Stars received'), scoreboard(players, pub.scores, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-    scr.setBody(...parts);
+    side.replaceChildren();
+    act.replaceChildren();
   }
 
-  // ---- main render ----
+  // ---- one render for everything ----
 
-  function render(view: DTView, viewer: Seat | null): void {
+  function render(): void {
+    if (!view) return;
     const { pub, priv } = view;
-    const myTurn = viewer !== null && !pub.gone[viewer] && pub.busy[viewer] && !pub.done[viewer];
-    scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
-    if (pub.timer && pub.timer.n !== timerKey) {
-      timerKey = pub.timer.n;
-      deadline = performance.now() + pub.timer.limitMs;
+    const t = pub.timer;
+    scr.countdown.sync(t ? t.n : null, t?.limitMs ?? 0);
+    const r = pub.reveal;
+
+    // What is on my table?
+    const now: Task | null =
+      priv?.ph === 'setup' && pub.phase === 'setup'
+        ? { step: -1, kind: 'pick', src: '', opts: priv.opts, mine: priv.mine }
+        : priv?.ph === 'play' && pub.phase === 'play'
+          ? { step: priv.step, kind: priv.kind === 'd' ? 'draw' : 'say', src: priv.src, opts: [], mine: priv.mine }
+          : null;
+    if (sent && (!now || now.step !== sent.step || priv?.sent)) sent = null;
+    const working = now && !priv!.sent && !sent;
+    job = working ? now : null;
+    const what = pub.phase === 'setup' || pub.phase === 'play' ? (working ? now.kind : 'wait') : r ? (r.stars ? 'close' : 'turn') : 'over';
+
+    scr.setHeader(pub.phase === 'setup' ? 'First page' : pub.phase === 'play' ? `Page ${pub.step + 1} of ${pub.len}` : r ? `Book ${r.pos + 1} of ${r.count}` : 'The end', { pick: 'Your words', draw: 'Draw', say: 'Describe', wait: 'Wait', turn: 'Read', close: 'Stars', over: '' }[what]);
+
+    const next = `${what}|${pub.phase}|${pub.step}|${r ? `${r.book}|${r.idx}` : ''}`;
+    if (next !== key) {
+      key = next;
+      dropPage?.();
+      dropPage = null;
+      for (const d of drops) d();
+      drops = [];
+      el.dataset.view = what;
+      el.classList.remove('hurry');
+      if (what !== 'draw') pad.setEnabled(false);
+      if (what !== 'wait') scrap.setEnabled(false);
+      if (what !== 'say' && what !== 'pick') entry.input.blur();
+      if (working) openJob(pub, now);
+      else if (what === 'wait') openWait(pub, priv, minePage(now));
+      else if (what === 'turn') openTurn(pub, r!);
+      else if (what === 'close') openClose(pub, r!);
+      else openOver(pub);
     }
-    if (!pub.timer) timerKey = null;
-
-    // The task on my plate right now.
-    task = null;
-    if (myTurn && priv?.ph === 'setup' && pub.phase === 'setup') task = { key: `setup:${timerKey}`, kind: 'setup', step: 0 };
-    if (myTurn && priv?.ph === 'play' && pub.phase === 'play') task = { key: `play:${priv.step}:${timerKey}`, kind: priv.kind, step: priv.step };
-
-    const waiting = !task || sentKey === task.key;
-    const key = `${pub.phase}:${pub.phase === 'play' ? pub.step : ''}:${task && !waiting ? task.key : 'wait'}:${pub.phase === 'reveal' ? pub.reveal?.book : ''}`;
-    const fresh = key !== layoutKey;
-    layoutKey = key;
-    scr.el.classList.toggle('dt-drawing', !waiting && task?.kind === 'd');
-
-    switch (pub.phase) {
-      case 'setup': {
-        scr.setHeader('Doodle Telephone', 'Pick a prompt');
-        progress(pub);
-        if (!fresh) return;
-        if (priv?.ph === 'setup' && !waiting) {
-          scr.setPrompt(promptCard('Start your book', 'Pick a secret prompt', { sub: 'Nobody else sees it. The next player will draw it.', tone: 'secret' }));
-          pickGrid.update({ options: priv.opts.map((w, i) => ({ id: i, label: w })), selected: [] });
-          scr.setBody(pickGrid.el, pub.prompts === 'write' ? note('…or write your own:') : null, pub.prompts === 'write' ? writeEntry.el : null);
-          writeEntry.setDisabled(false);
-        } else {
-          const mine = priv?.ph === 'setup' ? priv.mine : null;
-          scr.setPrompt(mine ? promptCard('Your book starts with', mine, { tone: 'secret', sub: 'Shh! Waiting for the others…' }) : promptCard('Get ready', 'Everyone is picking a prompt'));
-          scr.setBody(prog);
-        }
-        scr.setFooter();
-        return;
-      }
-
-      case 'play': {
-        scr.setHeader(`Step ${pub.step + 1} of ${pub.len}`, pub.kind === 'g' ? 'Guess!' : 'Draw!');
-        progress(pub);
-        if (!fresh) return;
-        if (task && !waiting && priv?.ph === 'play') {
-          if (priv.kind === 'd') {
-            pad.setStrokes([]);
-            pad.setEnabled(true);
-            scr.setPrompt(taskCard('Draw', priv.src));
-            scr.setBody(padWrap);
-            scr.setFooter(bigButton('Done drawing', () => submitDrawing(), { variant: 'primary' }));
-          } else {
-            guessSketch.set(strokesOf(priv.src));
-            guessEntry.clear();
-            guessEntry.setDisabled(false);
-            scr.setPrompt(taskCard('Guess', 'What is this drawing?'));
-            scr.setBody(guessWrap, priv.src ? null : note('A blank page! Make something up.'));
-            scr.setFooter(guessEntry.el);
-          }
-          return;
-        }
-        const busy = viewer !== null && pub.busy[viewer];
-        scr.setPrompt(
-          viewer === null
-            ? promptCard('Spectating', 'Books are on the move', { sub: 'Everything is revealed at the end.' })
-            : busy
-              ? promptCard('Sent!', 'Waiting for the others', { sub: 'The books pass on when everyone is done.', tone: 'good' })
-              : promptCard('Take a breather', 'Nothing for you this step', { sub: 'The books pass on when everyone is done.' }),
-        );
-        scr.setBody(prog);
-        scr.setFooter();
-        return;
-      }
-
-      case 'reveal': {
-        const r = pub.reveal!;
-        scr.setHeader(`Book ${r.pos + 1} of ${r.count}`, `${name(r.book)}'s book`);
-        if (fresh) {
-          scr.setPrompt();
-          scr.setBody(chain);
-        }
-        renderReveal(pub, viewer);
-        const complete = r.idx >= r.len - 1;
-        const lastBook = r.pos + 1 >= r.count;
-        const canTap = viewer !== null && !pub.gone[viewer];
-        const label = !complete ? (r.entries[r.idx]!.k === 'p' ? 'Pass it on ▶' : 'Next ▶') : lastBook ? 'Finish & awards' : 'Next book ▶';
-        const sub = complete ? 'Star your favourite drawing and guess first!' : `${r.idx + 1} of ${r.len}`;
-        scr.setFooter(canTap ? bigButton(label, () => act({ t: 'next', book: r.book, idx: r.idx }), { variant: 'primary', sub }) : note(sub));
-        return;
-      }
-
-      case 'over': {
-        scr.setHeader('Doodle Telephone', 'Awards');
-        if (overShown && !fresh) return;
-        overShown = true;
-        resetChain();
-        scr.setPrompt(promptCard("That's a wrap!", 'The books are closed', { sub: 'Thanks for playing. Here is what got the stars.', tone: 'good' }));
-        renderOver(pub);
-        scr.setFooter();
-        return;
-      }
-    }
+    if (r) r.entries.forEach((e, j) => bestCopy(pub.id, r.book, j, e));
+    if (what === 'wait') renderRack(pub);
+    else if (what === 'turn') syncTurn(r!);
+    else if (what === 'close') syncClose(pub, r!);
   }
 
-  autoTimer = setInterval(autoSubmit, 250);
+  /** My sent page (before the host confirms it: from my own table). */
+  function minePage(now: Task | null): RevEntry | null {
+    if (!now || me === null) return null;
+    const v = sent?.v ?? now.mine;
+    return v ? { k: now.kind === 'draw' ? 'd' : 'g', by: me, v } : null;
+  }
+
+  // ---- phone keyboard ----
+
+  const vv = window.visualViewport;
+  const onKb = () => {
+    if (!vv) return;
+    const kb = vv.scale > 1.05 ? 0 : Math.max(0, window.innerHeight - vv.height);
+    el.classList.toggle('kb', kb > 120);
+    el.style.setProperty('--kb', kb > 120 ? `${Math.round(kb)}px` : '0px');
+  };
+  vv?.addEventListener('resize', onKb);
 
   return {
-    update(view, viewer) {
-      render(view, viewer);
+    update(v, viewer) {
+      view = v;
+      if (viewer !== me) {
+        me = viewer;
+        names = new Names(players, me);
+      }
+      render();
     },
     destroy() {
-      if (autoTimer) clearInterval(autoTimer);
-      autoTimer = null;
-      resetChain();
-      bestSketch?.destroy();
+      keep();
+      clearInterval(clock);
+      for (const t of timers) clearTimeout(t);
+      window.removeEventListener('pagehide', keep);
+      document.removeEventListener('visibilitychange', onHide);
+      vv?.removeEventListener('resize', onKb);
+      dropPage?.();
+      for (const d of drops) d();
       pad.destroy();
-      guessSketch.destroy();
+      scrap.destroy();
       scr.destroy();
     },
   };

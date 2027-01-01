@@ -12,7 +12,7 @@
  *    2 messages a second would only be thrown away.
  * Viewers draw the missing part at the speed it arrives (view.ts), so lines still flow between two updates.
  */
-import { decodeStrokes, encodeStrokes, simplify, type Stroke } from '../../party/draw';
+import { decodeStrokes, encodeStrokes, type Stroke } from '../../party/draw';
 import { isInt, isObj } from '../util';
 
 export type { Stroke } from '../../party/draw';
@@ -76,6 +76,39 @@ export function applyInk(s: InkState, m: InkMsg, lim: InkLimits): InkState | nul
 /** Host: the pen is taken away (time is up): the line in progress becomes a normal stroke. */
 export function liftPen(s: InkState): InkState {
   return s.live ? { ...s, strokes: [...s.strokes, s.live], live: null } : s;
+}
+
+/**
+ * Leave out points that do not change a line by more than `eps` (Ramer-Douglas-Peucker, ends kept). Measures to the piece
+ * of line between two points, not to the endless line through them as src/party/draw.ts does: there a closed loop shrinks
+ * to a dot, and a scribble to and fro loses its turning points.
+ */
+export function simplify(p: readonly number[], eps = 2.5): number[] {
+  const n = p.length / 2;
+  if (n <= 2) return p.slice();
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n - 1] = 1;
+  const stack: [number, number][] = [[0, n - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const ax = p[a * 2]!, ay = p[a * 2 + 1]!;
+    const dx = p[b * 2]! - ax, dy = p[b * 2 + 1]! - ay;
+    const len2 = dx * dx + dy * dy;
+    let best = -1, bestD = eps;
+    for (let i = a + 1; i < b; i++) {
+      const x = p[i * 2]! - ax, y = p[i * 2 + 1]! - ay;
+      const t = len2 ? Math.max(0, Math.min(1, (x * dx + y * dy) / len2)) : 0;
+      const d = Math.hypot(x - t * dx, y - t * dy);
+      if (d > bestD) (bestD = d), (best = i);
+    }
+    if (best > 0) {
+      keep[best] = 1;
+      stack.push([a, best], [best, b]);
+    }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(p[i * 2]!, p[i * 2 + 1]!);
+  return out;
 }
 
 const UPLOAD_PER_MS = 300;
