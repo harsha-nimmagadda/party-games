@@ -1,27 +1,31 @@
 /**
  * PUNCHLINE DUEL engine.
  *
- * Contestants (the first 10 seats) write funny answers to prompts; everyone else in the room is AUDIENCE: they do not
- * write, but they vote. Three rounds:
- *   Round 1 and 2: every prompt goes to exactly TWO contestants and every contestant gets exactly TWO prompts (a ring
- *     over a shuffled contestant order, so the two people on a prompt differ from prompt to prompt; round 2 reshuffles
- *     and avoids repeating a pair when it can). Each duel is shown to everyone, one at a time. Everyone except the two
- *     authors votes for the funnier answer. Authors are revealed only after the vote.
- *   Final: ONE prompt, every contestant answers, then everybody votes for up to 3 favourites (never their own).
+ * Players (the first 10 seats) write funny answers to prompts; everyone else in the room is the AUDIENCE: they do not
+ * write, but they vote.
+ *   Round 1 and 2: every prompt goes to exactly TWO players and every player gets exactly TWO prompts (a ring over a
+ *     shuffled order; round 2 avoids repeating a pair when it can). The duels are shown one at a time, everyone except the
+ *     two authors votes, then votes and authors are revealed. A scoreboard closes the round.
+ *   Final: ONE prompt, every player answers, then everybody picks favourites (never their own): 3 picks with 7 answers or
+ *     more, 2 with 5 or 6, else 1.
  *
- * SCORING (all documented here, tests pin it):
- *   duel pot = multiplier (round 1: 1, round 2: 2) x 1000, rounded to 10s.
- *   contestant votes share the pot. If the audience voted too, their votes form ONE BLOCK worth 10% of the pot split by
- *   the audience's share (the contestants then share the other 90%). If only the audience voted, the block is 100%.
- *   SWEEP! = every vote cast (at least 2) went to one side: that side gets +250 x multiplier.
- *   A duel where only one side answered is a forfeit: the answered side takes the pot (no sweep). Neither answered: skipped.
- *   FINAL: each favourite pick from a contestant is worth 3 x 100 = 300 points; the audience's picks form a block worth
- *   10% of all points handed out by contestants, split by each answer's share of the audience picks.
- * Unanswered prompts show "(no answer)" (null in the state).
+ * SCORING (tests pin it)
+ *   A duel has a pot: 1000 in round 1, 2000 in round 2. The votes share it, rounded to 10s.
+ *   Audience: all their votes together weigh 3 votes at most (up to 3 audience votes count in full).
+ *   House votes: with fewer than 3 votes the house adds one vote to EACH side. So a single vote is worth 2/3 of the pot, not
+ *   all of it, and a duel without votes is split in half.
+ *   SWEEP = every vote cast (at least 2) went to one side: +250 x round.
+ *   Solo = only one side answered: no vote, that answer gets 3/4 of the pot (an opponent who ran out of time is no jackpot).
+ *   Nobody answered: the duel is dropped before the show, so the duel count is right.
+ *   Final: 300 points for every pick (audience picks weigh as above). No picks at all: every answer gets 300.
  *
- * Anonymity: the public view never maps an answer to its author until that duel's reveal; per-seat "voted" flags are
- * NOT public (the two authors would stand out as the seats that never vote), only counts. Prompts are carried as ids
- * into PROMPTS; a contestant's own prompts are in privateView during writing.
+ * ANONYMITY: the public view never maps an answer to its author until that duel's reveal. Nothing else may hint at it:
+ *   per-seat "voted" flags are not public in a duel (the authors are the ones who never vote), nor is the number of people
+ *   who can still vote (it would move when somebody who is not an author leaves). Private views have the same length for
+ *   authors and voters, because in big rooms everybody can see how long the sealed text is. The player strip gets the new
+ *   scores only after the reveal (summary), so it does not spoil the result.
+ *
+ * Actions name the prompt they are for, so a late one can never land on the next duel.
  */
 import { pickDistinct } from '../../content/pick';
 import { makeRng, shuffle } from '../rng';
@@ -53,20 +57,36 @@ export function parseSettings(x: unknown): PDSettings {
 
 export const MAX_CONTESTANTS = 10;
 export const ANSWER_MAX = 60;
-export const REVEAL_MS = 8_000;
-export const SWEEP_EXTRA_MS = 2_000;
-export const FINAL_REVEAL_MS = 30_000;
-export const MIN_NEXT_MS = 1_500;
+/** The answers of a duel are lit one after the other before the vote: added to the voting time. */
+export const VOTE_INTRO_MS = 2_500;
+/** A reveal plays for this long on every phone; before that nobody can skip it. */
+export const PLAY_MS = 5_000;
+export const SWEEP_EXTRA_MS = 1_200;
+export const SOLO_PLAY_MS = 2_600;
+export const finalPlayMs = (answers: number): number => 1_600 + answers * 900;
+/** Time to enjoy a finished reveal before the show goes on by itself. */
+export const READ_MS = 9_000;
+export const FINAL_READ_MS = 20_000;
+export const BOARD_MS = 15_000;
+export const BOARD_MIN_MS = 1_500;
+/** The host waits a little longer than the clock shows: phones send what is typed when their clock hits zero. */
+export const WRITE_GRACE_MS = 1_500;
+export const VOTE_GRACE_MS = 500;
 export const DUEL_POT = 1000;
 export const SWEEP_BONUS = 250;
 export const FINAL_VOTE_PTS = 300;
-export const AUDIENCE_SHARE = 0.1;
+/** All audience votes together weigh this many votes at most. */
+export const AUDIENCE_MAX = 3;
+/** With fewer votes than this, the house adds one to each side. */
+export const HOUSE_BELOW = 3;
+export const SOLO_SHARE = 0.75;
 export const MAX_PICKS = 3;
-export const mult = (round: number): number => (round === 1 ? 1 : round === 2 ? 2 : 3);
+export const maxPicks = (answers: number): number => (answers >= 7 ? 3 : answers >= 5 ? 2 : 1);
+export const mult = (round: number): number => (round === 2 ? 2 : 1);
 
 // ---- state ------------------------------------------------------------------------------------
 
-export type Phase = 'write' | 'vote' | 'reveal' | 'over';
+export type Phase = 'write' | 'vote' | 'reveal' | 'board' | 'over';
 
 export interface Duel {
   prompt: number;
@@ -78,12 +98,17 @@ export interface Duel {
 export interface DuelRes {
   authors: [Seat, Seat];
   pts: [number, number];
-  /** Contestant votes per side. */
+  /** Share of the pot in percent (sums to 100). */
+  pct: [number, number];
+  /** The house added a vote to each side. */
+  house: boolean;
+  /** Player votes per side. */
   cv: [number, number];
   /** Audience votes per side. */
   av: [number, number];
   sweep: boolean;
-  forfeit: boolean;
+  /** Only one side had an answer. */
+  solo: boolean;
   voters: [Seat[], Seat[]];
 }
 
@@ -93,6 +118,25 @@ export interface FinalRes {
   cv: number[];
   av: number[];
   pts: number[];
+}
+
+/** The line of the night: the answer that won the room over the most. */
+export interface Best {
+  prompt: number;
+  text: string;
+  author: Seat;
+  votes: number;
+  of: number;
+}
+
+/** Frozen when the match ends, so that people leaving afterwards change nothing. */
+export interface Ended {
+  winners: Seat[];
+  /** Who had left before the end: listed without a rank. */
+  left: boolean[];
+  /** Ended early: too few players. */
+  few: boolean;
+  best: Best | null;
 }
 
 export interface Clock {
@@ -129,16 +173,20 @@ export interface PDState {
   /** Pairs "a-b" already dueled (round 2 avoids repeating them). */
   pairs: string[];
   minNext: number;
+  best: Best | null;
+  ended: Ended | null;
 }
 
 // ---- actions ----------------------------------------------------------------------------------
 
 export type PDAction =
-  | { t: 'answer'; d: number; text: string }
+  | { t: 'answer'; p: number; text: string }
   | { t: 'fanswer'; text: string }
-  | { t: 'vote'; side: 0 | 1 }
+  | { t: 'vote'; p: number; side: 0 | 1 }
   | { t: 'fvote'; picks: number[] }
   | { t: 'next' };
+
+const isPrompt = (x: unknown): x is number => isInt(x, 0, PROMPTS.length - 1);
 
 export function parseAction(x: unknown): PDAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
@@ -147,14 +195,14 @@ export function parseAction(x: unknown): PDAction | null {
       return { t: 'next' };
     case 'answer': {
       const text = cleanText(x.text, ANSWER_MAX);
-      return text !== null && isInt(x.d, 0, 9) ? { t: 'answer', d: x.d, text } : null;
+      return text !== null && isPrompt(x.p) ? { t: 'answer', p: x.p, text } : null;
     }
     case 'fanswer': {
       const text = cleanText(x.text, ANSWER_MAX);
       return text !== null ? { t: 'fanswer', text } : null;
     }
     case 'vote':
-      return x.side === 0 || x.side === 1 ? { t: 'vote', side: x.side } : null;
+      return isPrompt(x.p) && (x.side === 0 || x.side === 1) ? { t: 'vote', p: x.p, side: x.side } : null;
     case 'fvote':
       if (!isIntArray(x.picks, null, 0, 9) || x.picks.length < 1 || x.picks.length > MAX_PICKS || new Set(x.picks).size !== x.picks.length) return null;
       return { t: 'fvote', picks: x.picks };
@@ -175,26 +223,28 @@ export interface PDPub {
   duel: number;
   duels: number;
   timer: { n: number; limitMs: number } | null;
-  /** Write phase: contestants that have written everything. */
+  /** Writing: players who have sent everything. Final vote: everybody who has picked. Never used in a duel's vote. */
   done: boolean[];
   /** Prompt id of the current duel (vote / reveal) or of the final. */
   prompt: number | null;
   /** The two answers (vote / reveal of a duel) or the final answers in display order; null = "(no answer)". */
   answers: (string | null)[] | null;
-  /** Votes in so far / people who still can vote (counts only: anonymity). */
+  /** Votes in so far. */
   voted: number;
-  need: number;
   res: DuelRes | null;
   fres: FinalRes | null;
   scores: number[];
   delta: number[];
   gone: boolean[];
+  ended: Ended | null;
 }
 
 /** Private view (tiny, <= 300 bytes in big rooms). */
 export type PDPriv =
-  | { k: 'w'; w: { d: number; p: number; x: 0 | 1 }[] }
-  | { k: 'v'; author: boolean; pick: number }
+  /** My prompts of this round; x = already sent. */
+  | { k: 'w'; r: number; w: { p: number; x: 0 | 1 }[] }
+  /** Duel on prompt p: am I an author (a), my vote (v: 0 none, 1 left, 2 right). Same length for everybody. */
+  | { k: 'v'; p: number; a: 0 | 1; v: 0 | 1 | 2 }
   | { k: 'f'; own: number; picks: number[] };
 
 export type PDView = PartyView<PDPub, PDPriv>;
@@ -202,10 +252,11 @@ export type PDView = PartyView<PDPub, PDPriv>;
 const zeros = (n: number): number[] => Array<number>(n).fill(0);
 const seatsOf = (n: number): Seat[] => Array.from({ length: n }, (_, i) => i);
 
-function writeDone(s: PDState): boolean[] {
+function doneFlags(s: PDState): boolean[] {
   return seatsOf(s.n).map((i) => {
-    if (i >= s.c || s.gone[i]) return false;
-    if (s.phase !== 'write') return false;
+    if (s.gone[i]) return false;
+    if (s.phase === 'vote') return s.round === 3 && s.fpicks[i] !== null;
+    if (s.phase !== 'write' || i >= s.c) return false;
     if (s.round === 3) return s.fans[i] !== null;
     return s.duels.every((d) => (d.a !== i || d.ans[0] !== null) && (d.b !== i || d.ans[1] !== null));
   });
@@ -225,8 +276,8 @@ function voters(s: PDState): Seat[] {
 export function publicView(s: PDState): PDPub {
   const inDuel = s.round < 3 && s.cur >= 0 && s.cur < s.duels.length && (s.phase === 'vote' || s.phase === 'reveal');
   const d = inDuel ? s.duels[s.cur]! : null;
-  const elig = voters(s);
-  const voted = s.round < 3 ? elig.filter((i) => s.votes[i]! >= 0).length : elig.filter((i) => s.fpicks[i] !== null).length;
+  // Votes stay when their owner leaves, so this number never tells who left.
+  const voted = s.phase !== 'vote' ? 0 : s.round < 3 ? s.votes.filter((v) => v >= 0).length : s.fpicks.filter((v) => v !== null).length;
   let answers: (string | null)[] | null = null;
   let prompt: number | null = null;
   if (d) {
@@ -237,7 +288,6 @@ export function publicView(s: PDState): PDPub {
   }
   if (s.round === 3) prompt = s.fprompt;
   if (s.phase === 'over' && s.fres) answers = s.forder.map((a) => s.fans[a] ?? null);
-  const showRes = s.phase === 'reveal' || s.phase === 'over';
   return {
     n: s.n,
     c: s.c,
@@ -246,16 +296,16 @@ export function publicView(s: PDState): PDPub {
     duel: s.round < 3 ? Math.max(0, s.cur) : 0,
     duels: s.round < 3 ? s.duels.length : 0,
     timer: s.clock.limitMs > 0 && s.phase !== 'over' ? { n: s.clock.n, limitMs: s.clock.limitMs } : null,
-    done: writeDone(s),
+    done: doneFlags(s),
     prompt,
     answers,
     voted,
-    need: elig.length,
-    res: showRes && s.round < 3 ? s.res : null,
-    fres: showRes && s.round === 3 ? s.fres : null,
+    res: s.phase === 'reveal' && s.round < 3 ? s.res : null,
+    fres: (s.phase === 'reveal' || s.phase === 'over') && s.round === 3 ? s.fres : null,
     scores: s.scores.slice(),
     delta: s.delta.slice(),
     gone: s.gone.slice(),
+    ended: s.ended,
   };
 }
 
@@ -263,37 +313,37 @@ export function privateView(s: PDState, seat: Seat): PDPriv | null {
   if (seat < 0 || seat >= s.n || s.gone[seat] || s.phase === 'over') return null;
   if (s.phase === 'write') {
     if (s.round === 3 || seat >= s.c) return null;
-    const w: { d: number; p: number; x: 0 | 1 }[] = [];
-    s.duels.forEach((d, i) => {
-      if (d.a === seat) w.push({ d: i, p: d.prompt, x: d.ans[0] !== null ? 1 : 0 });
-      if (d.b === seat) w.push({ d: i, p: d.prompt, x: d.ans[1] !== null ? 1 : 0 });
-    });
-    return { k: 'w', w };
+    const w: { p: number; x: 0 | 1 }[] = [];
+    for (const d of s.duels) {
+      if (d.a === seat) w.push({ p: d.prompt, x: d.ans[0] !== null ? 1 : 0 });
+      if (d.b === seat) w.push({ p: d.prompt, x: d.ans[1] !== null ? 1 : 0 });
+    }
+    return { k: 'w', r: s.round, w };
   }
   if (s.phase === 'vote') {
     if (s.round < 3) {
       const d = s.duels[s.cur]!;
-      return { k: 'v', author: seat === d.a || seat === d.b, pick: s.votes[seat] ?? -1 };
+      return { k: 'v', p: d.prompt, a: seat === d.a || seat === d.b ? 1 : 0, v: ((s.votes[seat] ?? -1) + 1) as 0 | 1 | 2 };
     }
     return { k: 'f', own: s.forder.indexOf(seat), picks: s.fpicks[seat] ?? [] };
   }
   return null;
 }
 
-const PHASES: Phase[] = ['write', 'vote', 'reveal', 'over'];
+const PHASES: Phase[] = ['write', 'vote', 'reveal', 'board', 'over'];
 const boolArr = (x: unknown, n: number): x is boolean[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === 'boolean');
 const ansOk = (x: unknown): x is string | null => x === null || (typeof x === 'string' && x.length <= ANSWER_MAX * 4 && x.length > 0);
 const pair = (x: unknown, ok: (v: unknown) => boolean): boolean => Array.isArray(x) && x.length === 2 && ok(x[0]) && ok(x[1]);
 
 function parseDuelRes(x: unknown, n: number): DuelRes | null | undefined {
   if (x === null) return null;
-  if (!isObj(x) || typeof x.sweep !== 'boolean' || typeof x.forfeit !== 'boolean') return undefined;
+  if (!isObj(x) || typeof x.sweep !== 'boolean' || typeof x.solo !== 'boolean' || typeof x.house !== 'boolean') return undefined;
   const seat = (v: unknown) => isInt(v, 0, n - 1);
   const cnt = (v: unknown) => isInt(v, 0, 100);
   const pts = (v: unknown) => isInt(v, 0, 20000);
-  if (!pair(x.authors, seat) || !pair(x.pts, pts) || !pair(x.cv, cnt) || !pair(x.av, cnt)) return undefined;
+  if (!pair(x.authors, seat) || !pair(x.pts, pts) || !pair(x.pct, cnt) || !pair(x.cv, cnt) || !pair(x.av, cnt)) return undefined;
   if (!Array.isArray(x.voters) || x.voters.length !== 2 || !x.voters.every((v) => isIntArray(v, null, 0, n - 1) && v.length <= 100)) return undefined;
-  return { authors: x.authors as [Seat, Seat], pts: x.pts as [number, number], cv: x.cv as [number, number], av: x.av as [number, number], sweep: x.sweep, forfeit: x.forfeit, voters: x.voters as [Seat[], Seat[]] };
+  return { authors: x.authors as [Seat, Seat], pts: x.pts as [number, number], cv: x.cv as [number, number], av: x.av as [number, number], pct: x.pct as [number, number], house: x.house, sweep: x.sweep, solo: x.solo, voters: x.voters as [Seat[], Seat[]] };
 }
 
 function parseFinalRes(x: unknown, n: number): FinalRes | null | undefined {
@@ -304,6 +354,18 @@ function parseFinalRes(x: unknown, n: number): FinalRes | null | undefined {
   return { author: x.author, cv: x.cv, av: x.av, pts: x.pts };
 }
 
+function parseEnded(x: unknown, n: number): Ended | null | undefined {
+  if (x === null) return null;
+  if (!isObj(x) || !isIntArray(x.winners, null, 0, n - 1) || x.winners.length > MAX_CONTESTANTS || !boolArr(x.left, n) || typeof x.few !== 'boolean') return undefined;
+  let best: Best | null = null;
+  if (x.best !== null) {
+    const b = x.best;
+    if (!isObj(b) || !isPrompt(b.prompt) || !ansOk(b.text) || b.text === null || !isInt(b.author, 0, n - 1) || !isInt(b.votes, 0, 100) || !isInt(b.of, 1, 100)) return undefined;
+    best = { prompt: b.prompt, text: b.text, author: b.author, votes: b.votes, of: b.of };
+  }
+  return { winners: x.winners, left: x.left, few: x.few, best };
+}
+
 export function parseView(x: unknown): PDView | null {
   if (!isObj(x) || !isObj(x.pub)) return null;
   const p = x.pub;
@@ -311,8 +373,7 @@ export function parseView(x: unknown): PDView | null {
   const n = p.n;
   if (!isInt(p.round, 1, 3) || !PHASES.includes(p.phase as Phase) || !isInt(p.duel, 0, 9) || !isInt(p.duels, 0, 10)) return null;
   if (!boolArr(p.done, n) || !boolArr(p.gone, n) || !isIntArray(p.scores, n, -1_000_000, 1_000_000) || !isIntArray(p.delta, n, -100000, 100000)) return null;
-  if (!(p.prompt === null || isInt(p.prompt, 0, PROMPTS.length - 1))) return null;
-  if (!isInt(p.voted, 0, 100) || !isInt(p.need, 0, 100)) return null;
+  if (!(p.prompt === null || isPrompt(p.prompt)) || !isInt(p.voted, 0, 100)) return null;
   let timer: PDPub['timer'] = null;
   if (p.timer !== null) {
     const t = p.timer;
@@ -326,20 +387,22 @@ export function parseView(x: unknown): PDView | null {
   }
   const res = parseDuelRes(p.res, n);
   const fres = parseFinalRes(p.fres, n);
-  if (res === undefined || fres === undefined) return null;
+  const ended = parseEnded(p.ended, n);
+  if (res === undefined || fres === undefined || ended === undefined) return null;
+  if ((p.phase === 'over') !== (ended !== null)) return null;
   if (fres && answers && fres.author.length !== answers.length) return null;
-  const pub: PDPub = { n, c: p.c, round: p.round as 1 | 2 | 3, phase: p.phase as Phase, duel: p.duel, duels: p.duels, timer, done: p.done, prompt: p.prompt as number | null, answers, voted: p.voted, need: p.need, res, fres, scores: p.scores, delta: p.delta, gone: p.gone };
+  const pub: PDPub = { n, c: p.c, round: p.round as 1 | 2 | 3, phase: p.phase as Phase, duel: p.duel, duels: p.duels, timer, done: p.done, prompt: p.prompt as number | null, answers, voted: p.voted, res, fres, scores: p.scores, delta: p.delta, gone: p.gone, ended };
   let priv: PDPriv | null = null;
   if (x.priv !== null && x.priv !== undefined) {
     const q = x.priv;
     if (!isObj(q)) return null;
     if (q.k === 'w') {
-      if (!Array.isArray(q.w) || q.w.length > 4) return null;
-      for (const e of q.w) if (!isObj(e) || !isInt(e.d, 0, 9) || !isInt(e.p, 0, PROMPTS.length - 1) || !(e.x === 0 || e.x === 1)) return null;
-      priv = { k: 'w', w: q.w as { d: number; p: number; x: 0 | 1 }[] };
+      if (!isInt(q.r, 1, 2) || !Array.isArray(q.w) || q.w.length > 4) return null;
+      for (const e of q.w) if (!isObj(e) || !isPrompt(e.p) || !(e.x === 0 || e.x === 1)) return null;
+      priv = { k: 'w', r: q.r, w: q.w as { p: number; x: 0 | 1 }[] };
     } else if (q.k === 'v') {
-      if (typeof q.author !== 'boolean' || !isInt(q.pick, -1, 1)) return null;
-      priv = { k: 'v', author: q.author, pick: q.pick };
+      if (!isPrompt(q.p) || !isInt(q.a, 0, 1) || !isInt(q.v, 0, 2)) return null;
+      priv = { k: 'v', p: q.p, a: q.a as 0 | 1, v: q.v as 0 | 1 | 2 };
     } else if (q.k === 'f') {
       if (!isInt(q.own, -1, 9) || !isIntArray(q.picks, null, 0, 9) || q.picks.length > MAX_PICKS) return null;
       priv = { k: 'f', own: q.own, picks: q.picks };
@@ -354,8 +417,11 @@ const roundTo10 = (x: number): number => Math.round(x / 10) * 10;
 const liveContestants = (s: PDState): Seat[] => seatsOf(s.c).filter((i) => !s.gone[i]);
 const pairKey = (a: Seat, b: Seat): string => `${Math.min(a, b)}-${Math.max(a, b)}`;
 
-function setClock(s: PDState, limitMs: number, now: number): Clock {
-  return { n: s.clock.n + 1, limitMs, endsAt: now + limitMs };
+/** Duels need two writers and somebody to vote. */
+const tooFew = (s: PDState): boolean => liveContestants(s).length < 2 || s.gone.filter((g) => !g).length < 3;
+
+function setClock(s: PDState, limitMs: number, now: number, graceMs = 0): Clock {
+  return { n: s.clock.n + 1, limitMs, endsAt: now + limitMs + graceMs };
 }
 
 function pool(s: PDState): number[] {
@@ -395,6 +461,8 @@ export function init(players: PlayerInfo[], settings: PDSettings, seed: number, 
     used: [],
     pairs: [],
     minNext: 0,
+    best: null,
+    ended: null,
   };
   return startRound(base, 1, now);
 }
@@ -402,7 +470,7 @@ export function init(players: PlayerInfo[], settings: PDSettings, seed: number, 
 /** Round 1 / 2: ring pairing over a shuffled contestant order. */
 function startRound(s: PDState, round: 1 | 2, now: number): PDState {
   const live = liveContestants(s);
-  if (live.length < 2) return endMatch(s);
+  if (tooFew(s)) return endMatch(s, true);
   const rng = makeRng(s.rng);
   const k = live.length;
   let best: Seat[] = live;
@@ -435,12 +503,12 @@ function startRound(s: PDState, round: 1 | 2, now: number): PDState {
     delta: zeros(s.n),
     used: [...s.used, ...prompts],
     pairs: [...s.pairs, ...duels.map((d) => pairKey(d.a, d.b))],
-    clock: setClock(s, s.settings.writeSec * 1000, now),
+    clock: setClock(s, s.settings.writeSec * 1000, now, WRITE_GRACE_MS),
   };
 }
 
 function startFinal(s: PDState, now: number): PDState {
-  if (liveContestants(s).length < 2) return endMatch(s);
+  if (tooFew(s)) return endMatch(s, true);
   const rng = makeRng(s.rng);
   const [p] = takePrompts(s, rng, 1);
   return {
@@ -455,12 +523,24 @@ function startFinal(s: PDState, now: number): PDState {
     res: null,
     delta: zeros(s.n),
     used: [...s.used, p!],
-    clock: setClock(s, s.settings.writeSec * 1000, now),
+    clock: setClock(s, s.settings.writeSec * 1000, now, WRITE_GRACE_MS),
   };
 }
 
-function endMatch(s: PDState): PDState {
-  return { ...s, phase: 'over', clock: { ...s.clock, limitMs: 0, endsAt: null } };
+function endMatch(s: PDState, few = false): PDState {
+  const all = seatsOf(s.c);
+  const here = all.filter((i) => !s.gone[i]);
+  const field = here.length ? here : all;
+  const top = Math.max(...field.map((i) => s.scores[i]!));
+  const winners = top > 0 ? field.filter((i) => s.scores[i] === top) : [];
+  return { ...s, phase: 'over', clock: { ...s.clock, limitMs: 0, endsAt: null }, delta: zeros(s.n), ended: { winners, left: s.gone.slice(), few, best: s.best } };
+}
+
+/** Keeps the best line so far. Few votes prove less than many, so one vote out of one does not beat six out of seven. */
+function better(cur: Best | null, next: Best): Best | null {
+  if (next.votes === 0) return cur;
+  const worth = (b: Best) => (b.votes + 1) / (b.of + 2);
+  return !cur || worth(next) > worth(cur) || (worth(next) === worth(cur) && next.votes > cur.votes) ? next : cur;
 }
 
 function writingFinished(s: PDState): boolean {
@@ -468,27 +548,22 @@ function writingFinished(s: PDState): boolean {
   return s.duels.every((d) => (s.gone[d.a] || d.ans[0] !== null) && (s.gone[d.b] || d.ans[1] !== null));
 }
 
-/** Writing is over: start the first duel / the final vote. */
+/** Writing is over: start the first duel / the final vote. Duels nobody wrote for are dropped. */
 function closeWriting(s: PDState, now: number): PDState {
-  return s.round === 3 ? startFinalVote(s, now) : nextDuel(s, now);
+  if (s.round === 3) return startFinalVote(s, now);
+  return nextDuel({ ...s, duels: s.duels.filter((d) => d.ans[0] !== null || d.ans[1] !== null), cur: -1 }, now);
 }
 
 function nextDuel(s: PDState, now: number): PDState {
-  let cur = s.cur + 1;
-  while (cur < s.duels.length) {
-    const d = s.duels[cur]!;
-    const a = d.ans[0] !== null;
-    const b = d.ans[1] !== null;
-    const base: PDState = { ...s, cur, votes: Array<number>(s.n).fill(-1), res: null, delta: zeros(s.n) };
-    if (a && b) {
-      const t: PDState = { ...base, phase: 'vote', clock: setClock(s, s.settings.voteSec * 1000, now) };
-      return voters(t).length === 0 ? revealDuel(t, now) : t;
-    }
-    if (a || b) return revealDuel({ ...base, phase: 'vote' }, now);
-    cur++;
-  }
-  return s.round === 1 ? startRound({ ...s, cur: s.duels.length }, 2, now) : startFinal({ ...s, cur: s.duels.length }, now);
+  const cur = s.cur + 1;
+  const d = s.duels[cur];
+  if (!d) return { ...s, phase: 'board', res: null, delta: zeros(s.n), clock: setClock(s, BOARD_MS, now), minNext: now + BOARD_MIN_MS };
+  const t: PDState = { ...s, cur, phase: 'vote', votes: Array<number>(s.n).fill(-1), res: null, delta: zeros(s.n) };
+  if (d.ans[0] === null || d.ans[1] === null || voters(t).length === 0) return revealDuel(t, now);
+  return { ...t, clock: setClock(s, s.settings.voteSec * 1000 + VOTE_INTRO_MS, now, VOTE_GRACE_MS) };
 }
+
+const audienceWeight = (people: number): number => (people > AUDIENCE_MAX ? AUDIENCE_MAX / people : 1);
 
 function revealDuel(s: PDState, now: number): PDState {
   const d = s.duels[s.cur]!;
@@ -497,85 +572,98 @@ function revealDuel(s: PDState, now: number): PDState {
   const cv: [number, number] = [0, 0];
   const av: [number, number] = [0, 0];
   const vs: [Seat[], Seat[]] = [[], []];
-  const forfeit = d.ans[0] === null || d.ans[1] === null;
   for (let i = 0; i < s.n; i++) {
     const v = s.votes[i]!;
     if (v < 0) continue;
     (i < s.c ? cv : av)[v]!++;
     vs[v as 0 | 1].push(i);
   }
-  const tc = cv[0] + cv[1];
-  const ta = av[0] + av[1];
-  let pts: [number, number] = [0, 0];
+  const solo = d.ans[0] === null || d.ans[1] === null;
+  const total = cv[0] + cv[1] + av[0] + av[1];
+  const house = !solo && total < HOUSE_BELOW;
+  let pts: [number, number];
+  let pct: [number, number];
   let sweep = false;
-  if (forfeit) {
-    pts = d.ans[0] !== null ? [pot, 0] : [0, pot];
+  if (solo) {
+    pct = d.ans[0] !== null ? [100, 0] : [0, 100];
+    pts = [roundTo10((pot * SOLO_SHARE * pct[0]) / 100), roundTo10((pot * SOLO_SHARE * pct[1]) / 100)];
   } else {
-    const w = tc === 0 ? (ta > 0 ? 1 : 0) : ta > 0 ? AUDIENCE_SHARE : 0;
-    for (const side of [0, 1] as const) {
-      const cs = tc > 0 ? cv[side] / tc : 0;
-      const as = ta > 0 ? av[side] / ta : 0;
-      pts[side] = roundTo10(pot * ((1 - w) * cs + w * as));
-    }
-    const total = tc + ta;
-    if (total >= 2 && (cv[0] + av[0] === total || cv[1] + av[1] === total)) {
-      sweep = true;
-      const side = cv[0] + av[0] === total ? 0 : 1;
-      pts[side] += SWEEP_BONUS * m;
-    }
+    const w = audienceWeight(av[0] + av[1]);
+    const a = cv[0] + av[0] * w + (house ? 1 : 0);
+    const b = cv[1] + av[1] * w + (house ? 1 : 0);
+    const left = roundTo10((pot * a) / (a + b));
+    pts = [left, pot - left];
+    const p = Math.round((100 * a) / (a + b));
+    pct = [p, 100 - p];
+    sweep = total >= 2 && (cv[0] + av[0] === total || cv[1] + av[1] === total);
+    if (sweep) pts[cv[0] + av[0] === total ? 0 : 1] += SWEEP_BONUS * m;
   }
   const scores = s.scores.slice();
   const delta = zeros(s.n);
+  let best = s.best;
   [d.a, d.b].forEach((seat, side) => {
-    scores[seat] = (scores[seat] ?? 0) + pts[side]!;
-    delta[seat] = (delta[seat] ?? 0) + pts[side]!;
+    scores[seat]! += pts[side]!;
+    delta[seat]! += pts[side]!;
+    const text = d.ans[side];
+    if (!solo && text) best = better(best, { prompt: d.prompt, text, author: seat, votes: cv[side]! + av[side]!, of: Math.max(1, total) });
   });
-  const ms = REVEAL_MS + (sweep ? SWEEP_EXTRA_MS : 0);
+  const play = solo ? SOLO_PLAY_MS : PLAY_MS + (sweep ? SWEEP_EXTRA_MS : 0);
   return {
     ...s,
     phase: 'reveal',
     scores,
     delta,
-    res: { authors: [d.a, d.b], pts, cv, av, sweep, forfeit, voters: vs },
-    clock: setClock(s, ms, now),
-    minNext: now + MIN_NEXT_MS,
+    best,
+    res: { authors: [d.a, d.b], pts, pct, house, cv, av, sweep, solo, voters: vs },
+    clock: setClock(s, play + READ_MS, now),
+    minNext: now + play,
   };
 }
 
 function startFinalVote(s: PDState, now: number): PDState {
-  // Contestants who answered before leaving still count.
+  // Somebody who answered and then left still counts.
   const all = seatsOf(s.c).filter((i) => s.fans[i] !== null);
   if (all.length === 0) return endMatch(s);
   const rng = makeRng(s.rng);
   const forder = shuffle(all, rng);
-  const t: PDState = { ...s, rng: rng.state(), phase: 'vote', forder, fpicks: Array<number[] | null>(s.n).fill(null), delta: zeros(s.n), clock: setClock(s, s.settings.voteSec * 2000, now) };
-  return voters(t).length === 0 ? revealFinal(t, now) : t;
+  const t: PDState = { ...s, rng: rng.state(), phase: 'vote', forder, fpicks: Array<number[] | null>(s.n).fill(null), delta: zeros(s.n) };
+  if (forder.length === 1 || voters(t).length === 0) return revealFinal(t, now);
+  return { ...t, clock: setClock(s, s.settings.voteSec * 2000, now, VOTE_GRACE_MS) };
 }
 
 function revealFinal(s: PDState, now: number): PDState {
   const k = s.forder.length;
   const cv = zeros(k);
   const av = zeros(k);
+  let people = 0;
+  let crowd = 0;
   for (let i = 0; i < s.n; i++) {
     const picks = s.fpicks[i];
     if (!picks) continue;
+    people++;
+    if (i >= s.c) crowd++;
     for (const p of picks) (i < s.c ? cv : av)[p]!++;
   }
-  const base = cv.map((v) => v * FINAL_VOTE_PTS);
-  const pool = base.reduce((a, b) => a + b, 0) * AUDIENCE_SHARE;
-  const ta = av.reduce((a, b) => a + b, 0);
-  const pts = base.map((b, i) => roundTo10(b + (ta > 0 ? (pool * av[i]!) / ta : 0)));
+  const w = audienceWeight(crowd);
+  const pts = cv.map((v, i) => (people === 0 ? FINAL_VOTE_PTS : roundTo10((v + av[i]! * w) * FINAL_VOTE_PTS)));
   const scores = s.scores.slice();
   const delta = zeros(s.n);
+  let best = s.best;
   s.forder.forEach((seat, i) => {
-    scores[seat] = (scores[seat] ?? 0) + pts[i]!;
+    scores[seat]! += pts[i]!;
     delta[seat] = pts[i]!;
+    if (people > 0) best = better(best, { prompt: s.fprompt, text: s.fans[seat]!, author: seat, votes: cv[i]! + av[i]!, of: people });
   });
-  return { ...s, phase: 'reveal', scores, delta, fres: { author: s.forder.slice(), cv, av, pts }, clock: setClock(s, FINAL_REVEAL_MS, now), minNext: now + MIN_NEXT_MS };
+  const play = finalPlayMs(k);
+  return { ...s, phase: 'reveal', scores, delta, best, fres: { author: s.forder.slice(), cv, av, pts }, clock: setClock(s, play + FINAL_READ_MS, now), minNext: now + play };
 }
 
-function afterReveal(s: PDState, now: number): PDState {
-  return s.round === 3 ? endMatch(s) : nextDuel(s, now);
+/** On from a reveal or a scoreboard. */
+function goOn(s: PDState, now: number): PDState {
+  if (s.round === 3) return endMatch(s);
+  if (tooFew(s)) return endMatch(s, true);
+  if (s.phase === 'reveal') return nextDuel(s, now);
+  return s.round === 1 ? startRound(s, 2, now) : startFinal(s, now);
 }
 
 function votingFinished(s: PDState): boolean {
@@ -588,7 +676,8 @@ export function apply(s: PDState, seat: Seat, a: PDAction, now: number): PDState
   switch (a.t) {
     case 'answer': {
       if (s.phase !== 'write' || s.round === 3 || seat >= s.c) return null;
-      const d = s.duels[a.d];
+      const at = s.duels.findIndex((x) => x.prompt === a.p);
+      const d = s.duels[at];
       if (!d) return null;
       const side = seat === d.a ? 0 : seat === d.b ? 1 : -1;
       const text = cleanText(a.text, ANSWER_MAX);
@@ -596,7 +685,7 @@ export function apply(s: PDState, seat: Seat, a: PDAction, now: number): PDState
       const ans = d.ans.slice();
       ans[side] = text;
       const duels = s.duels.slice();
-      duels[a.d] = { ...d, ans };
+      duels[at] = { ...d, ans };
       const t = { ...s, duels };
       return writingFinished(t) ? closeWriting(t, now) : t;
     }
@@ -611,7 +700,7 @@ export function apply(s: PDState, seat: Seat, a: PDAction, now: number): PDState
     case 'vote': {
       if (s.phase !== 'vote' || s.round === 3 || s.votes[seat]! >= 0) return null;
       const d = s.duels[s.cur]!;
-      if (seat === d.a || seat === d.b) return null;
+      if (a.p !== d.prompt || (a.side !== 0 && a.side !== 1) || seat === d.a || seat === d.b) return null;
       const votes = s.votes.slice();
       votes[seat] = a.side;
       const t = { ...s, votes };
@@ -620,14 +709,14 @@ export function apply(s: PDState, seat: Seat, a: PDAction, now: number): PDState
     case 'fvote': {
       if (s.phase !== 'vote' || s.round !== 3 || s.fpicks[seat] !== null) return null;
       const own = s.forder.indexOf(seat);
-      if (a.picks.some((p) => p === own || p >= s.forder.length) || a.picks.length > MAX_PICKS || new Set(a.picks).size !== a.picks.length || a.picks.length < 1) return null;
+      if (a.picks.some((p) => p === own || p >= s.forder.length) || a.picks.length > maxPicks(s.forder.length) || new Set(a.picks).size !== a.picks.length || a.picks.length < 1) return null;
       const fpicks = s.fpicks.slice();
       fpicks[seat] = a.picks.slice();
       const t = { ...s, fpicks };
       return votingFinished(t) ? revealFinal(t, now) : t;
     }
     case 'next':
-      return s.phase === 'reveal' && now >= s.minNext ? afterReveal(s, now) : null;
+      return (s.phase === 'reveal' || s.phase === 'board') && now >= s.minNext ? goOn(s, now) : null;
   }
 }
 
@@ -639,7 +728,8 @@ export function tick(s: PDState, now: number): PDState | null {
     case 'vote':
       return s.round === 3 ? revealFinal(s, now) : revealDuel(s, now);
     case 'reveal':
-      return afterReveal(s, now);
+    case 'board':
+      return goOn(s, now);
   }
 }
 
@@ -650,7 +740,8 @@ export function leave(s: PDState, seat: Seat, now: number): PDState | null {
   gone[seat] = true;
   const t: PDState = { ...s, gone };
   if (t.phase === 'over') return t;
-  if (liveContestants(t).length < 2 && t.phase !== 'reveal') return endMatch(t);
+  // A vote or reveal under way is played to its end; after that there is nothing left to play for.
+  if (tooFew(t) && (t.phase === 'write' || t.phase === 'board')) return endMatch(t, true);
   if (t.phase === 'write') return writingFinished(t) ? closeWriting(t, now) : t;
   if (t.phase === 'vote') {
     // An author who left cannot be outvoted: the duel still runs on its answers.
@@ -661,35 +752,39 @@ export function leave(s: PDState, seat: Seat, now: number): PDState | null {
 
 export function summary(p: PDPub): ViewSummary {
   const live = seatsOf(p.n).filter((i) => !p.gone[i]);
-  let toAct: Seat[] = [];
-  const label = p.round === 3 ? 'Final' : `Round ${p.round}`;
-  let status = label;
+  let toAct: Seat[] = live;
+  let status = p.round === 3 ? 'Final' : `Round ${p.round}`;
+  const duel = p.round < 3 ? ` · duel ${p.duel + 1} of ${p.duels}` : '';
   switch (p.phase) {
     case 'write':
       toAct = live.filter((i) => i < p.c && !p.done[i]);
-      status += ' · write your answers';
+      status += ' · writing';
       break;
     case 'vote':
-      // Public-safe: the two authors are not singled out, so everybody is listed.
-      toAct = live;
-      status += p.round < 3 ? ` · duel ${p.duel + 1} of ${p.duels} · vote!` : ' · vote for your favourites';
+      // Everybody is listed in a duel: the two authors must not stand out.
+      if (p.round === 3) toAct = live.filter((i) => !p.done[i]);
+      status += `${duel} · vote`;
       break;
     case 'reveal':
-      toAct = live;
-      status += ' · reveal';
+      status += `${duel} · the votes`;
+      break;
+    case 'board':
+      status += ' · scores';
       break;
     case 'over':
+      toAct = [];
       status = 'Game over';
       break;
   }
-  return { toAct, status, scores: p.scores, outcome: p.phase === 'over' ? outcome(p) : null };
+  // The strip must not give the result away before the reveal has played: it catches up afterwards.
+  const scores = p.scores.map((v, i) => (i >= p.c ? '' : p.phase === 'reveal' ? v - p.delta[i]! : v));
+  return { toAct, status, scores, quiet: p.phase !== 'write', endMs: p.ended?.few ? 1500 : 3000, outcome: p.ended ? outcome(p, p.ended) : null };
 }
 
-function outcome(p: PDPub): Outcome {
-  const cs = seatsOf(p.c);
-  const top = Math.max(...cs.map((i) => p.scores[i]!));
-  const winners = cs.filter((i) => p.scores[i] === top);
-  return { winners, text: `Top score: ${top} points` };
+function outcome(p: PDPub, e: Ended): Outcome {
+  const top = e.winners.length ? p.scores[e.winners[0]!]! : 0;
+  const score = top > 0 ? `${top.toLocaleString('en-US')} points` : 'Nobody scored tonight.';
+  return { winners: e.winners, text: e.few ? `The show ended early: too few players left.${top > 0 ? ` Best score: ${score}.` : ''}` : top > 0 ? `${e.winners.length > 1 ? 'They all have' : 'Top of the bill with'} ${score}.` : score };
 }
 
 export const engine: GameEngine<PDState, PDAction, PDPub, PDPriv, PDSettings> = {

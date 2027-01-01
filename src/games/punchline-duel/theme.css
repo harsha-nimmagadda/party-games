@@ -1,0 +1,374 @@
+/* Punchline Duel, "Open Mic": a small brick-walled comedy club. Brick, spotlight, neon mint, neon pink, paper cards.
+   Everything is scoped to this game. Left corner = star = mint, right corner = bolt = pink. */
+html[data-game="punchline-duel"] {
+  --bg: #2b110d; --bg-2: #3b1813; --panel: #32140f; --panel-2: #4a1f1a; --panel-solid: #2b110d; --input-bg: #1f0b08;
+  --border: #b0705f; --border-soft: #6d3529; --text: #fff3e4; --dim: #e6c9b6; --accent: #ffe9b0; --accent-ink: #241310;
+  --pink: #ff8fc8; --cyan: #5ff2d0; --lime: #5ff2d0; --good: #5ff2d0; --danger: #ffb3a1; --warn: #ffd98a;
+  --font: 'Work Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Tilt Neon', 'Work Sans', system-ui, sans-serif;
+  --radius: 10px; --shadow: 0 8px 20px rgba(20, 5, 3, .45);
+  --pd-mint: #5ff2d0; --pd-pink: #ff8fc8; --pd-light: #ffe9b0; --pd-card: #fffaf0; --pd-ink: #231815;
+  --pd-brick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='76'%3E%3Crect width='150' height='76' fill='%233a1712'/%3E%3Cg fill='%235a261f'%3E%3Cpath d='M1 1h48v17H1zM101 20h24v17h-24zM0 20h24v17H0zM26 39h-25v17h48V39zM51 58h48v17H51z' transform='translate(0 0)'/%3E%3C/g%3E%3Cg fill='%23662e26'%3E%3Cpath d='M51 1h48v17H51zM26 20h48v17H26zM101 39h48v17h-48zM101 58h48v17h-48z'/%3E%3C/g%3E%3Cg fill='%23502019'%3E%3Cpath d='M101 1h48v17h-48zM76 20h48v17H76zM126 20h24v17h-24zM51 39h48v17H51zM1 58h48v17H1z'/%3E%3C/g%3E%3C/svg%3E");
+  background: #2b110d;
+}
+html[data-game="punchline-duel"] body {
+  font-weight: 500; line-height: 1.35; background-color: #2b110d; background-attachment: scroll;
+  background-image: radial-gradient(ellipse 130% 85% at 50% 36%, rgba(30, 9, 6, 0) 0, rgba(24, 7, 5, .35) 55%, rgba(24, 7, 5, .8) 100%), var(--pd-brick);
+  background-size: auto, 150px 76px;
+}
+html[data-game="punchline-duel"] ::placeholder { color: #c8a594; opacity: 1; }
+html[data-game="punchline-duel"] :is(h1, h2, h3) { font-weight: 400; letter-spacing: 0; }
+html[data-game="punchline-duel"] :focus-visible { outline: 3px solid var(--pd-light); outline-offset: 2px; }
+
+/* ---- shell ---- */
+html[data-game="punchline-duel"] .btn { border: 2px solid var(--border); border-radius: 10px; background: #4a1f1a; color: var(--text); font-weight: 700; min-height: 46px; box-shadow: none; }
+html[data-game="punchline-duel"] .btn:hover:not(:disabled) { background: #5c2822; border-color: #e6c9b6; }
+html[data-game="punchline-duel"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="punchline-duel"] .btn.primary { background: var(--pd-light); color: var(--pd-ink); border-color: var(--pd-light); box-shadow: 0 3px 0 #b88f45; }
+html[data-game="punchline-duel"] .btn.primary:hover:not(:disabled) { background: #fff4d3; filter: none; }
+html[data-game="punchline-duel"] .btn.primary:active:not(:disabled) { box-shadow: none; }
+html[data-game="punchline-duel"] .btn.good { background: var(--pd-mint); color: #10201c; border-color: var(--pd-mint); box-shadow: none; }
+html[data-game="punchline-duel"] .btn.danger { background: #4a1512; color: #ffd9cf; border-color: #ffb3a1; }
+html[data-game="punchline-duel"] .btn.danger:hover:not(:disabled) { background: #641f1a; }
+html[data-game="punchline-duel"] .btn.ghost { background: transparent; border-color: var(--border-soft); }
+html[data-game="punchline-duel"] .btn:is(.small, .tiny) { min-height: 44px; font-size: .95rem; }
+html[data-game="punchline-duel"] .btn.tiny { min-width: 44px; }
+html[data-game="punchline-duel"] .btn.big { border-radius: 12px; font-size: 1.15rem; }
+html[data-game="punchline-duel"] .btn:disabled { opacity: 1; background: #32140f; color: #cdaa99; border-color: #6d3529; border-style: dashed; box-shadow: none; }
+html[data-game="punchline-duel"] .big-sub { font-size: .88rem; font-weight: 500; opacity: 1; }
+html[data-game="punchline-duel"] :is(.icon-btn, .modal-close) { width: 44px; height: 44px; border-radius: 10px; border: 2px solid var(--border-soft); background: #32140f; color: var(--text); font-weight: 700; }
+html[data-game="punchline-duel"] .icon-btn:hover { background: #5c2822; border-color: var(--border); }
+html[data-game="punchline-duel"] .mbar { background: #240d09; border-bottom: 2px solid #6d3529; padding-bottom: 6px; }
+html[data-game="punchline-duel"] .mbar-title h2 { font-size: 1.4rem; font-weight: 400; color: #ffd9f0; }
+html[data-game="punchline-duel"] .strip { padding: 7px 10px 5px; }
+html[data-game="punchline-duel"] .chip { background: #32140f; border: 1px solid #6d3529; border-radius: 8px; min-height: 34px; }
+html[data-game="punchline-duel"] .chip-name { font-weight: 700; }
+html[data-game="punchline-duel"] .chip-score { font-weight: 700; color: var(--pd-light); }
+html[data-game="punchline-duel"] .chip-score:empty { display: none; }
+html[data-game="punchline-duel"] .chip.me { border-color: #e6c9b6; }
+html[data-game="punchline-duel"] .chip.active { transform: none; border-color: #6d3529; }
+html[data-game="punchline-duel"] .chip.active.me { border-color: #e6c9b6; }
+html[data-game="punchline-duel"] .chip.won { background: var(--pd-light); color: var(--pd-ink); border-color: var(--pd-light); }
+html[data-game="punchline-duel"] .chip.won .chip-score { color: var(--pd-ink); }
+html[data-game="punchline-duel"] .chip.gone { opacity: .7; }
+html[data-game="punchline-duel"] .av-sm { font-size: .76rem; }
+html[data-game="punchline-duel"] .strip.many .chip .avatar { width: 24px; height: 24px; font-size: .75rem; }
+html[data-game="punchline-duel"] .avatar { border-radius: 50%; background: #f1dcc0; background: color-mix(in srgb, var(--av) 42%, #fff3e4); color: #231815; font-weight: 700; box-shadow: none; }
+html[data-game="punchline-duel"] .banner { background: #32140f; color: var(--pd-light); font-weight: 700; }
+html[data-game="punchline-duel"] .vote-note { background: #240d09; color: var(--pd-light); font-weight: 700; padding-top: 8px; }
+html[data-game="punchline-duel"] .turn-banner { border: 2px solid var(--pd-mint); border-radius: 14px; background: #240d09; color: #d9fff5; font-weight: 400; box-shadow: 0 0 0 5px #240d09, 0 14px 34px rgba(0, 0, 0, .6); }
+html[data-game="punchline-duel"] .curtain { background: #5c1f2a; }
+html[data-game="punchline-duel"] .curtain-card { border-radius: 12px; }
+html[data-game="punchline-duel"] .curtain-big { font-weight: 400; }
+html[data-game="punchline-duel"] .backdrop { background: rgba(20, 5, 3, .8); }
+html[data-game="punchline-duel"] .modal { background: #2b110d; border: 2px solid #b0705f; border-radius: 14px; box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+html[data-game="punchline-duel"] .modal-title { font-weight: 400; color: #ffd9f0; overflow-wrap: anywhere; line-height: 1.15; }
+html[data-game="punchline-duel"] .modal-foot { border-color: #6d3529; }
+html[data-game="punchline-duel"] .seg { background: #1f0b08; border: 2px solid #8b4a3c; border-radius: 10px; min-height: 48px; }
+html[data-game="punchline-duel"] .seg:hover:not(:disabled) { border-color: #e6c9b6; }
+html[data-game="punchline-duel"] .seg.on { background: var(--pd-light); color: var(--pd-ink); border-color: var(--pd-light); }
+html[data-game="punchline-duel"] .seg.on .seg-sub { color: #4a3528; opacity: 1; }
+html[data-game="punchline-duel"] .seg-main { font-weight: 700; font-size: 1rem; }
+html[data-game="punchline-duel"] .seg-sub { font-size: .84rem; }
+html[data-game="punchline-duel"] .seg:disabled:not(.on) { opacity: .75; }
+html[data-game="punchline-duel"] :is(.field-label, .sub) { font-size: .95rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--dim); }
+html[data-game="punchline-duel"] .sub { font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; color: #ffd9f0; }
+html[data-game="punchline-duel"] .toggle-text small { font-size: .88rem; }
+html[data-game="punchline-duel"] .switch { border-color: #b0705f; }
+html[data-game="punchline-duel"] .toggle input:checked + .switch { background: var(--pd-mint); border-color: var(--pd-mint); }
+html[data-game="punchline-duel"] .toggle input:checked + .switch::after { background: #10201c; }
+html[data-game="punchline-duel"] :is(.panel, .slot, .chat, .toast, .rejoin) { border-radius: 12px; }
+html[data-game="punchline-duel"] .toast { border-left-color: var(--pd-pink); }
+html[data-game="punchline-duel"] .slot { border-left-color: color-mix(in srgb, var(--ink) 55%, #fff3e4); }
+html[data-game="punchline-duel"] .slot.me { border-color: #e6c9b6; }
+html[data-game="punchline-duel"] .ink-dot { background: color-mix(in srgb, var(--ink, #ff8fc8) 55%, #fff3e4); }
+html[data-game="punchline-duel"] .tag { font-size: .84rem; border-radius: 6px; padding: 3px 8px; }
+html[data-game="punchline-duel"] .tag.ok { background: var(--pd-mint); color: #10201c; }
+html[data-game="punchline-duel"] .tag.wait { background: transparent; box-shadow: inset 0 0 0 1px #b0705f; color: var(--dim); }
+html[data-game="punchline-duel"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input) { border-radius: 10px; border-color: #b0705f; }
+html[data-game="punchline-duel"] .tiny-select { min-height: 44px; }
+html[data-game="punchline-duel"] :is(.name-input, .code-input, .seat-name, .game-select, .chat-input, .pd-input):focus { border-color: var(--pd-light); box-shadow: 0 0 0 3px rgba(255, 233, 176, .28); }
+html[data-game="punchline-duel"] .room-code { font-weight: 400; text-shadow: none; color: var(--pd-mint); }
+html[data-game="punchline-duel"] .lobby-actions { background: #240d09; border-color: #6d3529; }
+html[data-game="punchline-duel"] .rules li { margin: 8px 0; }
+html[data-game="punchline-duel"] .rules li::marker { color: var(--pd-pink); }
+html[data-game="punchline-duel"] .spinner { border-color: rgba(255, 233, 176, .2); border-top-color: var(--pd-light); }
+html[data-game="punchline-duel"] .badge-count { background: var(--pd-pink); color: #231815; }
+html[data-game="punchline-duel"] .fold-line { font-size: .95rem; }
+html[data-game="punchline-duel"] .game-name { font-weight: 400; }
+html[data-game="punchline-duel"] .confetti i { background: var(--pd-light) !important; border-radius: 1px !important; }
+html[data-game="punchline-duel"] .confetti i:nth-child(3n) { background: var(--pd-mint) !important; }
+html[data-game="punchline-duel"] .confetti i:nth-child(3n + 1) { background: var(--pd-pink) !important; }
+
+/* ---- marks ---- */
+html[data-game="punchline-duel"] .pd-mark { display: inline-flex; flex: none; width: 1.1em; height: 1.1em; }
+html[data-game="punchline-duel"] .pd-mark svg { width: 100%; height: 100%; display: block; fill: currentColor; }
+html[data-game="punchline-duel"] .pd-mic { display: block; flex: none; }
+html[data-game="punchline-duel"] .pd-mic svg { display: block; width: 100%; height: 100%; }
+html[data-game="punchline-duel"] .pd-cone { position: absolute; pointer-events: none; background: linear-gradient(180deg, rgba(255, 233, 176, .42), rgba(255, 233, 176, .16) 80%, rgba(255, 233, 176, 0)); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); }
+
+/* ---- the screen ---- */
+html[data-game="punchline-duel"] .pd { max-width: 1060px; gap: 8px; }
+html[data-game="punchline-duel"] .pd .pk-head { min-height: 28px; flex-wrap: nowrap; }
+html[data-game="punchline-duel"] .pd .pk-round { font-weight: 700; color: var(--dim); white-space: nowrap; }
+html[data-game="punchline-duel"] .pd .pk-cd { min-width: 84px; }
+html[data-game="punchline-duel"] .pd .pk-cd-bar { height: 8px; border-radius: 4px; background: #1f0b08; box-shadow: inset 0 0 0 1px #6d3529; }
+html[data-game="punchline-duel"] .pd .pk-cd-fill { background: var(--pd-light); border-radius: 4px; }
+html[data-game="punchline-duel"] .pd .pk-cd-text { font-weight: 700; color: var(--pd-light); }
+html[data-game="punchline-duel"] .pd .pk-cd.low .pk-cd-fill { background: #ff9d86; }
+html[data-game="punchline-duel"] .pd .pk-cd.low .pk-cd-text { color: #ffb3a1; animation: none; }
+html[data-game="punchline-duel"] .pd-sign { text-align: center; padding: 8px 14px 10px; border: 2px solid var(--pd-pink); border-radius: 14px; background: rgba(31, 10, 8, .86); box-shadow: 0 0 14px rgba(255, 143, 200, .28), inset 0 0 14px rgba(255, 143, 200, .14); }
+html[data-game="punchline-duel"] .pd-sign small { display: block; color: var(--dim); font-size: .88rem; font-weight: 500; }
+html[data-game="punchline-duel"] .pd-sign-main { margin: 2px 0; font-family: var(--font-display); font-weight: 400; color: #ffd9f0; line-height: 1.14; text-wrap: balance; overflow-wrap: break-word; text-shadow: 0 0 10px rgba(255, 143, 200, .55); font-size: min(clamp(1.4rem, 1.05rem + 1.8vw, 2.3rem), calc(min(88vw, 640px) / var(--long, 1) * 1.6)); }
+html[data-game="punchline-duel"] .pd-sign.long .pd-sign-main { font-size: min(clamp(1.22rem, .95rem + 1.5vw, 2rem), calc(min(88vw, 640px) / var(--long, 1) * 1.6)); }
+html[data-game="punchline-duel"] .pd-wait { margin: 0; text-align: center; color: var(--dim); font-weight: 500; text-wrap: balance; }
+
+/* ---- writing ---- */
+html[data-game="punchline-duel"] .pd-steps { display: flex; justify-content: center; gap: 6px; }
+html[data-game="punchline-duel"] .pd-steps i { width: 34px; height: 6px; border-radius: 3px; background: #1f0b08; box-shadow: inset 0 0 0 1px #b0705f; }
+html[data-game="punchline-duel"] .pd-steps i.now { background: var(--pd-light); box-shadow: none; }
+html[data-game="punchline-duel"] .pd-steps i.done { background: var(--pd-mint); box-shadow: none; }
+html[data-game="punchline-duel"] .pd-entry { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+html[data-game="punchline-duel"] .pd-entry-box { position: relative; }
+html[data-game="punchline-duel"] .pd-input { display: block; width: 100%; min-height: 92px; padding: 14px 16px 26px; border: 3px solid #d9b98a; border-radius: 6px; background: var(--pd-card); color: var(--pd-ink); font: 700 1.25rem/1.25 var(--font); resize: none; user-select: text; }
+html[data-game="punchline-duel"] .pd-input::placeholder { color: #7a6253; }
+html[data-game="punchline-duel"] .pd-input:focus { outline: none; }
+html[data-game="punchline-duel"] .pd-count-left { position: absolute; right: 12px; bottom: 7px; font-size: .88rem; font-weight: 700; color: #6b5345; font-variant-numeric: tabular-nums; }
+html[data-game="punchline-duel"] .pd-count-left.low { color: #a3261a; }
+html[data-game="punchline-duel"] .pd-entry-row { display: flex; gap: 10px; }
+html[data-game="punchline-duel"] .pd-send { flex: 1; font-size: 1.1rem; }
+html[data-game="punchline-duel"] .pd-sheet { position: fixed; z-index: 30; left: 0; right: 0; top: var(--pd-top, 0); height: var(--pd-h, 100%); max-width: none; margin: 0; padding: 8px 12px; display: flex; flex-direction: column; background-color: #2b110d; background-image: linear-gradient(rgba(24, 7, 5, .6), rgba(24, 7, 5, .6)), var(--pd-brick); overflow: hidden; }
+html[data-game="punchline-duel"] .pd-sheet .pk-foot, html[data-game="punchline-duel"] .pd-sheet .pd-wait, html[data-game="punchline-duel"] .pd-sheet .pd-steps { display: none; }
+html[data-game="punchline-duel"] .pd-sheet .pk-prompt-wrap { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+html[data-game="punchline-duel"] .pd-sheet .pk-body { flex: 1 0 auto; }
+html[data-game="punchline-duel"] .pd-sheet .pd-sign { padding: 5px 10px 6px; }
+html[data-game="punchline-duel"] .pd-lineup { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+html[data-game="punchline-duel"] .pd-seat { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; max-width: 100%; padding: 3px 10px 3px 4px; border-radius: 8px; border: 1px dashed #b0705f; background: #32140f; color: var(--dim); font-size: .95rem; }
+html[data-game="punchline-duel"] .pd-seat.done { border: 1px solid var(--pd-mint); color: var(--text); }
+html[data-game="punchline-duel"] .pd-seat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+html[data-game="punchline-duel"] .pd-seat-mark { font-weight: 700; color: var(--pd-light); }
+html[data-game="punchline-duel"] .pd-seat.done .pd-seat-mark { color: var(--pd-mint); }
+
+/* The empty stage under the writing desk: a microphone waiting in its light. */
+html[data-game="punchline-duel"] .pd-empty { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; justify-content: center; align-items: flex-end; }
+html[data-game="punchline-duel"] .pd-empty .pd-cone { top: 0; bottom: 0; left: 50%; width: min(340px, 86%); transform: translateX(-50%); opacity: .75; }
+html[data-game="punchline-duel"] .pd-empty .pd-mic { position: relative; width: 48px; height: min(82%, 260px); }
+html[data-game="punchline-duel"] .pd-sheet .pd-empty { display: none; }
+
+/* ---- the stage ---- */
+html[data-game="punchline-duel"] .pd .pk-body:has(> .pd-stage) { overflow: visible; padding: 0; }
+html[data-game="punchline-duel"] .pd .pk-prompt-wrap { position: relative; z-index: 2; }
+html[data-game="punchline-duel"] .pd-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="punchline-duel"] .pd-verdict { position: relative; flex: none; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; container-type: inline-size; }
+html[data-game="punchline-duel"] .pd-verdict-main { font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; line-height: 1.1; color: var(--pd-light); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="punchline-duel"] .pd-verdict-sub { font-size: .88rem; line-height: 1.15; color: var(--text); text-wrap: balance; }
+html[data-game="punchline-duel"] .pd-sweep { display: none; }
+html[data-game="punchline-duel"] .swept .pd-sweep { display: block; max-width: 100%; font-family: var(--font-display); font-size: min(2.1rem, 11cqi); line-height: 1; letter-spacing: .08em; padding-left: .08em; color: #d9fff5; text-shadow: 0 0 6px var(--pd-mint), 0 0 16px var(--pd-mint); animation: punchline-duel-tube 1.3s ease-out both; }
+html[data-game="punchline-duel"] .swept .pd-verdict-main { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes punchline-duel-tube { 0% { opacity: .15; } 22% { opacity: .75; } 42% { opacity: .35; } 100% { opacity: 1; } }
+html[data-game="punchline-duel"] .pd-sides { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+html[data-game="punchline-duel"] .pd-sides > .pd-mic { position: absolute; left: 50%; bottom: 0; width: 26px; height: min(46%, 150px); transform: translateX(-50%); z-index: 2; pointer-events: none; }
+html[data-game="punchline-duel"] .pd-side { --pd-c: var(--pd-mint); position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+html[data-game="punchline-duel"] .pd-side.s1 { --pd-c: var(--pd-pink); }
+html[data-game="punchline-duel"] .pd-side > .pd-cone { inset: -120px -8px 40px; opacity: 0; transition: opacity .5s; }
+html[data-game="punchline-duel"] .pd-side.lit > .pd-cone { opacity: 1; }
+html[data-game="punchline-duel"] .pd-paper { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 10px; border-radius: 5px; background: var(--pd-card); color: var(--pd-ink); box-shadow: 0 6px 14px rgba(20, 5, 3, .5); transform: rotate(-.8deg); transition: transform .3s; }
+html[data-game="punchline-duel"] .pd-side.s1 .pd-paper { transform: rotate(.8deg); }
+html[data-game="punchline-duel"] .pd-paper::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #1a0705; opacity: .8; transition: opacity .45s; pointer-events: none; }
+html[data-game="punchline-duel"] .pd-side.lit .pd-paper::after { opacity: 0; }
+html[data-game="punchline-duel"] .pd-side.lose .pd-paper::after { opacity: .14; }
+html[data-game="punchline-duel"] .pd-side.win .pd-paper { box-shadow: 0 0 0 4px var(--pd-c), 0 6px 14px rgba(20, 5, 3, .5); }
+html[data-game="punchline-duel"] .pd-paper > .pd-mark { font-size: 1.15rem; color: #0c6b58; align-self: flex-start; }
+html[data-game="punchline-duel"] .pd-side.s1 .pd-paper > .pd-mark { color: #b01e6c; align-self: flex-end; }
+html[data-game="punchline-duel"] .pd-ans { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+html[data-game="punchline-duel"] .pd-ans-t { display: block; width: 100%; text-align: center; font-weight: 700; line-height: 1.18; hyphens: none; }
+html[data-game="punchline-duel"] .pd-side.none .pd-ans-t { font-weight: 500; font-style: italic; color: #6b5345; }
+html[data-game="punchline-duel"] .pd-mine { display: none; position: absolute; top: 7px; right: 8px; padding: 1px 7px; border-radius: 4px; background: var(--pd-ink); color: #fffaf0; font-size: .78rem; font-weight: 700; }
+html[data-game="punchline-duel"] .pd-side.s1 .pd-mine { right: auto; left: 8px; }
+html[data-game="punchline-duel"] .pd-side.mine .pd-mine { display: block; }
+html[data-game="punchline-duel"] .pd-side:not(.told, .named) .pd-info { align-items: center; justify-content: center; padding-bottom: 62px; }
+html[data-game="punchline-duel"] .pd-side:not(.told, .named) :is(.pd-share, .rv-bar, .pd-votes) { display: none; }
+html[data-game="punchline-duel"] .pd-side.named:not(.told) .rv-bar { visibility: hidden; }
+html[data-game="punchline-duel"] .pd-slot { position: relative; flex: none; height: 116px; }
+html[data-game="punchline-duel"] .pd-info { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 5px; padding: 8px 8px; border-radius: 10px; background: rgba(31, 10, 8, .9); border: 2px solid transparent; }
+html[data-game="punchline-duel"] .pd-side.win .pd-info { border-color: var(--pd-c); }
+html[data-game="punchline-duel"] .rv-credit { display: flex; align-items: center; gap: 7px; min-height: 26px; min-width: 0; }
+html[data-game="punchline-duel"] .rv-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: .92rem; }
+html[data-game="punchline-duel"] .rv-credit.secret .rv-names { color: var(--dim); letter-spacing: .15em; }
+html[data-game="punchline-duel"] .pd-share { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; height: 28px; opacity: 0; transition: opacity .3s; }
+html[data-game="punchline-duel"] .pd-side.told .pd-share, html[data-game="punchline-duel"] .pd-side.named .pd-share { opacity: 1; }
+html[data-game="punchline-duel"] .pd-pct { font-family: var(--font-display); font-weight: 400; font-size: 1.6rem; line-height: 28px; color: var(--pd-c); }
+html[data-game="punchline-duel"] .pd-pts { font-weight: 700; font-size: 1rem; color: var(--pd-light); margin-left: auto; white-space: nowrap; }
+html[data-game="punchline-duel"] .rv-bar { display: block; height: 10px; border-radius: 5px; background: #4a1f1a; overflow: hidden; }
+html[data-game="punchline-duel"] .rv-bar i { display: block; height: 100%; border-radius: 5px; background: var(--pd-c, var(--pd-mint)); transform: scaleX(var(--share, 0)); transform-origin: left; transition: transform .9s cubic-bezier(.2, .9, .3, 1); }
+html[data-game="punchline-duel"] .pd-side.s1 .rv-bar i { background: repeating-linear-gradient(115deg, var(--pd-pink) 0 7px, #d9609f 7px 10px); }
+html[data-game="punchline-duel"] .pd-votes { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 22px; font-size: .9rem; white-space: nowrap; }
+html[data-game="punchline-duel"] .pd-crowd-n { font-size: .84rem; color: var(--dim); }
+html[data-game="punchline-duel"] .rv-voters { display: inline-flex; align-items: center; min-width: 0; }
+html[data-game="punchline-duel"] .rv-voters .avatar { width: 20px; height: 20px; font-size: .7rem; margin-left: -5px; box-shadow: 0 0 0 1px #1f0a08; }
+html[data-game="punchline-duel"] .rv-more { margin-left: 3px; font-size: .8rem; font-weight: 700; color: var(--dim); }
+html[data-game="punchline-duel"] .pd-call { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; z-index: 1; display: none; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; background: var(--pd-c); color: #17110f; font-weight: 700; font-size: 1.08rem; }
+html[data-game="punchline-duel"] .pd-side.can .pd-call { display: flex; }
+html[data-game="punchline-duel"] .pd-hit { position: absolute; inset: 0; z-index: 1; border: 0; padding: 0; background: none; border-radius: 10px; }
+html[data-game="punchline-duel"] .pd-side.can:hover .pd-paper { transform: translateY(-3px); }
+html[data-game="punchline-duel"] .pd-side.can:active .pd-paper { transform: scale(.98); }
+html[data-game="punchline-duel"] .pd-stage:has(.can) .pd-mic { height: min(40%, 130px); }
+
+/* ---- the final ---- */
+html[data-game="punchline-duel"] .pd-picks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html[data-game="punchline-duel"] .pd-pick { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; text-align: left; border: 3px solid transparent; border-radius: 6px; background: var(--pd-card); color: var(--pd-ink); font-weight: 700; line-height: 1.2; }
+html[data-game="punchline-duel"] .pd-pick.on { border-color: var(--pd-mint); background: #dffbf3; }
+html[data-game="punchline-duel"] .pd-pick:disabled { cursor: default; }
+html[data-game="punchline-duel"] .pd-pick.own { background: #e9dcc6; font-weight: 500; }
+html[data-game="punchline-duel"] .pd-letter { flex: none; width: 1.5em; font-family: var(--font-display); font-weight: 400; font-size: 1.15rem; color: #8a2f6a; }
+html[data-game="punchline-duel"] .pd-pick-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html[data-game="punchline-duel"] .pd-pick-s { flex: none; font-size: .9rem; }
+html[data-game="punchline-duel"] .pd-pick.on .pd-pick-s { width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background: #0c6b58; color: #fff; }
+html[data-game="punchline-duel"] :is(.pd-chart, .pd-scores) { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+html[data-game="punchline-duel"] .pd-line { display: grid; grid-template-columns: 1.7em minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; padding: 8px 12px 8px 6px; border-radius: 8px; background: rgba(31, 10, 8, .92); border: 2px solid transparent; animation: punchline-duel-drop .35s ease-out both; }
+@keyframes punchline-duel-drop { from { opacity: 0; transform: translateY(-14px); } }
+html[data-game="punchline-duel"] .pd-line.first { background: var(--pd-card); color: var(--pd-ink); border-color: var(--pd-light); }
+html[data-game="punchline-duel"] .pd-rank { font-family: var(--font-display); font-size: 1.25rem; text-align: center; color: var(--pd-light); }
+html[data-game="punchline-duel"] .pd-line.first .pd-rank { color: #8a2f6a; }
+html[data-game="punchline-duel"] .pd-line-t { font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+html[data-game="punchline-duel"] .pd-line.first .pd-line-t { font-size: 1.15rem; }
+html[data-game="punchline-duel"] .pd-line-pts { font-weight: 700; color: var(--pd-light); }
+html[data-game="punchline-duel"] .pd-line.first .pd-line-pts { color: #8a2f6a; }
+html[data-game="punchline-duel"] .pd-line-by { grid-column: 2 / 4; display: flex; align-items: center; gap: 7px; font-size: .9rem; white-space: nowrap; }
+html[data-game="punchline-duel"] .pd-line-by .avatar { width: 22px; height: 22px; }
+html[data-game="punchline-duel"] .pd-line-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+html[data-game="punchline-duel"] .pd-line-by .rv-bar { flex: 1; min-width: 40px; height: 8px; }
+html[data-game="punchline-duel"] .pd-line.first .rv-bar { background: #dcc9a8; }
+html[data-game="punchline-duel"] .pd-line.first .rv-bar i { background: #8a2f6a; }
+html[data-game="punchline-duel"] .pd-score { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 4px 14px 4px 6px; border-radius: 8px; background: rgba(31, 10, 8, .88); border: 1px solid transparent; }
+html[data-game="punchline-duel"] .pd-score.me { border-color: #e6c9b6; }
+html[data-game="punchline-duel"] .pd-score.first { background: var(--pd-light); color: var(--pd-ink); }
+html[data-game="punchline-duel"] .pd-score.first .pd-rank { color: var(--pd-ink); }
+html[data-game="punchline-duel"] .pd-score .pd-rank { width: 1.5em; flex: none; }
+html[data-game="punchline-duel"] .pd-score-tag { flex: none; margin: 0 auto 0 -3px; font-size: .88rem; }
+html[data-game="punchline-duel"] .pd-score-tag::before { content: '('; }
+html[data-game="punchline-duel"] .pd-score-tag::after { content: ')'; }
+html[data-game="punchline-duel"] .pd-score-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+html[data-game="punchline-duel"] .pd-score-n { margin-left: auto; font-variant-numeric: tabular-nums; }
+html[data-game="punchline-duel"] .pd-score.left { color: var(--dim); }
+html[data-game="punchline-duel"] .pd-crowd { margin: 8px 0 0; text-align: center; color: var(--dim); font-size: .92rem; }
+
+/* ---- start screen ---- */
+html[data-game="punchline-duel"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 12px; }
+html[data-game="punchline-duel"] .gamepage-blurb { text-align: center; font-weight: 500; text-wrap: balance; }
+html[data-game="punchline-duel"] :is(.pd-scores, .pd-chart) .avatar { box-shadow: 0 0 0 1.5px rgba(36, 13, 9, .55); }
+html[data-game="punchline-duel"] .pd-hero-art { position: relative; height: 290px; overflow: hidden; border-radius: 12px; border: 2px solid #6d3529; background: radial-gradient(ellipse at 50% 35%, transparent 30%, rgba(20, 6, 4, .55)), var(--pd-brick); display: flex; flex-direction: column; align-items: center; }
+html[data-game="punchline-duel"] .pd-hero-art > .pd-cone { top: 0; bottom: 0; width: 50%; }
+html[data-game="punchline-duel"] .pd-hero-art > .pd-cone.l { left: 1%; }
+html[data-game="punchline-duel"] .pd-hero-art > .pd-cone.r { right: 1%; }
+html[data-game="punchline-duel"] .pd-hero-sign { position: relative; margin-top: 16px; text-align: center; font-family: var(--font-display); line-height: .98; }
+html[data-game="punchline-duel"] .pd-hero-sign b { display: block; font-weight: 400; font-size: clamp(2.9rem, 15vw, 4.3rem); }
+html[data-game="punchline-duel"] .pd-hero-sign .a { color: #d9fff5; text-shadow: 0 0 7px var(--pd-mint), 0 0 20px rgba(95, 242, 208, .75), 0 2px 3px #1a0705; }
+html[data-game="punchline-duel"] .pd-hero-sign .b { color: #ffe6f4; text-shadow: 0 0 7px var(--pd-pink), 0 0 20px rgba(255, 143, 200, .75), 0 2px 3px #1a0705; }
+html[data-game="punchline-duel"] .pd-hero-sign small { display: inline-block; margin-top: 8px; padding: 3px 12px; border-radius: 6px; background: #240d09; color: var(--pd-light); font-size: 1.05rem; }
+html[data-game="punchline-duel"] .pd-hero-floor { position: absolute; left: 12px; right: 12px; bottom: 0; height: 104px; display: flex; align-items: flex-start; justify-content: center; gap: 10px; }
+html[data-game="punchline-duel"] .pd-hero-floor .pd-mic { width: 40px; height: 140px; margin-top: -14px; }
+html[data-game="punchline-duel"] .pd-hero-card { flex: 1; max-width: 190px; min-height: 74px; display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 9px; border-radius: 4px; background: var(--pd-card); color: var(--pd-ink); transform: rotate(-2deg); box-shadow: 0 5px 12px rgba(20, 5, 3, .5); font-size: .98rem; line-height: 1.2; text-align: center; }
+html[data-game="punchline-duel"] .pd-hero-card b { font-weight: 700; }
+html[data-game="punchline-duel"] .pd-hero-card.c1 { transform: rotate(2deg); }
+html[data-game="punchline-duel"] .pd-hero-card .pd-mark { color: #0c6b58; font-size: .95rem; }
+html[data-game="punchline-duel"] .pd-hero-card.c1 .pd-mark { color: #b01e6c; align-self: flex-end; }
+html[data-game="punchline-duel"] .pd-hero-guide { margin-top: 12px; display: flex; justify-content: center; }
+html[data-game="punchline-duel"] .pd-guide { width: 100%; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 14px; border-radius: 12px; background: #32140f; border: 2px solid var(--pd-mint); }
+html[data-game="punchline-duel"] .pd-guide h3 { font-size: 1.3rem; color: #d9fff5; }
+html[data-game="punchline-duel"] .pd-guide p { margin: 4px 0 0; line-height: 1.4; }
+html[data-game="punchline-duel"] .pd-guide-text { min-height: 7.2em; }
+html[data-game="punchline-duel"] .pd-guide-art { display: flex; align-items: center; justify-content: center; height: 88px; }
+html[data-game="punchline-duel"] .pd-guide-art .pd-mic { width: 30px; height: 88px; }
+html[data-game="punchline-duel"] .pd-guide-card { width: 72px; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--pd-card); border-radius: 4px; transform: rotate(-4deg); }
+html[data-game="punchline-duel"] .pd-guide-card i { height: 4px; border-radius: 2px; background: #8a7566; }
+html[data-game="punchline-duel"] .pd-guide-card i:last-child { width: 55%; }
+html[data-game="punchline-duel"] .pd-guide-duo { display: flex; align-items: center; gap: 5px; }
+html[data-game="punchline-duel"] .pd-guide-duo .pd-mark { font-size: 1.8rem; color: var(--pd-mint); }
+html[data-game="punchline-duel"] .pd-guide-duo .pd-mark.m1 { color: var(--pd-pink); }
+html[data-game="punchline-duel"] .pd-guide-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+html[data-game="punchline-duel"] .pd-guide-count { margin-right: auto; color: var(--dim); font-size: .92rem; }
+
+/* ---- the poster ---- */
+html[data-game="punchline-duel"] .modal.results { width: min(560px, 100%); }
+html[data-game="punchline-duel"] .pd-poster { display: flex; flex-direction: column; gap: 12px; }
+html[data-game="punchline-duel"] .pd-poster-top { padding: 14px 14px 12px; text-align: center; border-radius: 4px; color: var(--pd-ink); background: linear-gradient(135deg, transparent 49.5%, rgba(35, 24, 21, .05) 50%) , var(--pd-card); border-top: 8px solid var(--pd-pink); border-bottom: 8px solid var(--pd-mint); }
+html[data-game="punchline-duel"] .pd-poster-top > small { font-size: .88rem; font-weight: 700; color: #6b5345; }
+html[data-game="punchline-duel"] .pd-poster-title { display: block; font-family: var(--font-display); font-weight: 400; font-size: clamp(1.7rem, 8vw, 2.3rem); line-height: 1.05; color: #8a2f6a; }
+html[data-game="punchline-duel"] .pd-poster-prompt { margin: 8px 0 0; font-weight: 500; text-wrap: balance; }
+html[data-game="punchline-duel"] .pd-poster-line { display: block; margin: 6px 0 8px; font-weight: 700; line-height: 1.15; text-wrap: balance; overflow-wrap: anywhere; font-size: min(calc(2rem - var(--len, 20) * .013rem), calc(min(76vw, 470px) / var(--long, 1) * 1.55)); }
+html[data-game="punchline-duel"] .pd-poster-by { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
+html[data-game="punchline-duel"] .pd-poster-by > span:nth-child(2) { font-weight: 700; }
+html[data-game="punchline-duel"] .pd-poster-by b { font-weight: 500; }
+html[data-game="punchline-duel"] .pd-poster .pd-scores { gap: 5px; }
+
+@media (min-width: 700px) {
+  html[data-game="punchline-duel"] .pd .pk-prompt-wrap { width: 100%; }
+  html[data-game="punchline-duel"] .pd-picks { grid-template-columns: 1fr 1fr; }
+  html[data-game="punchline-duel"] .pd .pd-scores { width: 100%; max-width: 620px; margin: 0 auto; }
+  html[data-game="punchline-duel"] .pd .pd-chart { width: 100%; max-width: 820px; margin: 0 auto; }
+}
+@media (min-width: 700px) and (min-height: 521px) {
+  html[data-game="punchline-duel"] .pd { padding: 12px 24px 20px; gap: 14px; }
+  html[data-game="punchline-duel"] .pd-sides { gap: 56px; width: 100%; max-width: 920px; margin: 0 auto; max-height: 430px; }
+  html[data-game="punchline-duel"] .pd-sides > .pd-mic { width: 44px; height: 230px; }
+  html[data-game="punchline-duel"] .pd-stage:has(.can) .pd-mic { height: 230px; }
+  html[data-game="punchline-duel"] .pd-verdict { height: 68px; }
+  html[data-game="punchline-duel"] .pd-verdict-main { font-size: 1.9rem; }
+  html[data-game="punchline-duel"] .pd-verdict-sub { font-size: 1rem; }
+  html[data-game="punchline-duel"] .swept .pd-sweep { font-size: 2.8rem; }
+  html[data-game="punchline-duel"] .pd-slot { height: 132px; }
+  html[data-game="punchline-duel"] .pd-info { padding: 12px 16px; gap: 7px; }
+  html[data-game="punchline-duel"] .pd-paper { padding: 14px 18px 18px; }
+  html[data-game="punchline-duel"] .pd-input { min-height: 120px; font-size: 1.6rem; }
+  html[data-game="punchline-duel"] .pd-sign { padding: 14px 20px 18px; }
+  html[data-game="punchline-duel"] .pd .pk-foot { width: 100%; max-width: 420px; margin: 0 auto; }
+  html[data-game="punchline-duel"] .pd-hero-art { height: 320px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="punchline-duel"] .mbar { border: 0; }
+  html[data-game="punchline-duel"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="punchline-duel"] .pd .pd-scores { gap: 4px; }
+  html[data-game="punchline-duel"] .pd .pd-scores > li { min-height: 0; padding-top: 3px; padding-bottom: 3px; }
+  html[data-game="punchline-duel"] .pd { max-width: 1060px; gap: 4px 12px; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); padding-bottom: 8px; }
+  html[data-game="punchline-duel"] .pd .pk-prompt-wrap { display: flex; flex-direction: column; justify-content: center; }
+  html[data-game="punchline-duel"] .pd .pk-cd { min-width: 64px; }
+  html[data-game="punchline-duel"] .pd .pk-round { font-size: .88rem; }
+  html[data-game="punchline-duel"] .pd-empty { display: none; }
+  html[data-game="punchline-duel"] .pd-side > .pd-cone { top: -44px; }
+  html[data-game="punchline-duel"] .pd-verdict { height: 40px; }
+  html[data-game="punchline-duel"] .pd-verdict-main { font-size: 1.15rem; }
+  html[data-game="punchline-duel"] .pd-verdict-sub { font-size: .84rem; }
+  html[data-game="punchline-duel"] .swept .pd-sweep { font-size: 1.5rem; }
+  html[data-game="punchline-duel"] .pd-slot { height: 104px; }
+  html[data-game="punchline-duel"] .pd-info { gap: 2px; padding: 5px 10px; }
+  html[data-game="punchline-duel"] .pd-sign-main { font-size: min(1.45rem, calc(230px / var(--long, 1) * 1.6)); }
+  html[data-game="punchline-duel"] .pd-sign.long .pd-sign-main { font-size: min(1.25rem, calc(230px / var(--long, 1) * 1.6)); }
+  html[data-game="punchline-duel"] .pd-sheet { display: flex; gap: 5px; padding: 4px 10px; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-sign small { display: none; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-sign { border: 0; box-shadow: none; padding: 0 6px; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-sign-main { font-size: 1.05rem; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-entry { max-width: none; flex-direction: row; align-items: stretch; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-entry-box { flex: 1; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-entry-row { flex: none; flex-direction: column; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-entry-row .ghost { display: none; }
+  html[data-game="punchline-duel"] .pd-sheet .pd-input { min-height: 56px; padding: 6px 40px 6px 10px; font-size: 1.05rem; }
+  html[data-game="punchline-duel"] .pd-hero-art { height: 220px; }
+  html[data-game="punchline-duel"] .pd-hero-sign b { display: inline-block; font-size: 3.2rem; margin: 0 6px; }
+  html[data-game="punchline-duel"] .pd-hero-sign small { display: table; margin: 4px auto 0; }
+  html[data-game="punchline-duel"] .pd-poster { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  html[data-game="punchline-duel"] .modal.results { width: min(700px, 100%); }
+  html[data-game="punchline-duel"] .results .modal-head { padding: 6px 14px 2px; }
+  html[data-game="punchline-duel"] .results .result-text { font-size: 1rem; margin: 0 0 5px; }
+  html[data-game="punchline-duel"] .pd-poster-top { padding: 6px 10px 7px; border-width: 5px 0; }
+  html[data-game="punchline-duel"] .pd-poster-top > small { display: none; }
+  html[data-game="punchline-duel"] .pd-poster-title { font-size: 1.35rem; }
+  html[data-game="punchline-duel"] .pd-poster-prompt { margin: 3px 0 0; font-size: .92rem; line-height: 1.2; }
+  html[data-game="punchline-duel"] .pd-poster-line { margin: 4px 0 5px; font-size: min(calc(1.55rem - var(--len, 20) * .008rem), calc(300px / var(--long, 1) * 1.55)); }
+  html[data-game="punchline-duel"] .pd-poster-by { font-size: .92rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="punchline-duel"] :is(.swept .pd-sweep, .pd-line) { animation: none; }
+  html[data-game="punchline-duel"] :is(.pd-cone, .pd-paper, .pd-paper::after, .rv-bar i, .pd-share) { transition: none; }
+  html[data-game="punchline-duel"] .pd-side.can:hover .pd-paper { transform: none; }
+}
