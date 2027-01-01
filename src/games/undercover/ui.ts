@@ -24,6 +24,7 @@ import { clockText, placeName } from './words';
 
 const PHASE: Record<UCPub['phase'], string> = { reveal: 'Tickets', set: 'All set', talk: 'Questions', vote: 'Vote', final: 'Last vote', result: 'Result', over: 'Last stop' };
 const LAST_CALL_S = 30;
+const NOTE_MS = 15_000;
 
 /** What this player has started but not finished: choosing somebody, or a place. `by` null = the shared phone asks who. */
 type Pending = { kind: 'ask' | 'accuse' | 'name' | 'look'; by: Seat | null };
@@ -51,6 +52,7 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
   let guideEl: HTMLElement | null = null;
   let pending: Pending | null = null;
   let message = '';
+  let sayTimer: ReturnType<typeof setTimeout> | null = null;
   let idea = Math.floor(Math.random() * QUESTIONS.length);
   let show: { round: number; view: RoundShow } | null = null;
   let phaseKey = '';
@@ -63,6 +65,9 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
 
   scr.countdown.onLow = () => play('tock');
   let warned = false;
+  /** The note about a failed vote makes room for the board again after a while. */
+  let noteTimer: ReturnType<typeof setTimeout> | null = null;
+  let noteOld = false;
   const ticker = setInterval(() => {
     const p = last?.view.pub;
     if (!p) return;
@@ -78,6 +83,12 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
 
   const rerender = (): void => {
     if (last) render(last.view, last.viewer, last.canAct);
+  };
+  const say = (text: string): void => {
+    message = text;
+    if (sayTimer) clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => ((message = ''), rerender()), 7000);
+    rerender();
   };
   const begin = (p: Pending | null): void => {
     pending = p;
@@ -120,6 +131,9 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
       case 'set':
         return flaps.set('All aboard');
       case 'talk':
+        noteOld = false;
+        if (noteTimer) clearTimeout(noteTimer);
+        noteTimer = setTimeout(() => ((noteOld = true), rerender()), NOTE_MS);
         return play(from === 'vote' ? 'tock' : 'chime');
       case 'vote':
         play('halt');
@@ -194,10 +208,10 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
     return h(
       'ul',
       { class: 'uc-how' },
-      h('li', { text: p.spyCount === 1 ? 'One ticket is blank. Whoever has it is the spy.' : `${p.spyCount} tickets are blank. Their owners are the spies.` }),
-      h('li', { text: 'Take turns to ask each other about the place. Whoever is asked asks next.' }),
-      h('li', { text: 'Think you know the spy? Accuse them, and the clock stops for a vote.' }),
-      h('li', { text: 'The spy can name the place at any time while the clock runs.' }),
+      h('li', { text: p.spyCount === 1 ? 'One ticket is blank: its owner is the spy.' : `${p.spyCount} tickets are blank: their owners are the spies.` }),
+      h('li', { text: 'Ask each other about the place. Whoever is asked asks next.' }),
+      h('li', { text: 'Accuse a suspect, and the clock stops for a vote.' }),
+      h('li', { text: 'The spy can name the place while the clock runs.' }),
     );
   }
 
@@ -232,27 +246,29 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
 
   function renderAsk(p: UCPub, viewer: Seat | null, shared: boolean): void {
     const mine = viewer === p.ask.by;
-    const take = !shared && viewer !== null && !mine && idle;
-    const key = `${p.ask.n}:${mine}:${shared}:${take}:${idea}:${pending?.kind === 'ask'}`;
+    const canTake = !shared && viewer !== null && !mine && idle;
+    const key = `${p.ask.n}:${mine}:${shared}:${canTake}:${idea}`;
     if (keys.a === key) return;
     keys.a = key;
     askBox.classList.toggle('mine', mine || shared);
-    const tip = h('button', { class: 'uc-idea', attrs: { type: 'button', 'aria-label': 'Another question' }, on: { click: () => ((idea = (idea + 1) % QUESTIONS.length), rerender()) } }, h('span', { text: `"${QUESTIONS[idea]}"` }), h('i', { text: '↻', attrs: { 'aria-hidden': 'true' } }));
+    const line = mine ? 'Your turn to ask' : `${name(p.ask.by)} asks`;
+    const choose = h('button', { class: 'btn small primary', text: shared ? 'Who is asked?' : 'Choose who', attrs: { type: 'button' }, on: { click: () => begin({ kind: 'ask', by: p.ask.by }) } });
+    const take = h('button', { class: 'btn small', text: 'I will ask', attrs: { type: 'button' }, on: { click: () => act({ t: 'take' }) } });
     askBox.replaceChildren(
       avatar(name(p.ask.by), p.ask.by, 'sm'),
-      h('p', { class: 'uc-ask-who' }, h('b', { text: mine ? 'Your turn to ask' : `${name(p.ask.by)} asks` }), mine || shared ? null : h('small', { text: 'Whoever is asked asks next' })),
-      ...(mine || shared
-        ? [h('button', { class: 'btn small primary', text: shared ? 'Who is asked?' : 'Choose who', attrs: { type: 'button' }, on: { click: () => begin(pending?.kind === 'ask' ? null : { kind: 'ask', by: p.ask.by }) } }), tip]
-        : take
-          ? [h('button', { class: 'btn small', text: 'I will ask', attrs: { type: 'button' }, on: { click: () => act({ t: 'take' }) } })]
-          : []),
+      mine || shared
+        ? h('button', { class: 'uc-ask-who', attrs: { type: 'button', title: 'Another question' }, on: { click: () => ((idea = (idea + 1) % QUESTIONS.length), rerender()) } }, h('b', { text: line }), h('small', { text: `"${QUESTIONS[idea]}" ` }, h('i', { text: '↻', attrs: { role: 'img', 'aria-label': 'Another question' } })))
+        : h('p', { class: 'uc-ask-who' }, h('b', { text: line }), h('small', { text: 'Whoever is asked asks next' })),
+      ...(mine || shared ? [choose] : canTake ? [take] : []),
     );
   }
 
   function renderTalk(p: UCPub, priv: UCPriv | null, viewer: Seat | null, shared: boolean): void {
     renderAsk(p, viewer, shared);
+    // While somebody is being chosen, the space belongs to the choice.
+    askBox.hidden = pending !== null;
     put('p', 'talk', () => [viewer !== null ? ticket.el : shared ? null : title('You are watching', 'The place stays secret until the round ends.'), askBox]);
-    const lv = p.lastVote;
+    const lv = noteOld ? null : p.lastVote;
     const call = warned;
     const info = (): Child[] => [
       message ? h('p', { class: 'uc-message', text: message, attrs: { role: 'status' } }) : null,
@@ -297,19 +313,17 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
     const by = pd.by;
     if (pd.kind === 'name') {
       board.sync('pick', null);
-      put('b', `name:${by}:${message}:${call}`, () => [...info().slice(0, 1), h('p', { class: 'uc-hint strong', text: 'Spy: name the place and the round ends. Right, and you win it. Wrong, and the others do.' }), board.el]);
+      put('b', `name:${by}:${message}:${call}`, () => [...info().slice(0, 1), h('p', { class: 'uc-hint strong', text: 'For the spy: this ends the round. Right, and you win it. Wrong, and the others do.' }), board.el]);
       const go = (): void => {
         const loc = board.choice;
         if (loc === null) return;
         if (!shared && !priv?.spy) {
           begin(null);
-          message = 'Only a blank ticket can name the place. Yours is real, so nothing was sent.';
-          return rerender();
+          return say('Only a blank ticket can name the place. Yours is real, so nothing was sent.');
         }
         act({ t: 'guess', loc }, by);
         if (shared && last?.view.pub.phase === 'talk') {
-          message = `Nothing happened: the ticket of ${name(by)} is not blank.`;
-          rerender();
+          say(`Nothing happened: the ticket of ${name(by)} is not blank.`);
         }
       };
       board.onPick = () => rerender();
@@ -329,14 +343,14 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
       onConfirm: (s) => act(ask ? { t: 'ask', target: s } : { t: 'accuse', target: s }, by),
     });
     const need = yesNeeded(live.length - 1);
-    put('b', `${pd.kind}:${by}:${live.length}`, () => [title(q, ask ? 'Ask out loud. They answer, then it is their turn to ask.' : `The clock stops and the others vote. It takes ${need} of ${live.length - 1} votes, yours included.`), ballot.el]);
+    put('b', `${pd.kind}:${by}:${live.length}`, () => [title(q, ask ? 'Ask out loud. They answer, then it is their turn to ask.' : `The clock stops for a vote. ${need} of ${live.length - 1} must say yes, and yours counts.`), ballot.el]);
     put('f', `${pd.kind}:${by}`, foot);
   }
 
   const failedText = (p: UCPub): string => {
     const v = p.lastVote!;
     const cast = v.yes.length + v.no.length;
-    return `Not enough votes against ${name(v.target)}: ${v.yes.length} of ${cast} said yes, it takes ${v.need}.${v.no.length ? ` No: ${shortList(v.no.map(name), 4)}.` : ''}`;
+    return `${name(v.target)} is off the hook: ${v.yes.length} of ${cast} said yes, ${v.need} needed.${v.no.length ? ` No: ${shortList(v.no.map(name), 4)}.` : ''}`;
   };
 
   // ---- votes ----------------------------------------------------------------------------------
@@ -351,7 +365,7 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
         { class: 'uc-accusation', attrs: { role: 'alert' } },
         h('p', { class: 'uc-kicker', text: p.talkLeft !== null ? `The clock stopped at ${clockText(Math.max(p.talkLeft, LAST_CALL_MS))}` : 'The clock stopped' }),
         h('div', { class: 'uc-versus' }, h('span', {}, avatar(name(a.by), a.by, 'md'), h('b', { text: name(a.by) })), h('em', { text: 'accuses' }), h('span', {}, avatar(name(a.target), a.target, 'md'), h('b', { text: name(a.target) }))),
-        h('p', { text: `It takes ${a.need} of ${voters.length} votes to turn over ${viewer === a.target ? 'your' : 'this'} ticket.` }),
+        h('p', { text: `${a.need} of ${voters.length} must say yes to turn over ${viewer === a.target ? 'your' : 'this'} ticket.` }),
       ),
     ]);
     if (shared) {
@@ -361,7 +375,7 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
       ]);
       return put('f', `vote:${todo.length > 0}`, () => [big('Everyone else says yes', () => todoNow().forEach((s) => ctx.act({ t: 'vote', yes: true }, s)), 'primary')]);
     }
-    put('b', `vote:${voters.length}:${todo.join()}`, () => [voterChips(players, voters, (s) => a.voted[s]!), h('p', { class: 'uc-hint', text: `Who does not vote in time is left out. If it fails, the clock goes on.` })]);
+    put('b', `vote:${voters.length}:${todo.join()}`, () => [voterChips(players, voters, (s) => a.voted[s]!), h('p', { class: 'uc-hint', text: 'Anyone who does not vote in time is left out. If the vote fails, the clock goes on.' })]);
     put('f', `vote:${canAct}:${todo.join()}`, () => {
       if (viewer === a.target) return [h('p', { class: 'uc-message', text: 'You are accused. Defend yourself!' })];
       if (viewer === null || !canAct) return [waiting(todo)];
@@ -430,6 +444,8 @@ export function createUI(ctx: UICtx<UCAction, UCSettings>): GameUI<UCPub, UCPriv
     destroy() {
       clearInterval(ticker);
       if (idleTimer) clearTimeout(idleTimer);
+      if (noteTimer) clearTimeout(noteTimer);
+      if (sayTimer) clearTimeout(sayTimer);
       dropShow();
       flaps.stop();
       ticket.destroy();

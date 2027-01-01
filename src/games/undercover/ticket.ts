@@ -16,4 +16,4 @@ export function ticketFace(priv: UCPriv | null, name: (s: number) => string): HT
 }
 
 export const ticketCover = (): HTMLElement =>
-  h('span', { class: 'uc-tk-cover' }, ticketArt('hold'), h('span', {}, h('b', { text: 'Hold to see your ticket' }), h('small', { text: 'Let go and it closes' })));
+  h('span', { class: 'uc-tk-cover' }, ticketArt('press'), h('span', {}, h('b', { text: 'Hold to see your ticket' }), h('small', { text: 'Let go and it closes' })));

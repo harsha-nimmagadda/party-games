@@ -21,13 +21,15 @@ export class StationClock {
   }
 }
 
-export const ticketArt = (kind: 'hold' | 'real' | 'blank'): HTMLElement =>
+const HAND = '<path d="M70 86c-9-5-15-13-18-21-2-5 4-8 7-4l6 8V43c0-6 8-6 8 0v15l17 4c6 1 8 5 7 10l-3 14z" fill="#ffd166" stroke="#0d1017" stroke-width="3" stroke-linejoin="round"/>';
+
+export const ticketArt = (kind: 'hold' | 'press'): HTMLElement =>
   svg(
     'uc-art',
     '0 0 120 90',
     kind === 'hold'
-      ? '<g transform="rotate(-6 60 40)"><path d="M14 16h92v14a7 7 0 0 0 0 14v14H14V44a7 7 0 0 0 0-14z" fill="#f4e8cf"/><path d="M14 16h92v9H14z" fill="#b23a48"/><path d="M28 38h38M28 48h26" stroke="#20283a" stroke-width="4"/></g><path d="M70 86c-9-5-15-13-18-21-2-5 4-8 7-4l6 8V43c0-6 8-6 8 0v15l17 4c6 1 8 5 7 10l-3 14z" fill="#ffd166" stroke="#0d1017" stroke-width="3" stroke-linejoin="round"/>'
-      : `<g transform="rotate(-6 60 45)"><path d="M10 18h100v18a8 8 0 0 0 0 16v20H10V52a8 8 0 0 0 0-16z" fill="#f4e8cf"/><path d="M10 18h100v10H10z" fill="#b23a48"/>${kind === 'real' ? '<path d="M26 42h52M26 54h36" stroke="#20283a" stroke-width="6"/>' : '<path d="M26 42h52M26 54h36" stroke="#8a7c63" stroke-width="3" stroke-dasharray="5 6"/>'}</g>`,
+      ? `<g transform="rotate(-6 60 40)"><path d="M14 16h92v14a7 7 0 0 0 0 14v14H14V44a7 7 0 0 0 0-14z" fill="#f4e8cf"/><path d="M14 16h92v9H14z" fill="#b23a48"/><path d="M28 38h38M28 48h26" stroke="#20283a" stroke-width="4"/></g>${HAND}`
+      : `<path d="M53 47a17 17 0 1 1 32 0M43 51a28 28 0 1 1 52 0" stroke="#b23a48" stroke-width="5" stroke-linecap="round"/>${HAND}`,
   );
 
 export const askArt = (): HTMLElement =>

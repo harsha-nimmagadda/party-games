@@ -7,7 +7,7 @@ const KEY = 'pg.undercover.guide';
 export const guideSeen = (): boolean => readStore(KEY) === '1';
 
 const STEPS: { title: string; text: string; art: () => HTMLElement }[] = [
-  { title: 'Hold to see your ticket', text: 'Everyone is going to the same place. Only the spy has a blank ticket. Let go and it closes.', art: () => ticketArt('hold') },
+  { title: 'Hold to see your ticket', text: 'All go to the same place. Only the spy\'s ticket is blank. Let go and it closes.', art: () => ticketArt('hold') },
   { title: 'Ask and answer', text: 'Show that you know the place, but stay vague: the spy is listening.', art: askArt },
   { title: 'Blow the whistle', text: 'Accuse someone and the clock stops for a vote. The spy tries to name the place first.', art: whistleArt },
 ];

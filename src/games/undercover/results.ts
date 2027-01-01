@@ -38,7 +38,7 @@ export function renderResults({ pub, players, localSeats }: ResultsCtx<UCPub>): 
         return h(
           'li',
           {},
-          h('div', { class: 'uc-log-head' }, h('span', { text: `Round ${i + 1}` }), h('b', { text: placeName(r.loc) }), h('em', { class: w, text: w === 'spies' ? 'Spy escaped' : w === 'others' ? 'Spy caught' : 'No points' })),
+          h('div', { class: 'uc-log-head' }, h('span', { text: `Round ${i + 1}` }), h('b', { text: placeName(r.loc) }), h('em', { class: w, text: w === 'spies' ? (r.spies.length === 1 ? 'Spy escaped' : 'Spies escaped') : w === 'others' ? 'Spy caught' : 'No points' })),
           h('p', {}, h('b', { text: `${headline(r, name).replace(/[.!]$/, '')}. ` }), story(r, name)),
         );
       }),

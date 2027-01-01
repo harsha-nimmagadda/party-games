@@ -10,9 +10,10 @@ html[data-game="undercover"] {
   --uc-board: #0d1017; --uc-flap: #1e2431; --uc-amber: #ffd166; --uc-ticket: #f4e8cf; --uc-ink: #20283a; --uc-red: #b23a48; --uc-night: #20283a; --uc-deep: #171d2b;
   background: #20283a;
 }
-html[data-game="undercover"] body { background: #20283a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='420'%3E%3Cg fill='none' stroke='%232a344b' stroke-width='6'%3E%3Cpath d='M30 420V160a130 130 0 0 1 260 0v260M160 30v390M30 180h260M30 300h260M95 48v372M225 48v372'/%3E%3C/g%3E%3C/svg%3E") 50% 0 / 320px 420px repeat-x; font-weight: 500; line-height: 1.35; }
+html[data-game="undercover"] body { background: #20283a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='420'%3E%3Cg fill='none' stroke='%23242d41' stroke-width='6'%3E%3Cpath d='M30 420V160a130 130 0 0 1 260 0v260M160 30v390M30 180h260M30 300h260M95 48v372M225 48v372'/%3E%3C/g%3E%3C/svg%3E") 50% 0 / 320px 420px repeat-x; font-weight: 500; line-height: 1.35; }
 html[data-game="undercover"] ::placeholder { color: #aeb5c6; opacity: 1; }
 html[data-game="undercover"] :is(h1, h2, h3, h4) { font-weight: 400; letter-spacing: .01em; }
+html[data-game="undercover"] h4 { margin: 0; font-family: var(--font-display); }
 html[data-game="undercover"] :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 /* ---- shell ---- */
@@ -28,7 +29,7 @@ html[data-game="undercover"] .btn.small, html[data-game="undercover"] .btn.tiny 
 html[data-game="undercover"] .btn.tiny { min-width: 44px; padding-inline: 10px; }
 html[data-game="undercover"] .btn.active { background: var(--uc-amber); color: #171d2b; border-color: var(--uc-amber); }
 html[data-game="undercover"] .btn:disabled { opacity: 1; background: #2a3246; color: #b9c0cf; border-color: #4a5673; border-style: dashed; }
-html[data-game="undercover"] .btn.big { min-height: 54px; border-radius: 6px; gap: 0; padding: 6px 12px; font-family: var(--font-display); font-weight: 400; font-size: 1.45rem; line-height: 1.1; letter-spacing: .02em; }
+html[data-game="undercover"] .btn.big { min-height: 54px; border-radius: 6px; gap: 0; padding: 6px 12px; font-family: var(--font-display); font-weight: 400; font-size: 1.4rem; line-height: 1.1; letter-spacing: .01em; }
 html[data-game="undercover"] .big-sub { font-family: var(--font); font-size: .84rem; font-weight: 500; letter-spacing: 0; opacity: 1; }
 html[data-game="undercover"] .icon-btn, html[data-game="undercover"] .modal-close { width: 44px; height: 44px; border-radius: 6px; border: 2px solid var(--border-soft); background: var(--uc-deep); color: var(--text); font-weight: 700; }
 html[data-game="undercover"] .icon-btn:hover { background: #2c3650; border-color: var(--uc-ticket); }
@@ -102,6 +103,10 @@ html[data-game="undercover"] .confetti i:nth-child(3n) { background: #ffd166 !im
 html[data-game="undercover"] .confetti i:nth-child(3n+1) { background: #f4e8cf !important; }
 html[data-game="undercover"] .confetti i:nth-child(3n+2) { background: #b23a48 !important; }
 
+/* ---- settings: each choice on one line ---- */
+html[data-game="undercover"] .settings-form .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: auto; }
+html[data-game="undercover"] .settings-form .seg { min-width: 0; padding-inline: 6px; }
+
 /* ---- start screen ---- */
 html[data-game="undercover"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 14px; }
 html[data-game="undercover"] .gamepage-blurb { text-align: center; text-wrap: balance; }
@@ -109,7 +114,7 @@ html[data-game="undercover"] .uc-scene { border-radius: 10px; overflow: hidden; 
 html[data-game="undercover"] .uc-scene svg { display: block; width: 100%; height: auto; }
 html[data-game="undercover"] .uc-hero-guide { margin-top: 12px; display: flex; justify-content: center; }
 html[data-game="undercover"] .uc-length { margin-top: 14px; padding: 10px 12px; border-left: 4px solid var(--uc-amber); background: var(--uc-board); }
-html[data-game="undercover"] .uc-guide { width: 100%; flex: none; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 12px; border-radius: 8px; background: var(--uc-board); }
+html[data-game="undercover"] .uc-guide { width: 100%; flex: none; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 12px; align-items: center; padding: 10px 12px; border-radius: 8px; background: var(--uc-board); }
 html[data-game="undercover"] .uc-guide-art { display: flex; align-items: center; justify-content: center; }
 html[data-game="undercover"] .uc-guide .uc-art { width: 96px; }
 html[data-game="undercover"] .uc-guide h3 { font-size: 1.35rem; line-height: 1.1; color: var(--uc-amber); }
@@ -119,15 +124,14 @@ html[data-game="undercover"] .uc-guide-count { margin-right: auto; color: var(--
 html[data-game="undercover"] .modal .uc-guide { margin-bottom: 14px; }
 
 /* ---- match: header, clock ---- */
-html[data-game="undercover"] .uc.pk-screen { gap: 8px; }
+html[data-game="undercover"] .uc.pk-screen { gap: 7px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
 html[data-game="undercover"] .uc .pk-head { flex-wrap: nowrap; }
 html[data-game="undercover"] .pk-round { color: var(--text); font-weight: 700; font-size: .98rem; white-space: nowrap; }
-html[data-game="undercover"] .pk-phase { background: none; color: var(--dim); padding: 0; font-weight: 500; font-size: .98rem; white-space: nowrap; }
-html[data-game="undercover"] .pk-phase::before { content: '· '; }
+html[data-game="undercover"] .pk-phase { background: none; color: var(--dim); padding: 0; font-weight: 500; font-size: .98rem; white-space: nowrap; border-left: 2px solid var(--border); border-radius: 0; padding-left: 8px; line-height: 1.1; }
 html[data-game="undercover"] .pk-cd { min-width: 0; flex: 1 1 60px; }
 html[data-game="undercover"] .pk-cd-bar { height: 8px; border-radius: 2px; background: var(--uc-board); }
 html[data-game="undercover"] .pk-cd-fill { background: var(--uc-amber); border-radius: 2px; }
-html[data-game="undercover"] .pk-cd-text { font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; line-height: 1; padding: 4px 7px 2px; border-radius: 4px; background: linear-gradient(var(--uc-flap) 0 49%, var(--uc-board) 49% 53%, var(--uc-flap) 53%); color: var(--uc-amber); min-width: 3.1em; text-align: center; }
+html[data-game="undercover"] .pk-cd-text { font-weight: 800; font-size: 1.15rem; line-height: 1; padding: 7px 7px 4px; border-radius: 4px; background: linear-gradient(var(--uc-flap) 0 49%, var(--uc-board) 49% 53%, var(--uc-flap) 53%); color: var(--uc-amber); min-width: 3.3em; text-align: center; }
 html[data-game="undercover"] .pk-cd.low .pk-cd-fill { background: #ff8a94; }
 html[data-game="undercover"] .pk-cd.low .pk-cd-text { color: #ffb3b9; animation: none; }
 html[data-game="undercover"] .pk-note { color: var(--text); }
@@ -139,23 +143,25 @@ html[data-game="undercover"] .uc-clock svg { display: block; width: 100%; height
 html[data-game="undercover"] .uc-clock .uc-hand { transform-origin: 50px 50px; transition: transform .18s cubic-bezier(.3, 1.8, .6, 1); }
 html[data-game="undercover"] .uc-clock.halt { border-radius: 50%; outline: 3px solid var(--uc-red); outline-offset: -1px; }
 html[data-game="undercover"] .uc-clock + .pk-cd { margin-left: 0; }
-html[data-game="undercover"] .uc-pass[data-phase="talk"] .pk-cd-text { font-size: 2.3rem; }
+html[data-game="undercover"] .uc-pass[data-phase="talk"] .pk-cd-text { font-size: 1.9rem; }
 html[data-game="undercover"] .uc-pass[data-phase="talk"] .uc-clock { width: 46px; height: 46px; }
+
+html[data-game="undercover"] .uc-pass[data-phase="talk"] .sx-peek { height: 96px; }
 
 /* ---- flaps ---- */
 html[data-game="undercover"] .uc-flaps { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; width: 100%; max-width: 470px; margin: 0 auto; padding: 6px; border-radius: 6px; background: var(--uc-board); }
-html[data-game="undercover"] .uc-cell { display: block; height: clamp(30px, 9.4vw, 44px); line-height: clamp(33px, 10.2vw, 48px); border-radius: 3px; text-align: center; white-space: pre; font-style: normal; font-family: var(--font-display); font-size: clamp(1.45rem, 7.4vw, 2.2rem); color: var(--uc-amber); background: linear-gradient(var(--uc-flap) 0 48%, var(--uc-board) 48% 52%, #232a39 52%); }
+html[data-game="undercover"] .uc-cell { display: block; overflow: hidden; height: clamp(30px, 9.4vw, 44px); line-height: clamp(33px, 10.2vw, 48px); border-radius: 3px; text-align: center; white-space: pre; font-style: normal; font-family: var(--font-display); font-size: clamp(1.45rem, 7.4vw, 2.2rem); color: var(--uc-amber); background: linear-gradient(var(--uc-flap) 0 48%, var(--uc-board) 48% 52%, #232a39 52%); }
 html[data-game="undercover"] .uc-cell.turn { animation: undercover-flap-a .08s ease-in; }
 html[data-game="undercover"] .uc-cell.turn2 { animation: undercover-flap-b .08s ease-in; }
 @keyframes undercover-flap-a { from { transform: scaleY(.25); } }
 @keyframes undercover-flap-b { from { transform: scaleY(.26); } }
 
 /* ---- ticket ---- */
-html[data-game="undercover"] .sx-peek { position: relative; display: block; width: 100%; height: 66px; padding: 0; border: 0; background: none; color: var(--uc-ink); text-align: left; touch-action: none; -webkit-touch-callout: none; z-index: 3; }
+html[data-game="undercover"] .sx-peek { position: relative; display: block; width: 100%; height: 60px; padding: 0; border: 0; background: none; color: var(--uc-ink); text-align: left; touch-action: none; -webkit-touch-callout: none; z-index: 3; }
 html[data-game="undercover"] .sx-peek-cover, html[data-game="undercover"] .sx-peek-face { display: block; height: 100%; }
 html[data-game="undercover"] .uc-tk-cover, html[data-game="undercover"] .uc-tk { display: flex; height: 100%; border-radius: 8px; background: linear-gradient(var(--uc-red) 0 8px, var(--uc-ticket) 8px); -webkit-mask: radial-gradient(circle 9px at 0 56%, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 56%, transparent 98%, #000) 100% 0 / 51% 100% no-repeat; mask: radial-gradient(circle 9px at 0 56%, transparent 98%, #000) 0 0 / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 56%, transparent 98%, #000) 100% 0 / 51% 100% no-repeat; }
 html[data-game="undercover"] .uc-tk-cover { align-items: center; justify-content: center; gap: 10px; padding: 8px 18px 0; }
-html[data-game="undercover"] .uc-tk-cover .uc-art { width: 62px; margin-bottom: -6px; }
+html[data-game="undercover"] .uc-tk-cover .uc-art { width: 62px; margin: -4px 0 -4px; }
 html[data-game="undercover"] .uc-tk-cover b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 1.4rem; line-height: 1.05; letter-spacing: .02em; }
 html[data-game="undercover"] .uc-tk-cover small { font-size: .92rem; }
 html[data-game="undercover"] .uc-art { flex: none; display: block; }
@@ -163,16 +169,16 @@ html[data-game="undercover"] .uc-art svg { display: block; width: 100%; height: 
 html[data-game="undercover"] .sx-peek.open .sx-peek-cover { visibility: hidden; }
 /* Open: the same size, colours and lines on every phone. It hangs over what is below. */
 html[data-game="undercover"] .sx-peek-face { position: absolute; left: 0; right: 0; top: 0; height: 176px; }
-html[data-game="undercover"] .uc-tk { flex-direction: column; justify-content: center; gap: 4px; padding: 14px 24px 6px; }
+html[data-game="undercover"] .uc-tk { flex-direction: column; justify-content: center; gap: 3px; padding: 12px 24px 4px; }
 html[data-game="undercover"] .uc-tk-row small { display: block; font-size: .88rem; line-height: 1.1; }
 html[data-game="undercover"] .uc-tk-row b { display: block; font-weight: 700; font-size: 1.1rem; line-height: 1.15; }
 html[data-game="undercover"] .uc-tk-row.place b { font-family: var(--font-display); font-weight: 400; font-size: 2.3rem; line-height: 1; white-space: nowrap; }
 html[data-game="undercover"] .uc-tk-row.role b { min-height: 2.3em; }
 html[data-game="undercover"] .uc-tk-tip { font-size: .92rem; line-height: 1.2; }
 html[data-game="undercover"] .uc[data-phase="reveal"] .pk-prompt-wrap { display: flex; flex-direction: column; gap: 8px; }
-html[data-game="undercover"] .uc[data-phase="reveal"] .sx-peek { height: 176px; }
+html[data-game="undercover"] .uc[data-phase="reveal"] :is(.sx-peek, .sx-peek-face) { height: 166px; }
 html[data-game="undercover"] .uc[data-phase="reveal"] .uc-tk-cover { flex-direction: column; gap: 4px; text-align: center; }
-html[data-game="undercover"] .uc[data-phase="reveal"] .uc-tk-cover .uc-art { width: 104px; margin: 0; }
+html[data-game="undercover"] .uc[data-phase="reveal"] .uc-tk-cover .uc-art { width: 108px; margin: 0; }
 html[data-game="undercover"] .uc[data-phase="reveal"] .uc-tk-cover b { font-size: 1.8rem; }
 
 /* ---- texts ---- */
@@ -184,9 +190,10 @@ html[data-game="undercover"] .uc-how li + li { margin-top: 5px; }
 html[data-game="undercover"] .uc-how li::marker { color: var(--uc-amber); }
 html[data-game="undercover"] .uc-message { margin: 0; padding: 8px 12px; border-left: 4px solid var(--uc-amber); background: var(--uc-board); font-weight: 700; line-height: 1.3; }
 html[data-game="undercover"] .uc-message.call { background: var(--uc-amber); color: #171d2b; border-color: var(--uc-red); }
-html[data-game="undercover"] .uc-hint { margin: 0; text-align: center; color: var(--dim); font-size: .92rem; line-height: 1.3; text-wrap: balance; }
+html[data-game="undercover"] .uc-hint { margin: 0; text-align: center; color: var(--dim); font-size: .92rem; line-height: 1.2; text-wrap: balance; }
 html[data-game="undercover"] .uc-hint.strong { color: var(--text); font-size: 1rem; }
 html[data-game="undercover"] .uc-kicker { margin: 0; text-align: center; font-weight: 700; }
+html[data-game="undercover"] .uc .pk-row .btn.big { font-size: 1.28rem; padding-inline: 6px; }
 html[data-game="undercover"] .uc-foot { display: flex; gap: 8px; }
 html[data-game="undercover"] .uc-foot > * { flex: 1 1 0; min-width: 0; }
 html[data-game="undercover"] .uc-foot > .ghost { flex: 0 0 84px; }
@@ -196,13 +203,13 @@ html[data-game="undercover"] .uc-again { align-self: center; }
 /* ---- who asks ---- */
 html[data-game="undercover"] .pk-prompt-wrap { position: relative; }
 html[data-game="undercover"] .uc[data-phase="talk"] .pk-prompt-wrap { display: flex; flex-direction: column; gap: 8px; }
-html[data-game="undercover"] .uc-ask { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; align-items: center; min-height: 48px; padding: 2px 8px; border-radius: 8px; background: var(--uc-deep); }
-html[data-game="undercover"] .uc-ask.mine { background: var(--uc-board); box-shadow: inset 0 0 0 2px var(--uc-amber); padding: 6px 8px 2px; }
-html[data-game="undercover"] .uc-ask-who { margin: 0; line-height: 1.2; min-width: 0; }
-html[data-game="undercover"] .uc-ask-who b { display: block; font-weight: 700; overflow-wrap: break-word; }
-html[data-game="undercover"] .uc-ask-who small { font-size: .88rem; color: var(--dim); }
-html[data-game="undercover"] .uc-idea { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px; border: 0; background: none; text-align: left; font-weight: 500; line-height: 1.2; }
-html[data-game="undercover"] .uc-idea i { font-style: normal; font-size: 1.2rem; color: var(--uc-amber); }
+html[data-game="undercover"] .uc-ask { display: flex; gap: 10px; align-items: center; min-height: 50px; padding: 2px 8px; border-radius: 8px; background: var(--uc-deep); }
+html[data-game="undercover"] .uc-ask.mine { background: var(--uc-board); box-shadow: inset 0 0 0 2px var(--uc-amber); padding: 4px 5px 4px 8px; }
+html[data-game="undercover"] .uc-ask-who { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; margin: 0; padding: 0; border: 0; background: none; text-align: left; line-height: 1.18; }
+html[data-game="undercover"] .uc-ask-who b { font-weight: 700; overflow-wrap: break-word; }
+html[data-game="undercover"] .uc-ask-who small { font-size: .9rem; font-weight: 500; color: var(--dim); }
+html[data-game="undercover"] .uc-ask-who i { font-style: normal; font-weight: 800; color: var(--uc-amber); white-space: nowrap; }
+html[data-game="undercover"] .uc-ask .btn { flex: none; padding-inline: 12px; }
 
 /* ---- places ---- */
 html[data-game="undercover"] .uc-board { padding: 6px; border-radius: 8px; background: var(--uc-board); }
@@ -215,7 +222,7 @@ html[data-game="undercover"] .uc-page { display: none; }
 html[data-game="undercover"] .uc-page.on { display: block; }
 html[data-game="undercover"] .uc-page h4 { display: none; }
 html[data-game="undercover"] .uc-places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-html[data-game="undercover"] .uc-place { position: relative; min-height: 46px; padding: 3px 2px 1px; border: 0; border-radius: 4px; text-align: center; font-family: var(--font-display); font-size: 1.08rem; line-height: 1; letter-spacing: .01em; color: var(--uc-amber); background: linear-gradient(var(--uc-flap) 0 49%, var(--uc-board) 49% 52%, #232a39 52%); }
+html[data-game="undercover"] .uc-place { position: relative; min-height: 44px; padding: 3px 2px 1px; border: 0; border-radius: 4px; text-align: center; font-family: var(--font-display); font-size: 1.08rem; line-height: 1; letter-spacing: .01em; color: var(--uc-amber); background: linear-gradient(var(--uc-flap) 0 49%, var(--uc-board) 49% 52%, #232a39 52%); }
 html[data-game="undercover"] .uc-place:disabled { cursor: default; }
 html[data-game="undercover"] .uc-place.off { color: #98a1b5; background: #131722; text-decoration: line-through 2px #ff8a94; }
 html[data-game="undercover"] .uc-place.on { background: var(--uc-amber); color: #171d2b; }
@@ -223,10 +230,10 @@ html[data-game="undercover"] .uc-board[data-mode="pick"] .uc-place:not(.on) { bo
 
 /* ---- choosing and voting (sx-*) ---- */
 html[data-game="undercover"] .sx-ballot { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-html[data-game="undercover"] .sx-option { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 8px; border: 2px solid var(--border-soft); border-radius: 6px; background: var(--uc-deep); text-align: left; min-width: 0; }
+html[data-game="undercover"] .sx-option { position: relative; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 8px; border: 2px solid var(--border-soft); border-radius: 6px; background: var(--uc-deep); text-align: left; min-width: 0; }
 html[data-game="undercover"] .sx-option b { font-weight: 700; overflow-wrap: break-word; }
 html[data-game="undercover"] .sx-option.on { background: var(--uc-ticket); border-color: var(--uc-ticket); color: var(--uc-ink); }
-html[data-game="undercover"] .sx-option.on::after { content: '✓'; margin-left: auto; font-weight: 800; }
+html[data-game="undercover"] .sx-option.on::after { content: '✓'; position: absolute; right: 5px; top: 2px; font-size: .9rem; font-weight: 800; }
 html[data-game="undercover"] .sx-option-text { min-width: 0; line-height: 1.15; }
 html[data-game="undercover"] .sx-voters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 html[data-game="undercover"] .sx-voter { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border-radius: 5px; background: var(--uc-deep); border: 2px dashed var(--border); }
@@ -257,6 +264,12 @@ html[data-game="undercover"] .uc-turned.turned .uc-turn-front { transform: rotat
 html[data-game="undercover"] .uc-turned.turned .uc-turn-back { transform: none; }
 html[data-game="undercover"] .uc-turn em { font-style: normal; font-family: var(--font-display); font-size: 1.2rem; line-height: 1; padding: 4px 8px 2px; }
 html[data-game="undercover"] .uc-turn .spy em { color: #9c2f3c; border: 3px solid #9c2f3c; border-radius: 4px; transform: rotate(-5deg); font-size: 1.45rem; }
+/* Three or four tickets: one line each, so that the story and the points still fit. */
+html[data-game="undercover"] .uc .uc-turned:is(.n3, .n4) { gap: 4px 8px; }
+html[data-game="undercover"] .uc .uc-turned:is(.n3, .n4) .uc-turn { height: 44px; }
+html[data-game="undercover"] .uc .uc-turned:is(.n3, .n4) .uc-turn > div { flex-direction: row; gap: 6px; padding-top: 8px; }
+html[data-game="undercover"] .uc .uc-turned:is(.n3, .n4) .avatar { display: none; }
+html[data-game="undercover"] .uc .uc-turned:is(.n3, .n4) em { flex: none; font-size: 1.05rem; padding-inline: 5px; }
 html[data-game="undercover"] .uc-story, html[data-game="undercover"] .uc-after { opacity: 0; transition: opacity .3s; }
 html[data-game="undercover"] .told .uc-story, html[data-game="undercover"] .uc-after.told { opacity: 1; }
 html[data-game="undercover"] .uc-story { text-align: center; }
@@ -267,9 +280,9 @@ html[data-game="undercover"] .uc-reason { margin: 0; text-align: center; font-we
 html[data-game="undercover"] .uc-points, html[data-game="undercover"] .uc-table { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 4px; }
 html[data-game="undercover"] .uc-points li, html[data-game="undercover"] .uc-table li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 10px 2px 6px; border-radius: 5px; background: var(--uc-deep); }
 html[data-game="undercover"] .uc-points li.me, html[data-game="undercover"] .uc-table li.me { box-shadow: inset 0 0 0 2px var(--uc-ticket); }
-html[data-game="undercover"] .uc-place-no { flex: none; min-width: 1.7em; text-align: center; font-family: var(--font-display); font-size: 1.15rem; color: var(--dim); }
+html[data-game="undercover"] .uc-place-no { flex: none; min-width: 1.5em; text-align: center; font-weight: 700; padding-top: 2px; color: var(--dim); }
 html[data-game="undercover"] .uc-points b { flex: 1; min-width: 0; font-weight: 700; overflow-wrap: break-word; }
-html[data-game="undercover"] :is(.uc-points, .uc-table) strong { font-family: var(--font-display); font-weight: 400; font-size: 1.45rem; line-height: 1; color: var(--uc-amber); min-width: 1.2em; text-align: right; }
+html[data-game="undercover"] :is(.uc-points, .uc-table) strong { font-weight: 800; font-size: 1.2rem; line-height: 1; padding-top: 2px; color: var(--uc-amber); min-width: 1.2em; text-align: right; }
 html[data-game="undercover"] .uc-plus { font-style: normal; font-weight: 800; padding: 2px 8px 0; border-radius: 4px; background: var(--uc-ticket); color: var(--uc-ink); }
 html[data-game="undercover"] .uc-ballots h4, html[data-game="undercover"] .uc-results h4 { font-size: 1.25rem; color: var(--uc-amber); }
 html[data-game="undercover"] .uc-ballots dl { margin: 4px 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; }
@@ -291,8 +304,9 @@ html[data-game="undercover"] .uc-log-head em.others { background: var(--uc-ticke
 html[data-game="undercover"] .uc-log p { margin: 4px 0 0; line-height: 1.35; }
 
 /* ---- sizes ---- */
-@media (max-width: 400px) { html[data-game="undercover"] .uc .pk-cd-bar { display: none; } html[data-game="undercover"] .uc .pk-cd { flex: none; } html[data-game="undercover"] .uc .uc-clock[hidden] + .pk-cd { margin-left: auto; } html[data-game="undercover"] .uc .pk-head { min-height: 34px; } }
-@media (min-width: 520px) { html[data-game="undercover"] .uc-table.many, html[data-game="undercover"] .uc-points:has(li:nth-child(9)) { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 400px) { html[data-game="undercover"] .uc.pk-screen { gap: 5px; } html[data-game="undercover"] .uc .pk-foot { padding-top: 0; } html[data-game="undercover"] .uc[data-phase="talk"] .pk-body { gap: 5px; } html[data-game="undercover"] .uc .pk-cd-bar { display: none; } html[data-game="undercover"] .uc .pk-cd { flex: none; } html[data-game="undercover"] .uc .uc-clock[hidden] + .pk-cd { margin-left: auto; } html[data-game="undercover"] .uc .pk-head { min-height: 32px; } }
+@media (min-width: 520px) { html[data-game="undercover"] .uc-table.many { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { html[data-game="undercover"] .uc-points:has(li:nth-child(9)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (orientation: landscape) and (max-height: 520px) {
   html[data-game="undercover"] .match .mbar { padding: 0; }
   html[data-game="undercover"] .match > .mbar > .icon-btn, html[data-game="undercover"] .match .mbar-btns .icon-btn { width: 40px; height: 40px; margin-top: 3px; }
@@ -302,26 +316,36 @@ html[data-game="undercover"] .uc-log p { margin: 4px 0 0; line-height: 1.35; }
   html[data-game="undercover"] .uc .uc-clock[hidden] + .pk-cd { margin-left: auto; }
   html[data-game="undercover"] .uc.pk-screen { gap: 6px 14px; }
   html[data-game="undercover"] .uc .uc-cell { height: 30px; line-height: 33px; font-size: 1.4rem; }
-  html[data-game="undercover"] .uc[data-phase="reveal"] .sx-peek { height: 166px; }
+  html[data-game="undercover"] .uc[data-phase="reveal"] :is(.sx-peek, .sx-peek-face) { height: 158px; }
   html[data-game="undercover"] .sx-peek-face { height: 166px; }
   html[data-game="undercover"] .uc .uc-title h3 { font-size: 1.4rem; }
-  html[data-game="undercover"] .uc .uc-story h3 { font-size: 1.4rem; }
+  html[data-game="undercover"] .uc-pass[data-phase="talk"] .pk-cd-text { font-size: 1.4rem; }
+  html[data-game="undercover"] .uc-pass[data-phase="talk"] .uc-clock { width: 34px; height: 34px; }
+  html[data-game="undercover"] .uc .uc-story h3 { font-size: 1.3rem; }
+  html[data-game="undercover"] .uc .uc-story p { font-size: .95rem; line-height: 1.22; }
+  html[data-game="undercover"] .uc .uc-round .uc-kicker { display: none; }
+  html[data-game="undercover"] .uc .uc-versus b { font-size: 1.2rem; }
+  html[data-game="undercover"] .uc .uc-accusation { gap: 4px; padding: 8px; }
   html[data-game="undercover"] .uc .uc-round { gap: 6px; }
-  html[data-game="undercover"] .uc .uc-turn { height: 64px; }
+  html[data-game="undercover"] .uc .uc-turn { height: 56px; }
+  html[data-game="undercover"] .uc .uc-turn-front .avatar { display: none; }
+  html[data-game="undercover"] .uc .uc-turn .spy em { font-size: 1.1rem; }
   html[data-game="undercover"] .uc .btn.big { min-height: 48px; font-size: 1.25rem; }
 }
 @media (min-width: 900px) and (min-height: 600px) {
+  html[data-game="undercover"] .match { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='170'%3E%3Cpath d='M0 20h800q60 4 76 60v54H0z' fill='%230d1017'/%3E%3Cg fill='%23ffd166' fill-opacity='.8'%3E%3Cpath d='M30 44h60v38H30zM120 44h60v38h-60zM210 44h60v38h-60zM300 44h60v38h-60zM390 44h60v38h-60zM480 44h60v38h-60zM570 44h60v38h-60zM660 44h60v38h-60zM772 44h26q32 4 42 38h-68z'/%3E%3C/g%3E%3Cpath d='M0 100h874' stroke='%23b23a48' stroke-width='8'/%3E%3C/svg%3E") 0 100% / 900px 170px no-repeat, linear-gradient(transparent calc(100% - 36px), #0d1017 0); }
+  html[data-game="undercover"] .uc.pk-screen:not([data-phase="talk"]) { max-width: 1000px; padding-top: 5vh; }
   html[data-game="undercover"] .uc.pk-screen { max-width: 1160px; padding-top: 14px; display: grid; gap: 14px 26px; grid-template: 'head body' auto 'prompt body' auto 'foot body' auto 'gap body' minmax(0, 1fr) / 400px minmax(0, 1fr); }
   html[data-game="undercover"] .uc .pk-head { grid-area: head; }
   html[data-game="undercover"] .uc .pk-prompt-wrap { grid-area: prompt; }
   html[data-game="undercover"] .uc .pk-body { grid-area: body; gap: 12px; }
   html[data-game="undercover"] .uc .pk-foot { grid-area: foot; }
   html[data-game="undercover"] .uc .uc-cell { height: 44px; line-height: 48px; font-size: 1.95rem; }
-  html[data-game="undercover"] .uc .sx-peek { height: 84px; }
+  html[data-game="undercover"] .uc[data-phase="talk"] .sx-peek { height: 84px; }
   html[data-game="undercover"] .uc-tabs { display: none; }
   html[data-game="undercover"] .uc-pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   html[data-game="undercover"] .uc-page, html[data-game="undercover"] .uc-page.on { display: block; }
-  html[data-game="undercover"] .uc-page h4 { display: block; padding: 4px 6px 6px; font-size: 1.35rem; color: var(--uc-ticket); }
+  html[data-game="undercover"] .uc-page h4 { display: block; padding: 4px 6px 6px; font-size: 1.35rem; line-height: 1; color: var(--uc-ticket); }
   html[data-game="undercover"] .uc-places { grid-template-columns: 1fr; }
   html[data-game="undercover"] .uc-place { min-height: 44px; font-size: 1.35rem; }
 }

@@ -20,7 +20,7 @@ const icon = `
 
 /** The form does not know how many people will play, so it shows three table sizes. */
 const SIZES = [4, 8, 12];
-const lengthLine = (s: UCSettings): string => `Whole match, at most: ${SIZES.map((n) => `${matchMinutes(n, s)}\u00a0min with ${n}`).join(', ')} players.`;
+const lengthLine = (s: UCSettings): string => `The whole match takes up to ${SIZES.map((n) => `${matchMinutes(n, s)}\u00a0min with ${n}`).join(', ')} players.`;
 const span = (s: UCSettings): string => {
   const [a, b] = [matchMinutes(SIZES[0]!, s), matchMinutes(SIZES[2]!, s)];
   return a === b ? `up to ${a}\u00a0min` : `${a} to ${b}\u00a0min`;
@@ -48,13 +48,13 @@ const game: GameDef<UCState, UCAction, UCPub, UCPriv, UCSettings> = {
   bigRoomMax: 30,
   passAndPlay: true,
   hiddenInfo: true,
-  curtainNote: 'Everyone else: eyes on the departures board!',
+  curtainNote: 'Everyone else: look away, please!',
   order: 120,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.rounds} rounds · ${s.minutes === 'auto' ? 'clock fits the table' : `${s.minutes}\u00a0min each`} · ${s.spies === 'auto' ? '' : `${s.spies === 1 ? '1 spy' : `${s.spies} spies`} · `}${span(s)}`,
+    summary: (s) => [`${s.rounds} rounds`, s.minutes === 'auto' ? '' : `${s.minutes}\u00a0min each`, s.spies === 'auto' ? '' : s.spies === 1 ? '1 spy' : `up to ${s.spies} spies`, `${span(s)} in all`].filter(Boolean).join(', '),
     form(get, set, disabled) {
       const total = h('p', { class: 'uc-length', text: lengthLine(get()), attrs: { 'aria-live': 'polite' } });
       const put = (part: Partial<UCSettings>): void => {
@@ -76,10 +76,10 @@ const game: GameDef<UCState, UCAction, UCPub, UCPriv, UCSettings> = {
         segmented<string>(
           'Spies',
           [
-            { value: 'auto', text: 'Auto', sub: 'by table size' },
+            { value: 'auto', text: 'Auto', sub: 'by size' },
             { value: '1', text: '1' },
-            { value: '2', text: '2', sub: '6+ players' },
-            { value: '3', text: '3', sub: '9+ players' },
+            { value: '2', text: '2', sub: '6 or more' },
+            { value: '3', text: '3', sub: '9 or more' },
           ],
           () => String(get().spies),
           (v) => put({ spies: v === 'auto' ? 'auto' : (Number(v) as 1 | 2 | 3) }),
