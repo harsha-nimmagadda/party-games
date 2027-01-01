@@ -230,8 +230,8 @@ html[data-game="doodle-telephone"] .dt-rider { position: absolute; left: 50%; to
 html[data-game="doodle-telephone"] .dt-rider .dt-page { transform: rotate(-3deg); }
 @keyframes doodle-telephone-ride { from { opacity: 0; transform: translate(-90px, -12px) rotate(14deg) scale(.5); } }
 html[data-game="doodle-telephone"] .dt-wait-text { margin: 0; text-align: center; font-size: 1rem; line-height: 1.3; }
-html[data-game="doodle-telephone"] .dt-rack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 64px)); justify-content: center; gap: 4px 6px; }
-html[data-game="doodle-telephone"] .dt-rack li { min-width: 0; text-align: center; font-size: .78rem; line-height: 1.2; }
+html[data-game="doodle-telephone"] .dt-rack { list-style: none; margin: 0 auto; max-width: calc(var(--cols) * 70px); padding: 0; --w: 64px; --g: 6px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px var(--g); }
+html[data-game="doodle-telephone"] .dt-rack li { flex: 0 1 min(var(--w), calc((100% - (var(--cols) - 1) * var(--g)) / var(--cols) - .1px)); min-width: 0; text-align: center; font-size: .78rem; line-height: 1.2; }
 html[data-game="doodle-telephone"] .dt-rack .dt-can { width: 36px; display: block; margin: 0 auto 1px; filter: saturate(.75); }
 html[data-game="doodle-telephone"] .dt-rack-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-game="doodle-telephone"] .dt-rack-state { color: var(--dim); }
@@ -266,7 +266,7 @@ html[data-game="doodle-telephone"] .dt-row > .dt-hold { flex: 0 1 38%; padding: 
 html[data-game="doodle-telephone"] .dt-close { height: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 2px 3px; scrollbar-width: thin; scrollbar-color: #8b5e34 transparent; }
 html[data-game="doodle-telephone"] .dt-close > * { flex: none; }
 html[data-game="doodle-telephone"] .dt-compare { position: relative; display: grid; grid-template: 'from to' auto 'say say' auto / minmax(0, 1fr) minmax(0, 1fr); gap: 4px 34px; }
-html[data-game="doodle-telephone"] .dt-compare .dt-string { position: absolute; left: 25%; top: 10px; width: 50%; height: 26px; z-index: 0; }
+html[data-game="doodle-telephone"] .dt-compare .dt-string { position: absolute; grid-row: 1; grid-column: 1 / -1; left: 33%; top: 10px; width: 34%; height: 26px; z-index: 0; }
 html[data-game="doodle-telephone"] .dt-end { z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-width: 0; }
 html[data-game="doodle-telephone"] .dt-end.from { grid-area: from; }
 html[data-game="doodle-telephone"] .dt-end.to { grid-area: to; }
@@ -307,7 +307,7 @@ html[data-game="doodle-telephone"] .dt-tally span { min-width: 0; overflow-wrap:
 html[data-game="doodle-telephone"] q { color: #b23710; }
 
 /* ---- results ---- */
-@media (orientation: portrait) {
+@media (orientation: portrait), (max-width: 559px) {
   html[data-game="doodle-telephone"] .dt-res-side { display: contents !important; }
   html[data-game="doodle-telephone"] .dt-res-books { order: 1; }
   html[data-game="doodle-telephone"] .dt-res-marks { order: 2; }
@@ -318,8 +318,11 @@ html[data-game="doodle-telephone"] .dt-res-side { display: grid; gap: 14px; alig
 html[data-game="doodle-telephone"] .dt-results h3 { font-size: 1.3rem; color: #7a3b12; margin-bottom: 8px; }
 html[data-game="doodle-telephone"] .dt-frames { display: flex; justify-content: center; gap: 10px; }
 html[data-game="doodle-telephone"] .dt-frame { flex: 0 1 270px; min-width: 0; padding: 0; border: 0; background: none; color: #3b2a1a; }
+html[data-game="doodle-telephone"] .dt-frames:not(.n1) { flex-direction: column; }
+html[data-game="doodle-telephone"] .dt-frames:not(.n1) .dt-frame { flex: none; display: flex; align-items: center; gap: 12px; text-align: left; }
+html[data-game="doodle-telephone"] .dt-frames:not(.n1) .dt-frame-mat { flex: none; width: 132px; padding: 7px; }
 html[data-game="doodle-telephone"] .dt-frame-mat { display: block; padding: 9px; border-radius: 4px; background: linear-gradient(135deg, #ffd766, #f3b61f 40%, #c98a06); box-shadow: inset 0 0 0 2px #8a5a00, inset 0 0 0 5px rgba(255, 255, 255, .35), 0 4px 8px rgba(95, 61, 30, .45); }
-html[data-game="doodle-telephone"] .dt-frame-label { display: block; margin-top: 6px; font-size: .92rem; line-height: 1.3; overflow-wrap: anywhere; }
+html[data-game="doodle-telephone"] .dt-frame-label { display: block; min-width: 0; margin-top: 6px; font-size: .92rem; line-height: 1.3; overflow-wrap: anywhere; }
 html[data-game="doodle-telephone"] .dt-startag { position: absolute; z-index: 2; right: 4px; top: 4px; padding: 2px 8px; border-radius: 9px; background: #f3b61f; border: 1.5px solid #8a5a00; color: #3b2a1a; font-size: .85rem; line-height: 1.3; }
 html[data-game="doodle-telephone"] .dt-marks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 html[data-game="doodle-telephone"] .dt-mark { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 10px 2px 6px; background: #fff; border-radius: 2px; box-shadow: 0 0 0 1px #d9c5a2; }
@@ -367,8 +370,14 @@ html[data-game="doodle-telephone"] .dt.kb.pk-screen { padding-bottom: calc(var(-
 html[data-game="doodle-telephone"] .match:has(.dt.kb) :is(.mbar, .strip),
 html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
 
+/* A narrow phone whose window itself shrinks for the keyboard. */
+@media (max-width: 559px) and (max-height: 440px) {
+  html[data-game="doodle-telephone"] .dt.pk-screen:has(> .pk-prompt-wrap[hidden]):has(> .pk-foot[hidden]) { grid-template: 'head' auto 'task' auto 'main' minmax(0, 1fr) 'side' auto 'act' auto / minmax(0, 1fr); }
+  html[data-game="doodle-telephone"] .match:has(.dt[data-view="say"], .dt[data-view="pick"]) :is(.mbar, .strip), html[data-game="doodle-telephone"] .dt-tip { display: none !important; }
+}
+
 /* ---- wide: the page left, everything else right ---- */
-@media (orientation: landscape) {
+@media (orientation: landscape) and (min-width: 560px) {
   html[data-game="doodle-telephone"] .dt.pk-screen {
     --pagew: min(58vw, (100dvh - 130px) * 4 / 3); max-width: 1200px; gap: 8px 22px; padding: 6px 20px 20px;
     grid-template: 'main head' auto 'main task' auto 'main side' minmax(0, 1fr) 'main act' auto / minmax(0, var(--pagew)) minmax(0, 1fr);
@@ -381,7 +390,7 @@ html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
   html[data-game="doodle-telephone"] .dt-results:not(.plain) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; gap: 24px; }
   html[data-game="doodle-telephone"] .dt[data-view="close"] :is(.dt-main, .dt-close) { display: contents; }
   html[data-game="doodle-telephone"] .dt[data-view="close"] .dt-side { display: none; }
-  html[data-game="doodle-telephone"] .dt-close > .dt-compare { grid-area: side; align-self: center; }
+  html[data-game="doodle-telephone"] .dt-close > .dt-compare { grid-area: side; align-self: stretch; align-content: safe center; min-height: 0; overflow-y: auto; }
   html[data-game="doodle-telephone"] .dt-close > .dt-vote-box { grid-area: main; min-height: 0; overflow-y: auto; justify-content: safe center; padding: 2px 3px; scrollbar-width: thin; scrollbar-color: #8b5e34 transparent; }
   html[data-game="doodle-telephone"] .dt-vote-box > * { flex: none; }
   html[data-game="doodle-telephone"] .dt-res-books { position: sticky; top: 0; }
@@ -389,7 +398,7 @@ html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
   html[data-game="doodle-telephone"] .dt[data-view="over"].pk-screen { grid-template: 'head' auto 'task' auto 'main' minmax(0, 1fr) / minmax(0, 1fr); }
   html[data-game="doodle-telephone"] .dt-vote-pics .dt-votes { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
 }
-@media (orientation: landscape) and (min-height: 521px) {
+@media (orientation: landscape) and (min-width: 560px) and (min-height: 521px) {
   html[data-game="doodle-telephone"] .dt-task-label { font-size: 1.3rem; }
   html[data-game="doodle-telephone"] .dt-task-main { font-size: min(2.7rem, calc(150cqw / var(--long, 6))); }
   html[data-game="doodle-telephone"] .dt-task-main.long { font-size: min(2.1rem, calc(150cqw / var(--long, 6))); }
@@ -406,7 +415,7 @@ html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
   html[data-game="doodle-telephone"] .dt-trip { min-height: 168px; }
   html[data-game="doodle-telephone"] .dt[data-view="wait"]:has(.dt-guide) .dt-trip { display: flex; }
   html[data-game="doodle-telephone"] .dt-wait-text { font-size: 1.3rem; }
-  html[data-game="doodle-telephone"] .dt-rack { grid-template-columns: repeat(var(--cols), minmax(0, 92px)); gap: 12px; }
+  html[data-game="doodle-telephone"] .dt-rack { --w: 92px; --g: 12px; row-gap: 12px; max-width: calc(var(--cols) * 104px); margin: 0 auto; }
   html[data-game="doodle-telephone"] .dt-rack li { font-size: .95rem; }
   html[data-game="doodle-telephone"] .dt-rack .dt-can { width: 56px; }
   html[data-game="doodle-telephone"] .dt-vote-box { gap: 24px; }
@@ -414,7 +423,7 @@ html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
   html[data-game="doodle-telephone"] .dt-end .dt-can { width: 52px; }
   html[data-game="doodle-telephone"] .dt-tabs { flex-wrap: wrap; overflow: visible; }
 }
-@media (orientation: landscape) and (max-height: 520px) {
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 520px) {
   html[data-game="doodle-telephone"] .dt-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 20px; }
   html[data-game="doodle-telephone"] .dt-logo { font-size: 2.4rem; }
   html[data-game="doodle-telephone"] .dt-hero-line .dt-can { width: 42px; }
@@ -441,7 +450,13 @@ html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
   html[data-game="doodle-telephone"] .dt-guide-art svg { width: 62px; height: 54px; }
   html[data-game="doodle-telephone"] .dt-guide p { font-size: .84rem; line-height: 1.25; }
   html[data-game="doodle-telephone"] .modal.results { width: 100%; }
-  html[data-game="doodle-telephone"] .results .result-text, html[data-game="doodle-telephone"] .dt-res-books h3 { display: none; }
+  html[data-game="doodle-telephone"] .dt-close > .dt-compare { gap: 2px 12px; }
+  html[data-game="doodle-telephone"] .dt-close .dt-end strong { font-size: .9rem; line-height: 1.15; padding: 4px 6px; }
+  html[data-game="doodle-telephone"] .dt-close .dt-verdict { font-size: 1.05rem; margin: 0; }
+  html[data-game="doodle-telephone"] .dt-flip-stage .dt-compare { grid-template: 'from' auto 'to' auto 'say' auto / minmax(0, 1fr); gap: 3px; }
+  html[data-game="doodle-telephone"] .dt-flip-stage .dt-compare .dt-string, html[data-game="doodle-telephone"] .dt-flip-stage .dt-end .dt-can { display: none; }
+  html[data-game="doodle-telephone"] .modal:has(.dt-results:not(.plain)) .result-text, html[data-game="doodle-telephone"] .dt-res-books h3 { display: none; }
+  html[data-game="doodle-telephone"] .dt-results.plain .dt-flip { grid-template-columns: min(100%, 236px) minmax(0, 1fr); }
   html[data-game="doodle-telephone"] .dt-flip { grid-template: 'tabs tabs' auto 'stage cap' minmax(0, 1fr) 'stage nav' auto / minmax(0, 1.35fr) minmax(0, 1fr); gap: 4px 12px; }
   html[data-game="doodle-telephone"] .dt-tabs { grid-area: tabs; }
   html[data-game="doodle-telephone"] .dt-flip-stage { grid-area: stage; width: 100%; }
