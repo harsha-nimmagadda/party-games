@@ -108,18 +108,19 @@ describe('werewolf night', () => {
     // done needs a choice first
     expect(apply(s, v, { t: 'done' }, T0)).toBeNull();
     let t = must(s, v, { t: 'night', target: SKIP });
-    expect(apply(t, v, { t: 'night', target: 0 }, T0)).toBeNull(); // one choice for non-wolves
+    expect(apply(t, v, { t: 'night', target: (v + 1) % 7 }, T0)).not.toBeNull(); // everybody may change until asleep
     t = must(t, v, { t: 'done' });
-    expect(summary(publicView(t)).toAct).not.toContain(v);
-    expect(publicView(t).acted[v]).toBe(true);
+    expect(apply(t, v, { t: 'night', target: (v + 1) % 7 }, T0)).toBeNull();
+    // Only how many sleep is public, not who.
+    expect(summary(publicView(t)).toAct).toContain(v);
+    expect(publicView(t).asleep).toBe(1);
+    expect(privateView(t, v)!.done).toBe(true);
   });
 
   it('wolves kill; the healer can save; dawn reveals the death and role', () => {
     const s = night1(7, {}, 11);
-    const [wolf] = seatsOf(s, WOLF);
     const healer = seatsOf(s, HEALER)[0]!;
     const victim = seatsOf(s, VILLAGER)[0]!;
-    expect(apply(s, wolf!, { t: 'night', target: wolf! }, T0)).toBeNull(); // not the pack
     const dead = playNight(s, victim);
     expect(dead.phase).toBe('day');
     expect(dead.alive[victim]).toBe(false);
@@ -137,41 +138,42 @@ describe('werewolf night', () => {
     expect(v.phase).toBe('verdict');
     v = must(v, living(v)[0]!, { t: 'next' });
     expect(v.phase).toBe('night');
-    expect(apply(v, healer, { t: 'night', target: victim }, T0)).toBeNull();
-    expect(apply(v, healer, { t: 'night', target: healer }, T0)).not.toBeNull();
+    // It is accepted like any other choice (a refusal would show), but guards nobody.
+    expect(privateView(v, healer)!.bar).toBe(victim);
+    expect(playNight(v, victim, victim).alive[victim]).toBe(false);
+    expect(playNight(v, victim, healer).alive[healer]).toBe(true);
   });
 
   it('the seer learns a side immediately, privately', () => {
     const s = night1(8, {}, 4);
     const seer = seatsOf(s, SEER)[0]!;
     const wolf = seatsOf(s, WOLF)[0]!;
-    expect(apply(s, seer, { t: 'night', target: seer }, T0)).toBeNull();
-    const t = must(s, seer, { t: 'night', target: wolf });
-    expect(privateView(t, seer)!.checks).toEqual([[wolf, 1]]);
+    const t = must(must(s, seer, { t: 'night', target: seer }), seer, { t: 'night', target: wolf }); // home first: nothing learned
+    expect(privateView(t, seer)!.checks).toBe('-'.repeat(wolf) + 'w' + '-'.repeat(7 - wolf));
+    expect(privateView(t, seer)!.look).toBe(wolf);
+    // Changing the choice afterwards does not buy a second look.
+    const u = must(t, seer, { t: 'night', target: seatsOf(s, VILLAGER)[0]! });
+    expect(privateView(u, seer)!.checks).toBe(privateView(t, seer)!.checks);
     expect(JSON.stringify(publicView(t))).not.toContain('checks');
   });
 
-  it('the pack must agree online; split packs wait for the timer, then most points win', () => {
+  it('a split pack does not keep the night open (everybody would see that); chance decides the tie', () => {
     const s = night1(9, {}, 2);
     const [w1, w2] = seatsOf(s, WOLF);
     const [a, b] = seatsOf(s, VILLAGER);
     let t = s;
+    for (const w of [w1!, w2!]) t = must(t, w, { t: 'night', target: w === w1 ? a! : b! });
+    expect(privateView(t, w1!)!.pack).toEqual([w1, w2]);
+    expect(privateView(t, w1!)!.aims).toEqual([a, b]);
     for (const i of living(t)) {
-      t = must(t, i, { t: 'night', target: i === w1 ? a! : i === w2 ? b! : SKIP });
+      if (i !== w1 && i !== w2) t = must(t, i, { t: 'night', target: SKIP });
       t = must(t, i, { t: 'done' });
     }
-    expect(t.phase).toBe('night'); // split 1-1: waiting
-    const priv = privateView(t, w1!)!;
-    expect(priv.pack).toEqual([w1, w2]);
-    expect(priv.aims).toEqual([a, b]);
-    // w2 re-points to agree: dawn.
-    const u = must(t, w2!, { t: 'night', target: a! });
-    expect(u.phase).toBe('day');
-    expect(u.alive[a!]).toBe(false);
-    // Or the timer settles the split at random between a and b.
-    const v = tick(t, T0 + 60_000)!;
-    expect(v.phase).toBe('day');
-    expect([a, b].filter((x) => !v.alive[x!]).length).toBe(1);
+    expect(t.phase).toBe('day');
+    expect([a, b].filter((x) => !t.alive[x!]).length).toBe(1);
+    expect(t.log[0]).toMatchObject({ k: 'n', t: true });
+    // The timer does the same with whoever has not chosen.
+    expect(tick(must(s, w1!, { t: 'night', target: a! }), T0 + 60_000)!.alive[a!]).toBe(false);
   });
 
   it('pass & play: everyone acts once in turn, the night resolves when all are done', () => {
@@ -210,14 +212,16 @@ describe('werewolf day', () => {
     expect(s.cands).toEqual([wolf]);
     expect(apply(s, accuser, { t: 'vote', target: (wolf + 1) % 7 }, T0)).toBeNull(); // not on the ballot
     let t = s;
-    for (const i of living(t)) t = must(t, i, { t: 'vote', target: i === wolf ? SKIP : wolf });
+    // The only candidate has nobody to vote for and is not asked.
+    expect(publicView(t).voted[wolf]).toBe(true);
+    for (const i of living(t)) if (i !== wolf) t = must(t, i, { t: 'vote', target: wolf });
     // 1 wolf of 7: village wins straight away.
     expect(t.phase).toBe('over');
     expect(t.winner).toBe('village');
     expect(summary(publicView(t)).outcome!.winners).not.toContain(wolf);
     // Only 3 of 7 vote: no majority.
     let u = s;
-    living(u).forEach((i, k) => (u = must(u, i, { t: 'vote', target: k < 3 && i !== wolf ? wolf : SKIP })));
+    living(u).filter((i) => i !== wolf).forEach((i, k) => (u = must(u, i, { t: 'vote', target: k < 3 ? wolf : SKIP })));
     expect(u.phase).toBe('verdict');
     expect(u.news[0]!.k).toBe('novote');
     expect(publicView(u).lastVotes).not.toBeNull();
@@ -225,7 +229,7 @@ describe('werewolf day', () => {
     let p = day1(7, { rule: 'plurality' });
     p = must(p, accuser, { t: 'nominate', target: wolf });
     p = tick(p, T0 + 3 * 60_000)!;
-    living(p).forEach((i, k) => (p = must(p, i, { t: 'vote', target: k < 3 && i !== wolf ? wolf : SKIP })));
+    living(p).filter((i) => i !== wolf).forEach((i, k) => (p = must(p, i, { t: 'vote', target: k < 3 ? wolf : SKIP })));
     expect(p.winner).toBe('village');
   });
 
@@ -346,7 +350,10 @@ describe('werewolf views', () => {
     bad((v) => (v.pub.cands = [99]));
     bad((v) => (v.priv = { r: 7 }));
     bad((v) => (v.priv.aims = [1, 2, 3, 4, 5, 6, 7]));
-    bad((v) => (v.priv.checks = [[0, 2]]));
+    bad((v) => (v.priv.checks = 'wxy'));
+    bad((v) => (v.pub.asleep = -1));
+    bad((v) => (v.pub.log = [{ k: 'n', d: 1, w: 99, g: -1, c: -1, x: -1, t: false }]));
+    bad((v) => (v.pub.nose = [[1], [1]]));
     bad((v) => (v.priv.pack = [99]));
     expect(parseView(null)).toBeNull();
     expect(parseView({ pub: 'x', priv: null })).toBeNull();
@@ -366,7 +373,7 @@ describe('werewolf views', () => {
     const wolves = seatsOf(s, WOLF);
     const seer = seatsOf(s, SEER)[0]!;
     // Give the seer a long history: many checks.
-    s = { ...s, checks: Array.from({ length: 30 }, (_, i) => [i + 10, i % 2] as [number, number]) };
+    s = { ...s, checks: s.checks.map((_, i) => i % 2) };
     for (const w of wolves) s = must(s, w, { t: 'night', target: seatsOf(s, VILLAGER)[0]! });
     const states = [s, playNight(s, seatsOf(s, VILLAGER)[0]!)];
     for (const st of states) {
@@ -426,8 +433,9 @@ describe('werewolf full matches (MatchRunner, manual mode)', () => {
             const by = living(s).find((i) => i !== target)!;
             r.submit(by, { t: 'nominate', target });
             if (s.day === 1) {
-              clock += s.settings.dayMin * 60_000;
+              clock += 6 * 60_000;
               r.tick();
+              if (mode === 'pass') r.submit(living(s)[0]!, { t: 'ready', on: true });
             } else for (const seat of living(s)) r.submit(seat, { t: 'ready', on: true });
             break;
           }
@@ -436,6 +444,7 @@ describe('werewolf full matches (MatchRunner, manual mode)', () => {
             for (const seat of voters) r.submit(seat, { t: 'vote', target: s.cands.find((c) => c !== seat) ?? SKIP });
             break;
           }
+          case 'dawn':
           case 'verdict':
             expect(r.submit(living(s)[0]!, { t: 'next' })).toBe(true);
             break;

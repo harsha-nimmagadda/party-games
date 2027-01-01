@@ -1,23 +1,5 @@
-/** Role names and the narrator's lines (all original). `x` = the player the line is about, `h` = the hunter. */
+/** The narrator's lines (all written for this game). `x` = the player the line is about, `h` = the hunter. */
 import type { EvKind } from './engine';
-
-export interface RoleInfo {
-  name: string;
-  emoji: string;
-  /** Which side wins with them. */
-  side: 'village' | 'wolves';
-  goal: string;
-  /** Night screen heading. */
-  night: string;
-}
-
-export const ROLE_INFO: RoleInfo[] = [
-  { name: 'Villager', emoji: '🧑‍🌾', side: 'village', goal: 'No powers, just your wits. Find the werewolves and vote them out.', night: 'Who seems suspicious to you? (Just a hunch: nobody else sees it.)' },
-  { name: 'Werewolf', emoji: '🐺', side: 'wolves', goal: 'Each night, agree with your pack on someone to hunt. By day, blend in.', night: 'Choose tonight’s prey with your pack.' },
-  { name: 'Seer', emoji: '🔮', side: 'village', goal: 'Each night, look into one player’s heart and learn if they are a werewolf.', night: 'Whose secret do you want to see?' },
-  { name: 'Healer', emoji: '🌿', side: 'village', goal: 'Each night, protect one player (yourself too) from the wolves. Not the same one twice in a row.', night: 'Who do you watch over tonight?' },
-  { name: 'Hunter', emoji: '🏹', side: 'village', goal: 'An ordinary villager by night. If you die, you take one player down with you.', night: 'Who seems suspicious to you? (Just a hunch: nobody else sees it.)' },
-];
 
 type Line = (x: string, h: string) => string;
 
@@ -30,13 +12,14 @@ export const LINES: Record<EvKind, Line[]> = {
     (x) => `Muddy pawprints stop at ${x}’s door. The village has lost one of its own.`,
     (x) => `The candles burned low, and so did ${x}’s luck. The wolves fed well tonight.`,
   ],
+  // Neutral on purpose: the line must not hint at a healer's rescue or a pack that held back.
   peace: [
-    () => 'The sun rises over a quiet village. Everyone is accounted for… for now.',
-    () => 'Wolves prowled, but no door gave way. Not a single soul was lost tonight.',
-    () => 'A long, uneasy night ends with every bed still warm. Someone was watching over you.',
+    () => 'The sun rises over a quiet village. No claw marks anywhere, for now.',
+    () => 'Morning comes, and no door has given way. Nobody was lost tonight.',
+    () => 'A long, uneasy night ends with every bed still warm.',
     () => 'Birdsong, fresh bread and no bad news. Do not let it lull you to sleep.',
-    () => 'The forest was silent. Whatever lurks among you held back its teeth.',
-    () => 'Dawn breaks and everyone stumbles out of bed alive. Suspicious, isn’t it?',
+    () => 'The night was kind to the village. Nobody can say why.',
+    () => 'Dawn breaks, and every door is whole. Suspicious, isn’t it?',
   ],
   voted: [
     (x) => `The village has spoken. ${x} is marched past the last house and banished forever.`,
@@ -47,12 +30,12 @@ export const LINES: Record<EvKind, Line[]> = {
     (x) => `By order of the village, ${x} is sent away. Was it the right call?`,
   ],
   novote: [
-    () => 'Arguments go round in circles and nobody gets enough votes. Everyone shuffles home.',
+    () => 'Arguments go round in circles. Everyone shuffles home.',
     () => 'The village cannot agree. Night falls on a crowd that trusts no one.',
-    () => 'A split vote: no one is banished today. The wolves smile in the shadows.',
-    () => 'Too many doubts, too few votes. Everyone lives to argue another day.',
-    () => 'The town crier throws up his hands: no verdict today.',
-    () => 'Not enough of you agree. The gate stays shut, and the sun goes down.',
+    () => 'Nobody is banished today. Somewhere in the crowd, somebody smiles.',
+    () => 'Many doubts and no verdict. Everyone lives to argue another day.',
+    () => 'The town crier throws up his hands: nobody is banished today.',
+    () => 'The gate stays shut, and the sun goes down.',
   ],
   shot: [
     (x, h) => `With a final breath, ${h} the Hunter looses an arrow. ${x} falls.`,
@@ -66,7 +49,7 @@ export const LINES: Record<EvKind, Line[]> = {
     (_x, h) => `${h} the Hunter lowers the bow and lets the village decide.`,
     (_x, h) => `${h} the Hunter fades away without firing a shot.`,
     (_x, h) => `The bow stays silent. ${h} the Hunter trusts the others to finish the job.`,
-    (_x, h) => `${h} the Hunter hesitates for too long. The arrow never flies.`,
+    (_x, h) => `${h} the Hunter waits too long. The arrow never flies.`,
     (_x, h) => `${h} the Hunter spares everyone. Merciful, or mistaken?`,
     (_x, h) => `No arrow from ${h} the Hunter today.`,
   ],
@@ -81,13 +64,16 @@ export const LINES: Record<EvKind, Line[]> = {
 };
 
 export const NIGHTFALL = [
-  'Night falls. Everyone, close your eyes… and keep your phone to yourself.',
+  'Night falls. Everyone goes home, and keeps their card to themselves.',
   'The moon climbs over the rooftops. The village goes to sleep.',
   'Lanterns go out one by one. Something stirs in the forest.',
   'Darkness settles in. Somewhere, a twig snaps.',
-  'The owls take over the night shift. Sleep tight… if you can.',
+  'The owls take over the night shift. Sleep tight, if you can.',
   'Shutters close, the wind howls, and the village dreams uneasy dreams.',
 ];
+
+/** The same, short, for the sky. */
+export const NIGHT_SIGNS = ['The village sleeps', 'The moon climbs', 'The lanterns go out', 'A twig snaps', 'An owl calls', 'The shutters close'];
 
 export const WIN_LINES = {
   village: 'The last werewolf is unmasked. The village sleeps soundly at last!',
