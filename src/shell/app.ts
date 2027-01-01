@@ -303,7 +303,9 @@ export class App {
     const code = h('input', { class: 'code-input', attrs: { type: 'text', maxlength: '9', placeholder: 'ABC123', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Room code' } });
     code.value = prefill;
     const err = h('p', { class: 'error', attrs: { hidden: '', role: 'alert' } });
+    let sent = false; // a double tap must not join twice
     const go = () => {
+      if (sent) return;
       const c = normalizeCode(code.value);
       if (!c) {
         err.textContent = 'Room codes are 6 letters/numbers.';
@@ -311,6 +313,7 @@ export class App {
         code.focus();
         return;
       }
+      sent = true;
       this.prefs.name = name.value.trim().slice(0, 20);
       this.save();
       m.close();

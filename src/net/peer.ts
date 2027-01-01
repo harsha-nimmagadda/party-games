@@ -108,8 +108,21 @@ export async function createHostRoom(onConnection: (t: Transport) => void): Prom
   let destroyed = false;
   let onCall: ((call: MediaConnection) => void) | null = null;
 
+  // One seat per guest: PeerJS can report the same connection as open twice, or offer a second one for the same guest
+  // (repeated signalling). Each would become a player of its own that copies every move.
+  const linkOf = new Map<string, DataConnection>();
   live.on('connection', (conn) => {
-    conn.on('open', () => onConnection(wrapConnection(conn)));
+    conn.on('open', () => {
+      const old = linkOf.get(conn.peer);
+      if (old === conn) return;
+      linkOf.set(conn.peer, conn);
+      old?.close();
+      const t = wrapConnection(conn);
+      conn.on('close', () => {
+        if (linkOf.get(conn.peer) === conn) linkOf.delete(conn.peer);
+      });
+      onConnection(t);
+    });
   });
   live.on('call', (call) => {
     if (onCall) onCall(call);
