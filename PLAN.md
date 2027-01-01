@@ -21,6 +21,8 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - 2026-12-25: the user asked for three games in parallel: Clue Grid, Mind Dial, One Clue (worktrees `../pg-worktrees/polish-<id>`).
 - 2026-12-25: second parallel round, asked for by the user: Sketch Rush (builds `_ink`), Forbidden Words, Act It Out. Doodle
   Telephone waits for `_ink`, so it comes in the round after.
+- 2027-01-01: third parallel round, asked for by the user: Doodle Telephone (reuses `_ink`), On Your Head, Punchline Duel
+  (builds `_reveal`). Big Fat Fib waits for `_reveal`.
 - One Clue gained pass & play and 16 players with its polish.
 - Forbidden Words (Red Tape) rules changed with its polish: one buzz per card, a dead buzzer for 1.5 s on a new card, a buzz only
   takes back a point made this turn, the describer starts the clock, absent describers are replaced, tie-break rounds.
