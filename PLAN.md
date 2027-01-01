@@ -30,11 +30,20 @@ games in `../notebook games`. Work through it in this order: shared shell first,
   are replaced (teams) or skipped, a card is never handed to someone who takes over.
 - Sketch Rush (Studio Rush): lines stream while drawn, a turn with nothing drawn ends after 25 s, vote to skip after 20 s,
   give up button. Known gap: the room chat stays open to the artist, who could type the word there.
+- On Your Head (Sweatband): online the word goes only to the other players' private views, never to the guesser; online starts on
+  "Tap only", pass & play on "Nod or tap" (own detector in `nod.ts`); equal turns after someone leaves; "End turn" needs two taps;
+  the guesser corrects words in the recap.
+- Doodle Telephone (Tin Can Line): books always have an even number of pages (4 with 4 to 6 players); a page can be taken back
+  while others are busy; lost pages are skipped and named in the reveal; stars are a step of their own. `_ink` has its own
+  `simplify` now (the one in `src/party/draw.ts` can lose closed loops).
+- Punchline Duel (Open Mic, builds `_reveal`): under 3 votes the house adds one to each side, no votes splits the points, a missing
+  answer gives the rival three quarters, the audience counts as 3 votes at most, and "Next" waits until the reveal has played.
 - Clue Grid: turn timer defaults to 3 minutes online; a crew left with only its Navigator gets a digger from the other crew,
   or gives up the round if that crew cannot spare one. Its pass & play flow exists but stays switched off.
 - Order: ~~shared shell~~, ~~Clue Grid~~ (Low Tide, done), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done),
   ~~Sketch Rush~~ (Studio Rush, done),
-  Doodle Telephone, ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), On Your Head, Punchline Duel, Big Fat Fib, Fill the Blank, Undercover,
+  ~~Doodle Telephone~~ (Tin Can Line, done), ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), ~~On Your Head~~ (Sweatband, done),
+  ~~Punchline Duel~~ (Open Mic, done), Big Fat Fib, Fill the Blank, Undercover,
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
   `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other

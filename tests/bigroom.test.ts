@@ -155,8 +155,10 @@ describe('big room over the in-memory mesh', () => {
       }
     };
     expect(await waitFor(() => r.players.every((p) => p.states.length > 0))).toBe(true);
-    await waitFor(() => false, 300);
-    await pump();
+    for (let i = 0; i < 50 && !guests.every((g) => g.view?.priv); i++) {
+      await waitFor(() => false, 200);
+      await pump();
+    }
     // Every guest has its own secret, matching the host's state; spies see no location.
     for (let i = 0; i < guests.length; i++) {
       const seat = i + 1;
@@ -178,8 +180,11 @@ describe('big room over the in-memory mesh', () => {
     expect(spy.link!.send(spy.p.node, { t: 'guess', loc: st().loc })).toBe(true);
     expect(await waitFor(() => st().phase === 'result', 10000)).toBe(true);
     await link.flushed();
-    await waitFor(() => false, 400);
-    await pump();
+    // The state needs a while to reach everybody on a busy machine.
+    for (let i = 0; i < 50 && !guests.every((g) => g.view!.pub.phase === 'result'); i++) {
+      await waitFor(() => false, 200);
+      await pump();
+    }
     expect(guests.every((g) => g.view!.pub.phase === 'result' && g.view!.pub.result!.loc === st().loc)).toBe(true);
     // leave(): a silent player is skipped.
     link.leave(seats[5]!.id);
