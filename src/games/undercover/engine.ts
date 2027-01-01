@@ -671,7 +671,7 @@ export function outcome(p: UCPub): Outcome {
   const winners = top > 0 ? p.scores.flatMap((v, i) => (v === top && !p.gone[i] ? [i] : [])) : [];
   const short = here.length < MIN_LIVE && p.round <= p.rounds && (p.result?.kind === 'tooFew' || p.round < p.rounds);
   const end = short ? `The game stopped early: it needs ${MIN_LIVE} players and only ${here.length} ${here.length === 1 ? 'is' : 'are'} left.` : '';
-  const score = winners.length ? `${winners.length === 1 ? 'The best score is' : 'They all have'} ${points(top)}.` : 'Nobody scored a point.';
+  const score = winners.length ? `The best score is ${points(top)}.` : 'Nobody scored a point.';
   return { winners, text: [end, score].filter(Boolean).join(' ') };
 }
 

@@ -20,7 +20,7 @@ const icon = `
 
 /** The form does not know how many people will play, so it shows three table sizes. */
 const SIZES = [4, 8, 12];
-const lengthLine = (s: UCSettings): string => `The whole match takes up to ${SIZES.map((n) => `${matchMinutes(n, s)}\u00a0min with ${n}`).join(', ')} players.`;
+const lengthLine = (s: UCSettings): string => `The whole match takes about ${SIZES.map((n) => `${matchMinutes(n, s)}\u00a0min with ${n}`).join(', ')} players.`;
 const span = (s: UCSettings): string => {
   const [a, b] = [matchMinutes(SIZES[0]!, s), matchMinutes(SIZES[2]!, s)];
   return a === b ? `up to ${a}\u00a0min` : `${a} to ${b}\u00a0min`;
