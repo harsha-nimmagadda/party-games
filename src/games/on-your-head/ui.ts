@@ -1,470 +1,408 @@
 /**
  * On Your Head UI.
- *  - The GUESSER (online: on their own phone; pass & play: after the "pass the phone" curtain) gets a full-screen stage
- *    while the 3-2-1 and the turn run: huge card, landscape friendly, tilt (nod down = got it, up = pass), tap halves,
- *    fallback buttons, haptics + sounds + a full-screen green / orange flash for every result.
- *  - Everybody else (online) sees the same card on a PartyScreen so they can shout clues, plus timer and tally.
- *  - Recap and final scores are shared screens (viewer null in pass & play).
- * The card is not secret (the guesser's phone is on their forehead), so there is no private view.
+ *  - The GUESSER gets the full-screen turn (stage.ts) while the countdown and the turn run. In pass & play the word is on it
+ *    (the phone is on their forehead); online it is not, because there everybody else reads it on their own phone.
+ *  - EVERYBODY ELSE online sees the word as big as it fits, the clock and the tally.
+ *  - Recap: what was got and passed, corrected by the guesser, and who is next. Shared screen in pass & play.
  */
-import { bigButton, burstConfetti, injectStyle, note, PartyScreen, promptCard, scoreboard } from '../../party/kit';
-import { Tilt, tiltFallback, type TiltResult } from '../../party/tilt';
-import { WakeLock } from '../../party/wakelock';
-import { h } from '../../ui/dom';
+import { bigButton, note, PartyScreen } from '../../party/kit';
+import { Tilt } from '../../party/tilt';
+import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import { deckById } from './decks';
-import { COUNT_MS, type OYAction, type OYPriv, type OYPub, type OYSettings } from './engine';
+import { deckTag, dress, mark } from './art';
+import { cardDeck, cardText, deckById } from './decks';
+import { TurnDevice } from './device';
+import { type LogEntry, type OYAction, type OYPriv, type OYPub, type OYSettings, type Result } from './engine';
+import { FitText } from './fit';
+import { guide, guideSeen } from './guide';
+import { NodSensor } from './nod';
+import { play } from './sounds';
+import { TurnStage, type Answer } from './stage';
+import { plural } from './words';
 
-const CSS = `
-.oy .oy-card { position: relative; border-radius: 24px; padding: 18px 16px 22px; text-align: center; background: var(--panel); border: 3px solid var(--deck, var(--accent)); overflow: hidden; }
-.oy .oy-card::after { content: ''; position: absolute; inset: 0; opacity: 0; pointer-events: none; }
-.oy .oy-card.flash-good::after { background: #2ecc71; animation: oy-flash .6s ease-out; }
-.oy .oy-card.flash-bad::after { background: #ff9f1a; animation: oy-flash .6s ease-out; }
-.oy .oy-deck { font-weight: 900; text-transform: uppercase; letter-spacing: .12em; font-size: .8rem; color: var(--deck, var(--accent)); }
-.oy .oy-text { font-family: var(--font-display); font-weight: 900; line-height: 1.05; overflow-wrap: anywhere; margin-top: 8px; font-size: clamp(2.4rem, 13vw, 4.6rem); animation: oy-pop .25s ease-out; }
-.oy .oy-text.lg { font-size: clamp(2rem, 10vw, 3.6rem); }
-.oy .oy-text.md { font-size: clamp(1.6rem, 7.5vw, 2.8rem); }
-.oy .oy-bigdigit { font-family: var(--font-display); font-weight: 900; font-size: clamp(3.4rem, 22vw, 7rem); line-height: 1; }
-.oy .oy-log { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; list-style: none; margin: 0; padding: 0; }
-.oy .oy-chip { padding: 8px 14px; border-radius: 999px; font-weight: 800; border: 2px solid var(--border-soft); background: var(--panel); }
-.oy .oy-chip.ok { border-color: var(--good); color: var(--good); }
-.oy .oy-chip.no { border-color: var(--warn); color: var(--warn); }
-.oy .oy-chip.ok::before { content: '✓ '; }
-.oy .oy-chip.no::before { content: '⤴ '; }
-.oy .oy-tally { text-align: center; font-weight: 800; color: var(--dim); }
-.oy .oy-toggle { align-self: center; }
-@keyframes oy-flash { 0% { opacity: .9; } 100% { opacity: 0; } }
-@keyframes oy-pop { 0% { transform: scale(.85); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
+/** One nod, one touch, one answer: nothing else counts for this long. */
+const ANSWER_GAP_MS = 500;
+/** No reading from the motion sensor by then: this device has none. */
+const NO_SENSOR_MS = 1800;
+const LOW_SECS = 5;
 
-.oy-stage { position: fixed; inset: 0; z-index: 800; display: flex; flex-direction: column; color: #fff; background: #1b1035; background: color-mix(in srgb, var(--deck, #ffd23f) 38%, #1b1035); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
-.oy-stage[hidden] { display: none; }
-.oy-top { flex: none; display: flex; align-items: center; gap: 14px; padding: 10px 16px 6px; }
-.oy-time { font-family: var(--font-display); font-weight: 900; font-size: clamp(1.6rem, 6vw, 2.6rem); font-variant-numeric: tabular-nums; min-width: 2.4em; }
-.oy-stage.low .oy-time { color: #ff6b6b; }
-.oy-bar { flex: 1; height: 12px; border-radius: 99px; background: rgba(255, 255, 255, .18); overflow: hidden; }
-.oy-bar i { display: block; height: 100%; width: 100%; background: #fff; transform-origin: left; transform: scaleX(1); transition: transform .25s linear; }
-.oy-score { font-weight: 900; font-size: clamp(1.1rem, 4vw, 1.6rem); padding: 4px 14px; border-radius: 99px; background: rgba(0, 0, 0, .3); }
-.oy-mode { font-size: .72rem; font-weight: 800; opacity: .75; text-transform: uppercase; letter-spacing: .08em; }
-.oy-main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 18px; text-align: center; }
-.oy-deck-label { font-weight: 900; text-transform: uppercase; letter-spacing: .14em; font-size: clamp(.8rem, 2.6vh, 1.1rem); opacity: .85; }
-.oy-cardtext { font-family: var(--font-display); font-weight: 900; line-height: 1.04; overflow-wrap: anywhere; font-size: clamp(2.4rem, min(15vw, 24vh), 9rem); text-shadow: 0 4px 0 rgba(0, 0, 0, .25); animation: oy-pop .22s ease-out; }
-.oy-cardtext.lg { font-size: clamp(2rem, min(11vw, 19vh), 7rem); }
-.oy-cardtext.md { font-size: clamp(1.7rem, min(8vw, 14vh), 5rem); }
-.oy-count { font-family: var(--font-display); font-weight: 900; font-size: clamp(5rem, min(34vw, 50vh), 14rem); line-height: 1; }
-.oy-count.msg { font-size: clamp(2rem, min(9vw, 14vh), 4.5rem); line-height: 1.1; }
-.oy-zone { position: absolute; top: 0; bottom: 0; width: 50%; border: 0; background: transparent; color: inherit; font: inherit; padding: 0 0 8px; display: flex; align-items: flex-end; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.oy-zone.left { left: 0; justify-content: flex-start; }
-.oy-zone.right { right: 0; justify-content: flex-end; }
-.oy-zone span { font-weight: 900; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; opacity: .55; padding: 0 14px; }
-.oy-zone.left span { color: #ffc063; }
-.oy-zone.right span { color: #7dffb0; }
-.oy-zone:active { background: rgba(255, 255, 255, .06); }
-.oy-foot { flex: none; padding: 6px 16px 12px; }
-.oy-foot .pk-tilt-fallback { gap: 12px; }
-.oy-flash { position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 900; font-size: clamp(2.4rem, min(14vw, 22vh), 7rem); color: #fff; text-shadow: 0 4px 0 rgba(0, 0, 0, .3); }
-.oy-flash.good { background: #1fbf6a; animation: oy-flash .6s ease-out; }
-.oy-flash.bad { background: #ff8a00; animation: oy-flash .6s ease-out; }
-@media (max-height: 520px) {
-  .oy-top { padding: 6px 14px 2px; }
-  .oy-foot { padding: 4px 14px 8px; }
-  .oy-foot .btn.big { min-height: 44px; padding: 6px 10px; font-size: 1rem; }
-}
-@media (prefers-reduced-motion: reduce) { .oy-cardtext, .oy .oy-text { animation: none; } }
-`;
-
-const sizeClass = (t: string): string => (t.length <= 10 ? '' : t.length <= 22 ? 'lg' : 'md');
 const buzz = (p: number | number[]): void => {
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(p);
+    if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(p);
   } catch {
-    /* ignore */
+    /* not supported */
   }
 };
 
-let tiltPref = true;
+/** Nodding wanted? Remembered while the page is open. Undecided: yes on a forehead phone, no with the phone in the hand. */
+let nodPref: boolean | null = null;
+
+const RESULT_TEXT: Record<Result, string> = { got: 'Got it', pass: 'Passed', time: 'Time ran out' };
 
 export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv> {
-  injectStyle('on-your-head', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'oy' });
-  const tilt = new Tilt();
-  const wake = new WakeLock();
-  const name = (s: Seat) => ctx.players[s]?.name ?? '?';
+  const pass = ctx.mode === 'pass';
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const canNod = coarse && Tilt.supported();
+  const name = (s: Seat): string => ctx.players[s]?.name ?? '?';
+  const me = (): Seat | null => last?.viewer ?? null;
 
-  // ---- guesser stage (built once) ----
-  const timeEl = h('span', { class: 'oy-time', text: '0' });
-  const barFill = h('i');
-  const scoreEl = h('span', { class: 'oy-score', text: '0' });
-  const modeEl = h('span', { class: 'oy-mode' });
-  const deckLabel = h('div', { class: 'oy-deck-label' });
-  const cardText = h('div', { class: 'oy-cardtext' });
-  const countEl = h('div', { class: 'oy-count' });
-  const flashEl = h('div', { class: 'oy-flash' });
-  const zoneL = h('button', { class: 'oy-zone left', attrs: { type: 'button', 'aria-label': 'Pass' }, on: { click: () => fire('skip') } }, h('span', { text: '⤴ Pass' }));
-  const zoneR = h('button', { class: 'oy-zone right', attrs: { type: 'button', 'aria-label': 'Got it' }, on: { click: () => fire('hit') } }, h('span', { text: 'Got it ⤵' }));
-  const fallback = tiltFallback((r) => fire(r === 'correct' ? 'hit' : 'skip'));
-  const foot = h('div', { class: 'oy-foot' }, fallback);
-  const stage = h(
-    'div',
-    { class: 'oy-stage' },
-    h('div', { class: 'oy-top' }, timeEl, h('span', { class: 'oy-bar' }, barFill), modeEl, scoreEl),
-    h('div', { class: 'oy-main' }, deckLabel, cardText, countEl, zoneL, zoneR),
-    foot,
-    flashEl,
-  );
-  stage.hidden = true;
-  document.body.append(stage);
+  const scr = new PartyScreen(ctx.mount, { className: 'oyh' });
+  const stage = new TurnStage(answer, () => ctx.act({ t: 'stop' }));
+  ctx.mount.append(stage.el);
+  const device = new TurnDevice();
+  const nod = new NodSensor();
 
-  // ---- clues view (everyone else) ----
-  const oCardDeck = h('div', { class: 'oy-deck' });
-  const oCardText = h('div', { class: 'oy-text' });
-  const oCard = h('div', { class: 'oy-card' }, oCardDeck, oCardText);
+  // ---- what everybody else sees ----
+  const word = new FitText('oyh-word');
+  const cardTag = h('div', { class: 'oyh-tag-host' });
+  const cardClock = h('span', { class: 'oyh-clock', attrs: { role: 'timer', 'aria-label': 'Seconds left' } });
+  const card = h('div', { class: 'oyh-card' }, h('span', { class: 'oyh-band top' }), h('span', { class: 'oyh-band bottom' }), h('div', { class: 'oyh-card-top' }, cardTag, cardClock), word.el);
+  const tally = h('p', { class: 'oyh-tallies' });
 
-  // ---- state ----
-  let last: { pub: OYPub; viewer: Seat | null; canAct: boolean } | null = null;
-  let phaseKey = '';
-  let prevLog = 0;
-  let timerN = -1;
-  let timerStart = performance.now();
+  let last: { pub: OYPub; priv: OYPriv | null; viewer: Seat | null; canAct: boolean } | null = null;
+  let turnKey = '';
+  let screenKey = '';
+  let seen = 0;
   let ticker: ReturnType<typeof setInterval> | null = null;
-  let lastDigit = -1;
+  let lastSay = '';
   let lastSec = -1;
-  let awaiting = false;
-  let awaitTimer: ReturnType<typeof setTimeout> | null = null;
-  let lastFire = 0;
-  let tiltActive = false;
-  let fsEntered = false;
-  let locked = false;
-  let bigDigit: HTMLElement | null = null;
+  let lastAnswer = 0;
+  let waitingFor = -1;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
+  let starting = false;
+  let startTimer: ReturnType<typeof setTimeout> | null = null;
+  let nodding = false;
+  let refused = false;
+  let playSince = 0;
+  let recap: { key: string; list: HTMLElement; paint(p: OYPub, canFix: boolean): void } | null = null;
+  let dead = false;
 
-  const amGuesser = (): boolean => !!last && last.viewer !== null && last.viewer === last.pub.guesser;
+  const guessing = (): boolean => !!last && last.viewer !== null && last.viewer === last.pub.guesser;
+  const wantsNod = (): boolean => canNod && (nodPref ?? pass);
 
-  function fire(kind: 'hit' | 'skip'): void {
+  // ---- answers ----
+  function answer(a: Answer): void {
     const p = last?.pub;
-    if (!p || p.phase !== 'play' || !amGuesser() || awaiting) return;
-    const t = performance.now();
-    if (t - lastFire < 300) return;
-    lastFire = t;
-    awaiting = true;
-    if (awaitTimer) clearTimeout(awaitTimer);
-    awaitTimer = setTimeout(() => (awaiting = false), 1500);
-    ctx.act({ t: kind });
+    if (!p || p.phase !== 'play' || !guessing()) return;
+    const now = performance.now();
+    if (now - lastAnswer < ANSWER_GAP_MS || waitingFor === p.log.length) return;
+    lastAnswer = now;
+    waitingFor = p.log.length;
+    if (waitTimer) clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => (waitingFor = -1), 1500); // the message got lost: allow another try
+    ctx.act({ t: a, k: p.log.length });
   }
 
-  const onTilt = (r: TiltResult) => fire(r === 'correct' ? 'hit' : 'skip');
-
-  async function prepareDevice(): Promise<void> {
-    const wantTilt = tiltPref && Tilt.supported();
-    // Start both inside the click so the browser still sees the user gesture.
-    const perm = wantTilt ? tilt.requestPermission() : Promise.resolve(false);
-    let fs: Promise<void> = Promise.resolve();
-    if (coarse && document.fullscreenEnabled && !document.fullscreenElement) {
-      try {
-        fs = document.documentElement.requestFullscreen().then(() => {
-          fsEntered = true;
-        });
-      } catch {
-        /* unsupported */
-      }
-    }
-    // Fullscreen + landscape lock are a nice-to-have: never make the turn wait for them (some browsers never
-    // settle these promises). Only the motion permission is awaited, and at most 3 s.
-    if (coarse) {
-      void fs
-        .catch(() => undefined)
-        .then(() => screen.orientation?.lock?.('landscape'))
-        .then(() => {
-          locked = true;
-        })
-        .catch(() => {
-          /* not allowed here (iOS, desktop, no fullscreen): the layout works in any orientation */
-        });
-    }
-    const timeout = new Promise<boolean>((r) => setTimeout(() => r(false), 3000));
-    tiltActive = await Promise.race([perm.catch(() => false), timeout]);
+  async function start(btn: HTMLButtonElement): Promise<void> {
+    if (starting) return;
+    starting = true;
+    btn.disabled = true;
+    const turn = last?.pub.turn;
+    nodding = false;
+    refused = false;
+    const nods = wantsNod();
+    // Both have to be asked for inside the tap. Only the motion question is waited for, and not for ever.
+    const allowed = nods ? Promise.race([NodSensor.allow(), new Promise<boolean>((r) => (startTimer = setTimeout(() => r(false), 20_000)))]) : Promise.resolve(false);
+    if (coarse && (pass || nods)) void device.enter();
+    const ok = await allowed;
+    if (startTimer) clearTimeout(startTimer);
+    if (dead || last?.pub.turn !== turn || last?.pub.phase !== 'ready' || !guessing()) return release();
+    nodding = ok;
+    refused = nods && !ok;
+    if (nodding) nod.start((n) => answer(n === 'got' ? 'hit' : 'skip'));
+    ctx.act({ t: 'start' });
+    // Refused by the game (should not happen): do not leave the phone in full screen.
+    startTimer = setTimeout(() => last?.pub.phase === 'ready' && release(), 4000);
   }
 
-  function releaseDevice(): void {
-    tilt.stop();
-    if (locked) {
-      try {
-        screen.orientation?.unlock?.();
-      } catch {
-        /* ignore */
-      }
-      locked = false;
-    }
-    if (fsEntered) {
-      fsEntered = false;
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    }
+  /** Everything a turn switched on goes off: full screen, landscape, motion sensor. Safe to call at any time. */
+  function release(): void {
+    starting = false;
+    if (startTimer) clearTimeout(startTimer);
+    startTimer = null;
+    nodding = false;
+    nod.stop();
+    device.exit();
   }
 
-  function flash(ok: boolean, onStage: boolean): void {
-    if (onStage) {
-      flashEl.textContent = ok ? 'GOT IT!' : 'PASS';
-      flashEl.className = 'oy-flash';
-      void flashEl.offsetWidth;
-      flashEl.className = `oy-flash ${ok ? 'good' : 'bad'}`;
-    } else {
-      oCard.classList.remove('flash-good', 'flash-bad');
-      void oCard.offsetWidth;
-      oCard.classList.add(ok ? 'flash-good' : 'flash-bad');
-    }
-  }
-
-  // ---- ticker (local clock for the 3-2-1 and the stage timer) ----
-  function startTicker(): void {
-    if (!ticker) ticker = setInterval(onTick, 200);
-  }
-  function stopTicker(): void {
-    if (ticker) clearInterval(ticker);
-    ticker = null;
-  }
-
-  function digitFor(el: number): number {
-    return el < COUNT_MS - 3000 ? 0 : Math.max(1, Math.min(3, 3 - Math.floor((el - (COUNT_MS - 3000)) / 1000)));
-  }
-
+  // ---- clocks (all from the shared countdown, which also knows about rejoining half-way) ----
   function onTick(): void {
     const p = last?.pub;
     if (!p) return;
-    const el = performance.now() - timerStart;
-    const guesser = amGuesser();
+    const left = scr.countdown.left;
     if (p.phase === 'count') {
-      const d = digitFor(el);
-      if (d !== lastDigit) {
-        lastDigit = d;
-        if (d > 0 && guesser) ctx.sound('tick');
-      }
-      const txt = d > 0 ? String(d) : 'Phone to forehead!';
-      if (guesser) {
-        if (countEl.textContent !== txt) countEl.textContent = txt;
-        countEl.classList.toggle('msg', d === 0);
-      }
-      if (bigDigit && bigDigit.textContent !== txt) bigDigit.textContent = d > 0 ? txt : '…';
-    } else if (p.phase === 'play' && p.timer) {
-      const left = Math.max(0, p.timer.limitMs - el);
       const sec = Math.ceil(left / 1000);
-      if (guesser) {
-        barFill.style.transform = `scaleX(${(left / p.timer.limitMs).toFixed(3)})`;
-        timeEl.textContent = String(sec);
-        stage.classList.toggle('low', sec <= 5);
-        if (sec !== lastSec && sec > 0 && sec <= 5) ctx.sound('tick');
+      const first = left > 3000;
+      const say = first ? (guessing() ? (pass || nodding ? 'Phone on your forehead!' : 'Get ready!') : 'Get ready!') : left <= 0 ? 'Go!' : String(Math.min(3, sec));
+      if (guessing()) stage.say(say, !first);
+      const big = scr.body.querySelector('.oyh-wait-digit');
+      if (big && big.textContent !== say) big.textContent = say;
+      if (say !== lastSay && !first && left > 0) play(sec >= 3 ? 'three' : sec === 2 ? 'two' : 'one', !guessing());
+      lastSay = say;
+    } else if (p.phase === 'play') {
+      const sec = Math.ceil(left / 1000);
+      const text = left <= 0 ? 'Time!' : String(sec);
+      const low = sec <= LOW_SECS;
+      if (guessing()) {
+        stage.time(text, low);
+        if (nodding && !nod.hasData && performance.now() - playSince > NO_SENSOR_MS) stage.note('No motion sensor here: tap the sides');
+      } else {
+        if (cardClock.textContent !== text) cardClock.textContent = text;
+        card.classList.toggle('low', low);
       }
+      if (sec !== lastSec && low && sec > 0) play('low', !guessing());
       lastSec = sec;
     }
   }
 
-  // ---- transitions ----
-  function enterPhase(p: OYPub): void {
-    lastDigit = -1;
+  function run(on: boolean): void {
+    if (on && !ticker) ticker = setInterval(onTick, 100);
+    if (!on && ticker) {
+      clearInterval(ticker);
+      ticker = null;
+    }
+  }
+
+  // ---- phase changes ----
+  function enter(p: OYPub, first: boolean): void {
+    lastSay = '';
     lastSec = -1;
-    prevLog = 0;
-    awaiting = false;
+    waitingFor = -1;
+    seen = first ? p.log.length : 0;
+    const mine = guessing();
     if (p.phase === 'play') {
-      ctx.sound('start');
-      if (amGuesser()) {
-        void wake.acquire();
-        if (tiltActive) tilt.start(onTilt);
-        buzz(80);
-      }
-    } else {
-      tilt.stop();
+      playSince = performance.now();
+      if (!first) play('go', !mine);
+      if (mine && !first) buzz(80);
     }
-    if (p.phase === 'recap') {
-      releaseDevice();
+    if (p.phase === 'recap' && !first) {
+      play('end', !(mine || pass));
       buzz([120, 60, 120]);
-      ctx.sound('turn');
-      if (p.log.some((e) => e.ok) && p.log.filter((e) => e.ok).length >= 5) burstConfetti();
     }
-    if (p.phase === 'over') {
-      releaseDevice();
-      ctx.sound('win');
-      burstConfetti();
-    }
+    if (p.phase === 'ready' && mine && !first) play('ready');
+    const turnOn = mine && (p.phase === 'count' || p.phase === 'play');
+    if (!turnOn) release();
+    else starting = false;
   }
 
   function results(p: OYPub): void {
     if (p.phase !== 'play') return;
-    const guesser = amGuesser();
-    for (let i = prevLog; i < p.log.length; i++) {
-      const ok = p.log[i]!.ok;
-      ctx.sound(ok ? 'hit' : 'miss');
-      if (guesser) buzz(ok ? 70 : [40, 50, 40]);
-      flash(ok, guesser);
+    for (let i = seen; i < p.log.length; i++) {
+      const e = p.log[i]!;
+      const got = e.r === 'got';
+      play(got ? 'got' : 'pass', !guessing());
+      if (guessing()) {
+        buzz(got ? 70 : [40, 50, 40]);
+        stage.react(got, e.c);
+      } else {
+        card.classList.remove('got', 'pass');
+        void card.offsetWidth;
+        card.classList.add(got ? 'got' : 'pass');
+      }
     }
-    if (p.log.length !== prevLog) awaiting = false;
-    prevLog = p.log.length;
+    seen = p.log.length;
   }
 
-  // ---- rendering ----
-  const PHASE_LABEL: Record<OYPub['phase'], string> = { ready: 'Get ready', count: 'Get ready', play: 'Clues!', recap: 'Recap', over: 'Game over' };
-  const deckFor = (id: string) => deckById(id);
+  // ---- screens ----
+  const HEAD: Record<OYPub['phase'], string> = { ready: 'Get ready', count: 'Get ready', play: 'Clues!', recap: 'Recap', over: 'Game over' };
+  const sign = (small: string, big: string, ...rest: Child[]): HTMLElement => h('div', { class: 'oyh-sign' }, small ? h('small', { text: small }) : null, h('b', { text: big }), ...rest);
+  const line = (text: string): HTMLElement => h('p', { class: 'oyh-line', text });
+  const step = (m: 'got' | 'pass', title: string, text: string): HTMLElement => h('li', { class: `oyh-how ${m}` }, mark(m), h('span', {}, h('b', { text: title }), h('small', { text })));
 
-  function setDeckColor(id: string): void {
-    const c = deckFor(id)?.color ?? '#ffd23f';
-    stage.style.setProperty('--deck', c);
-    oCard.style.setProperty('--deck', c);
+  function readyGuesser(p: OYPub): void {
+    const deck = deckById(p.deck) ?? null;
+    const nods = wantsNod();
+    scr.setPrompt(
+      sign(
+        'You guess',
+        `Ready, ${name(p.guesser)}?`,
+        h('p', {
+          text: pass
+            ? 'Press Start, then hold the phone to your forehead with the screen facing your friends. They see the word, you do not.'
+            : 'The word shows on every phone but yours. Your friends give you clues out loud or over voice chat.',
+        }),
+        deckTag(deck),
+      ),
+    );
+    const how = h(
+      'ul',
+      { class: 'oyh-hows' },
+      step('pass', 'Pass', nods ? 'Nod up, or tap the left side' : 'Tap the left side'),
+      step('got', 'Got it', nods ? 'Nod down, or tap the right side' : 'Tap the right side'),
+    );
+    const again = () => ((screenKey = ''), render(p));
+    const choice = canNod
+      ? h(
+          'div',
+          { class: 'oyh-choice', attrs: { role: 'group', 'aria-label': 'How to answer' } },
+          ...[true, false].map((on) =>
+            h('button', { class: `seg${nods === on ? ' on' : ''}`, attrs: { type: 'button', 'aria-pressed': String(nods === on) }, on: { click: () => ((nodPref = on), again()) } }, h('span', { class: 'seg-main', text: on ? 'Nod or tap' : 'Tap only' })),
+          ),
+        )
+      : coarse
+        ? null
+        : line('Keyboard: left arrow to pass, right arrow for got it.');
+    // Online the clock is running, so the guide stays on the start page and in "?" there.
+    scr.setBody(pass && !guideSeen() ? guide(() => undefined) : null, how, choice, nods && !pass ? line('To nod, hold the phone upright at your forehead first.') : null, coarse && pass ? line('The words are biggest with the phone on its side.') : null);
+    const btn = bigButton('Start', () => void start(btn), { variant: 'primary', sub: `${ctx.settings.secs} seconds` });
+    btn.disabled = starting;
+    scr.setFooter(btn);
+  }
+
+  function readyOthers(p: OYPub): void {
+    const g = name(p.guesser);
+    scr.setPrompt(sign('Next to guess', g, h('p', { text: `You will see the word here. ${g} will not.` }), deckTag(deckById(p.deck) ?? null)));
+    scr.setBody(
+      h('ul', { class: 'oyh-hows' }, h('li', { class: 'oyh-how' }, mark('got'), h('span', {}, h('b', { text: 'Do' }), h('small', { text: 'Describe it, act it out, make noises' }))), h('li', { class: 'oyh-how' }, mark('pass'), h('span', {}, h('b', { text: 'Do not' }), h('small', { text: 'Say any word that is on the card' })))),
+      note(`Waiting for ${g} to press Start`),
+    );
+    scr.setFooter();
+  }
+
+  function playOthers(p: OYPub, priv: OYPriv | null): void {
+    const g = name(p.guesser);
+    if (screenKey !== `play:${p.turn}`) {
+      screenKey = `play:${p.turn}`;
+      scr.setPrompt(h('div', { class: 'oyh-brief' }, h('b', { text: `Help ${g} guess!` }), h('p', { text: `${g} cannot see this word. Do not say it.` }), tally));
+      scr.setBody(card);
+      scr.setFooter();
+    }
+    const got = p.log.filter((e) => e.r === 'got').length;
+    tally.replaceChildren(mark('got'), h('span', { text: `${got} got` }), mark('pass'), h('span', { text: `${p.log.length - got} passed` }));
+    if (priv) {
+      const d = cardDeck(priv.card);
+      if (card.dataset.card !== String(priv.card)) {
+        card.dataset.card = String(priv.card);
+        dress(card, d);
+        cardTag.replaceChildren(deckTag(d));
+      }
+      word.set(cardText(priv.card));
+    } else word.set('');
+  }
+
+  function buildRecap(key: string): NonNullable<typeof recap> {
+    const list = h('ol', { class: 'oyh-recap' });
+    let rows: { el: HTMLElement; icon: HTMLElement; state: HTMLElement; r: Result | null }[] = [];
+    let fixable: boolean | null = null;
+    const paint = (q: OYPub, canFix: boolean): void => {
+      if (fixable !== canFix) {
+        fixable = canFix;
+        rows = q.log.map((e: LogEntry, i) => {
+          const icon = h('span', { class: 'oyh-recap-mark' });
+          const state = h('span', { class: 'oyh-recap-state' });
+          const inner = [icon, h('b', { text: cardText(e.c) }), state];
+          const el = canFix
+            ? h('button', { class: 'oyh-recap-row', attrs: { type: 'button' }, on: { click: () => fix(i) } }, ...inner)
+            : h('div', { class: 'oyh-recap-row' }, ...inner);
+          return { el, icon, state, r: null };
+        });
+        list.replaceChildren(...rows.map((r) => h('li', {}, r.el)));
+      }
+      q.log.forEach((e, i) => {
+        const row = rows[i];
+        if (!row || row.r === e.r) return;
+        row.r = e.r;
+        row.icon.replaceChildren(mark(e.r));
+        row.state.textContent = RESULT_TEXT[e.r];
+        row.el.className = `oyh-recap-row ${e.r}`;
+        if (canFix) row.el.setAttribute('aria-label', `${cardText(e.c)}: ${RESULT_TEXT[e.r]}. Change to ${e.r === 'got' ? 'passed' : 'got it'}`);
+      });
+    };
+    return { key, list, paint };
+  }
+
+  function fix(i: number): void {
+    const p = last?.pub;
+    const e = p?.log[i];
+    if (!p || !e || p.phase !== 'recap') return;
+    play('swap');
+    ctx.act({ t: 'fix', i, ok: e.r !== 'got' }, p.guesser);
+  }
+
+  function renderRecap(p: OYPub, canAct: boolean): void {
+    const shared = pass && me() === null;
+    const canFix = (shared || guessing()) && !p.gone[p.guesser] && p.log.length > 0;
+    const g = name(p.guesser);
+    const key = `recap:${p.turn}`;
+    if (recap?.key !== key) recap = buildRecap(key);
+    recap.paint(p, canFix);
+    const got = p.log.filter((e) => e.r === 'got').length;
+    const sig = `${key}:${got}:${canFix}:${canAct}:${p.next}:${p.gone.join()}`;
+    if (sig === screenKey) return;
+    const fresh = !screenKey.startsWith(`${key}:`);
+    screenKey = sig;
+    scr.setPrompt(
+      sign(
+        guessing() ? 'Your turn is over' : `${g}'s turn is over`,
+        plural(got, 'point'),
+        h('p', { text: p.next === null ? 'That was the last turn.' : `Next to guess: ${p.next === me() ? 'you' : name(p.next)}` }),
+      ),
+    );
+    if (fresh || !recap.list.isConnected)
+      scr.setBody(
+        p.log.length ? (canFix ? h('p', { class: 'oyh-line strong', text: shared ? `Something wrong, ${g}? Tap a word to change it.` : 'Something wrong? Tap a word to change it.' }) : line(`${g} can still correct this list.`)) : note('No cards this turn.'),
+        p.log.length ? recap.list : null,
+      );
+    const label = p.next === null ? 'See the results' : pass ? `Hand over to ${name(p.next)}` : 'Next turn';
+    const actor = shared ? firstLive(p) : undefined;
+    scr.setFooter(canAct || shared ? bigButton(label, () => ctx.act({ t: 'next' }, actor), { variant: 'primary' }) : null);
+  }
+
+  function render(p: OYPub): void {
+    const mine = guessing();
+    scr.setHeader(`Turn ${p.turn} of ${p.turns}`, HEAD[p.phase]);
+    scr.countdown.sync(p.timer ? p.timer.n : null, p.timer?.limitMs ?? 0);
+    if (p.phase === 'play' && !mine) return playOthers(p, last!.priv);
+    if (p.phase === 'recap') return renderRecap(p, last!.canAct);
+    const key = `${p.phase}:${p.turn}:${mine}`;
+    if (key === screenKey) return;
+    screenKey = key;
+    switch (p.phase) {
+      case 'ready':
+        return mine ? readyGuesser(p) : readyOthers(p);
+      case 'count':
+      case 'play':
+        scr.setPrompt(mine ? null : sign('Get your clues ready', name(p.guesser)));
+        scr.setBody(mine ? null : h('div', { class: 'oyh-wait' }, h('b', { class: 'oyh-wait-digit', text: 'Get ready!' }), h('p', { text: 'The word shows up here in a moment.' })));
+        return scr.setFooter();
+      case 'over':
+        scr.setPrompt(sign('', 'That was the final whistle!', h('p', { text: 'Here come the medals.' })));
+        scr.setBody();
+        return scr.setFooter();
+    }
   }
 
   function renderStage(p: OYPub): void {
-    const guessingNow = amGuesser() && (p.phase === 'count' || p.phase === 'play');
-    stage.hidden = !guessingNow;
-    if (!guessingNow) return;
-    const playing = p.phase === 'play';
-    scoreEl.textContent = `${p.log.filter((e) => e.ok).length}`;
-    modeEl.textContent = playing ? (tiltActive ? 'tilt on' : 'tap mode') : '';
-    deckLabel.hidden = !playing;
-    cardText.hidden = !playing;
-    countEl.hidden = playing;
-    zoneL.hidden = zoneR.hidden = foot.hidden = !playing;
-    if (playing && p.card) {
-      setDeckColor(p.card.d);
-      const d = deckFor(p.card.d);
-      deckLabel.textContent = d ? `${d.emoji} ${d.name}` : '';
-      if (cardText.textContent !== p.card.t) {
-        cardText.textContent = p.card.t;
-        cardText.className = `oy-cardtext ${sizeClass(p.card.t)}`.trim();
-        cardText.style.animation = 'none';
-        void cardText.offsetWidth;
-        cardText.style.animation = '';
-      }
-    } else if (!playing) {
-      setDeckColor(p.deck);
-      onTick();
-    }
-    if (playing) {
-      stage.classList.remove('low');
-      onTick();
-    }
-  }
-
-  function chips(log: OYPub['log']): HTMLElement {
-    return h('ul', { class: 'oy-log' }, ...log.map((e) => h('li', { class: `oy-chip ${e.ok ? 'ok' : 'no'}`, text: e.t })));
-  }
-
-  function render(p: OYPub, viewer: Seat | null, canAct: boolean): void {
-    const shared = ctx.mode === 'pass' && viewer === null;
-    const guesser = viewer !== null && viewer === p.guesser;
-    const gName = name(p.guesser);
-    const hits = p.log.filter((e) => e.ok).length;
-    bigDigit = null;
-    scr.setHeader(`Turn ${p.turn} of ${p.turns}`, PHASE_LABEL[p.phase]);
-    scr.countdown.sync(p.timer ? p.timer.n : null, p.timer?.limitMs ?? 0);
-    const deckName = p.deck === 'mix' ? '🎲 Mixed decks' : `${deckFor(p.deck)?.emoji ?? ''} ${deckFor(p.deck)?.name ?? ''}`.trim();
-
-    switch (p.phase) {
-      case 'ready': {
-        if (guesser) {
-          scr.setPrompt(promptCard('Your turn', `Ready, ${gName}?`, { sub: deckName, tone: 'secret' }));
-          const tiltBtn = Tilt.supported()
-            ? h('button', { class: 'btn small oy-toggle', text: tiltPref ? 'Tilt controls: on' : 'Tilt controls: off (tap only)', attrs: { type: 'button' }, on: { click: () => ((tiltPref = !tiltPref), render(p, viewer, canAct)) } })
-            : null;
-          scr.setBody(
-            note('Tap Start, then hold the phone against your forehead with the screen facing your friends. They give clues without saying the card.'),
-            note(tiltPref && Tilt.supported() ? 'Nod DOWN when you got it, UP to pass. (Or tap the right / left half of the screen.)' : 'Tap the right half of the screen when you got it, the left half to pass.'),
-            tiltBtn,
-          );
-          scr.setFooter(bigButton('Start', () => void prepareDevice().then(() => ctx.act({ t: 'start' })), { variant: 'primary', sub: coarse ? 'Landscape works best' : undefined }));
-        } else {
-          scr.setPrompt(promptCard(`${gName} is up`, 'Get ready to give clues!', { sub: deckName }));
-          scr.setBody(note(`When ${gName} holds the phone to their forehead, shout clues, act it out, make noises. Never say the card itself.`), note(`Waiting for ${gName} to start…`, { pulse: true }));
-          scr.setFooter();
-        }
-        return;
-      }
-
-      case 'count': {
-        if (guesser) {
-          scr.setPrompt();
-          scr.setBody();
-          scr.setFooter();
-        } else {
-          const big = h('div', { class: 'oy-bigdigit', text: '…' });
-          bigDigit = big;
-          scr.setPrompt(promptCard('Get ready', big, { sub: `${gName} is about to guess` }));
-          scr.setBody(note('Clues start when the 3-2-1 ends.'));
-          scr.setFooter();
-          onTick();
-        }
-        return;
-      }
-
-      case 'play': {
-        if (guesser) {
-          scr.setPrompt();
-          scr.setBody();
-          scr.setFooter();
-          return;
-        }
-        const c = p.card;
-        if (c) {
-          setDeckColor(c.d);
-          const d = deckFor(c.d);
-          oCardDeck.textContent = d ? `${d.emoji} ${d.name}` : '';
-          if (oCardText.textContent !== c.t) {
-            oCardText.textContent = c.t;
-            oCardText.className = `oy-text ${sizeClass(c.t)}`.trim();
-          }
-        }
-        scr.setPrompt(oCard);
-        scr.setBody(h('p', { class: 'oy-tally', text: `${gName}: ${hits} got it · ${p.log.length - hits} passed` }), note(`Give ${gName} clues! Don't say any word on the card.`));
-        scr.setFooter();
-        return;
-      }
-
-      case 'recap':
-      case 'over': {
-        scr.setPrompt();
-        if (p.phase === 'recap') {
-          const missed = p.log.length - hits;
-          scr.setPrompt(promptCard(`${gName}'s turn`, hits === 0 ? 'No luck this time' : `${hits} correct!`, { sub: `${missed} passed`, tone: hits > 0 ? 'good' : 'normal' }));
-          const delta = p.scores.map((_, i) => (i === p.guesser ? hits : 0));
-          scr.setBody(p.log.length ? chips(p.log) : note('No cards this turn.'), scoreboard(ctx.players, p.scores, { delta, me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-          const isLast = p.turn >= p.turns;
-          const actor = shared ? firstLive(p) : undefined;
-          scr.setFooter(canAct || shared ? bigButton(isLast ? 'Final scores' : 'Next turn', () => ctx.act({ t: 'next' }, actor), { variant: 'primary' }) : null);
-        } else {
-          const top = Math.max(...p.scores);
-          const winners = top > 0 ? p.scores.map((v, i) => (v === top ? name(i) : '')).filter(Boolean) : [];
-          scr.setPrompt(promptCard('Game over', winners.length ? `${winners.join(' & ')} win${winners.length === 1 ? 's' : ''}!` : 'Nobody scored!', { sub: top > 0 ? `${top} card${top === 1 ? '' : 's'}` : undefined, tone: 'good' }));
-          scr.setBody(scoreboard(ctx.players, p.scores, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-          scr.setFooter();
-        }
-        return;
-      }
-    }
+    if (!guessing() || (p.phase !== 'count' && p.phase !== 'play')) return stage.hide();
+    if (p.phase === 'count') stage.showCount(p.deck, refused ? 'Motion is not allowed, so tap the sides' : nodding ? 'Nod down: got it. Nod up: pass.' : 'Right side: got it. Left side: pass.');
+    else stage.showPlay(p.deck, last!.priv?.card ?? null, p.log.filter((e) => e.r === 'got').length);
   }
 
   return {
     update(view, viewer, canAct) {
       const p = view.pub;
-      last = { pub: p, viewer, canAct };
-      if (p.timer && p.timer.n !== timerN) {
-        timerN = p.timer.n;
-        timerStart = performance.now();
+      last = { pub: p, priv: view.priv, viewer, canAct };
+      // The clock first: everything below reads it.
+      scr.countdown.sync(p.timer ? p.timer.n : null, p.timer?.limitMs ?? 0);
+      const key = `${p.turn}:${p.phase}:${p.guesser}`;
+      if (key !== turnKey) {
+        const first = turnKey === '';
+        turnKey = key;
+        enter(p, first);
       }
-      const key = `${p.turn}:${p.phase}`;
-      const changed = key !== phaseKey;
-      if (changed) {
-        const first = phaseKey === '';
-        phaseKey = key;
-        enterPhase(p);
-        if (first) prevLog = p.log.length;
-      }
-      results(p);
-      render(p, viewer, canAct);
+      render(p);
       renderStage(p);
-      if (p.phase === 'count' || p.phase === 'play') startTicker();
-      else stopTicker();
+      results(p);
+      run(p.phase === 'count' || p.phase === 'play');
+      onTick();
     },
     destroy() {
-      stopTicker();
-      if (awaitTimer) clearTimeout(awaitTimer);
-      releaseDevice();
-      wake.release();
-      stage.remove();
+      dead = true;
+      run(false);
+      if (waitTimer) clearTimeout(waitTimer);
+      release();
+      stage.destroy();
+      word.destroy();
       scr.destroy();
     },
   };
