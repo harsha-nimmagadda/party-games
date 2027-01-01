@@ -49,7 +49,7 @@ const game: GameDef<WWState, WWAction, WWPub, WWPriv, WWSettings> = {
     parse: parseSettings,
     summary: (s) =>
       [
-        s.wolves === 'auto' ? 'wolves by table size' : s.wolves === 1 ? '1 wolf' : `${s.wolves} wolves`,
+        s.wolves === 'auto' ? 'Wolves by table size' : s.wolves === 1 ? '1 wolf' : `${s.wolves} wolves`,
         [s.seer && 'seer', s.healer && 'healer', s.hunter && 'hunter'].filter(Boolean).join(' + ') || 'no powers',
         s.dayMin === 'auto' ? '' : `${s.dayMin} min to talk`,
       ].filter(Boolean).join(', '),
