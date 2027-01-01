@@ -31,6 +31,9 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Fill the Blank (The Daily Blank) rules changed with its polish: first to 5 by default; a lone headline wins at once; if the
   judge is idle or gone the others vote (not for their own); after two missed rounds a player is not waited for, after four they
   are out; strong words are blocked while 18+ is off, slurs always; the written cutting works once per match.
+- Big Fat Fib (Museum of Doubtful Facts) rules changed with its polish: 1000 for the truth, 500 per player fooled, double in the
+  last round; "Borrow a fib" earns half; near copies of the truth are refused; bots see only their own seat's view; one
+  player left ends the match. 313 facts, checked from memory only: a human look is worthwhile.
 - Online rooms (all games): PeerJS can report one connection as open twice, which gave a guest two seats that copied each
   other. `net/peer.ts` now keeps one link per guest (`tests/peer.test.ts`).
 - One Clue gained pass & play and 16 players with its polish.
@@ -53,7 +56,7 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Order: ~~shared shell~~, ~~Clue Grid~~ (Low Tide, done), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done),
   ~~Sketch Rush~~ (Studio Rush, done),
   ~~Doodle Telephone~~ (Tin Can Line, done), ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), ~~On Your Head~~ (Sweatband, done),
-  ~~Punchline Duel~~ (Open Mic, done), Big Fat Fib, ~~Fill the Blank~~ (The Daily Blank, done), ~~Undercover~~ (Night Departures, done),
+  ~~Punchline Duel~~ (Open Mic, done), ~~Big Fat Fib~~ (Museum of Doubtful Facts, done), ~~Fill the Blank~~ (The Daily Blank, done), ~~Undercover~~ (Night Departures, done),
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
   `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other
