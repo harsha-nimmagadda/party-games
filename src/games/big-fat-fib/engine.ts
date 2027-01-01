@@ -593,6 +593,13 @@ export function leave(s: BFState, seat: Seat, now: number): BFState | null {
   return t;
 }
 
+/** The table: whoever is still here, best first, ties sharing a rank; then those who left, without a rank (they cannot win). */
+export function ranking(scores: number[], gone: boolean[]): { seat: Seat; rank: number | null }[] {
+  const here = scores.map((_, i) => i).filter((i) => !gone[i]);
+  const sorted = scores.map((_, i) => i).sort((a, b) => Number(gone[a]) - Number(gone[b]) || scores[b]! - scores[a]! || a - b);
+  return sorted.map((seat) => ({ seat, rank: gone[seat] ? null : 1 + here.filter((o) => scores[o]! > scores[seat]!).length }));
+}
+
 export const points = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
 
 export function summary(p: BFPub): ViewSummary {

@@ -34,7 +34,7 @@ export class Desk {
   private send = h('button', { class: 'btn primary bf-send', text: 'Hand it in', attrs: { type: 'submit' } });
   private loan: HTMLButtonElement;
   private loanSub = h('small');
-  private refusal = h('p', { class: 'bf-refused', text: 'The curator can\'t hang that one. Try a different fib.', attrs: { role: 'alert' } });
+  private refusal = h('p', { class: 'bf-refused', text: 'The curator can\'t hang that one. Try another.', attrs: { role: 'alert' } });
   private key = '';
   private warn = 0;
   private vv = typeof window !== 'undefined' ? window.visualViewport : null;

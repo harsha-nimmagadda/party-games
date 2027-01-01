@@ -24,5 +24,5 @@ export function renderResults({ pub, players, localSeats }: ResultsCtx<BFPub>): 
     bell(),
     h('p', null, h('small', { text: 'Curator\'s award for the sharpest eye' }), h('b', { text: eye ? names(eye.seats) : 'Nobody' }), h('span', { text: eye ? `Found ${eye.found} of ${plural(eye.of, 'truth')}` : 'Not a single truth was found' })),
   );
-  return h('section', { class: 'bf-results', attrs: { 'aria-label': 'Results' } }, h('div', { class: 'bf-awards' }, top, curator), standings(players, pub.scores, { gone: pub.gone, me }));
+  return h('section', { class: 'bf-results', attrs: { 'aria-label': 'Results' } }, pub.ended?.rounds ? h('div', { class: 'bf-awards' }, top, curator) : null, standings(players, pub.scores, { gone: pub.gone, me, winners: pub.ended?.winners ?? [] }));
 }

@@ -10,7 +10,7 @@ import { Credit, FitGroup, nameList, plural, Staging } from '../_reveal/reveal';
 import { bell, face, print } from './art';
 import { BORROWED_PTS, FOOL_PTS, times, TRUTH_PTS, type BFPub, type RevealItem } from './engine';
 import { Exhibit } from './exhibit';
-import { letter } from './gallery';
+import { letter, soft } from './gallery';
 import { play } from './sounds';
 
 export class Show {
@@ -33,10 +33,10 @@ export class Show {
   }
 
   private name(s: Seat, me: Seat | null): string {
-    return s === me ? 'You' : (this.players[s]?.name ?? '?');
+    return s === me ? 'you' : (this.players[s]?.name ?? '?');
   }
 
-  /** "You, Kim and Ana": the reader first. */
+  /** "you, Kim and Ana": the reader first. */
   private names(seats: Seat[], me: Seat | null, extra: (s: Seat) => string = () => ''): string {
     return nameList([...seats].sort((a, b) => Number(b === me) - Number(a === me)).map((s) => this.name(s, me) + extra(s)));
   }
@@ -69,10 +69,10 @@ export class Show {
     const fit: { box: HTMLElement; text: HTMLElement }[] = [];
     this.dudFit?.destroy();
     const cells = items.map((r, i) => {
-      const text = h('span', { class: 'bf-case-t', text: pub.answers[r.a] ?? '' });
+      const text = h('span', { class: 'bf-case-t', text: soft(pub.answers[r.a] ?? '') });
       const box = h('span', { class: 'bf-case-box' }, text);
       fit.push({ box, text });
-      const el = h('div', { class: 'bf-dud' }, box, print(false), h('span', { class: 'bf-dud-by', text: this.names(r.authors, me, this.earned(r, pub)) }));
+      const el = h('div', { class: 'bf-dud' }, box, h('span', { class: 'bf-dud-foot' }, print(false), h('span', { class: 'bf-dud-by', text: this.names(r.authors, me).replace(/^you/, 'You') })));
       el.style.setProperty('--i', String(i));
       return el;
     });
@@ -154,8 +154,13 @@ export class Show {
     );
   }
 
-  destroy(): void {
+  /** The stage is empty: nothing may happen on it any more. */
+  stop(): void {
     this.steps.stop();
+  }
+
+  destroy(): void {
+    this.stop();
     this.dudFit?.destroy();
     this.ex.destroy();
   }

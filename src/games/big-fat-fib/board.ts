@@ -3,22 +3,21 @@ import { h } from '../../ui/dom';
 import type { PlayerInfo, Seat } from '../types';
 import { nameList, plural } from '../_reveal/reveal';
 import { face, print } from './art';
-import { BORROWED_PTS, FOOL_PTS, times, TRUTH_PTS, type BFPub } from './engine';
+import { BORROWED_PTS, FOOL_PTS, ranking, times, TRUTH_PTS, type BFPub } from './engine';
 
-/** Best first, ties share a rank. `delta` adds what the last round brought. */
-export function standings(players: PlayerInfo[], scores: number[], opts: { delta?: number[] | null; gone: boolean[]; me: Seat | null }): HTMLElement {
-  const order = players.map((p) => p.seat).sort((a, b) => scores[b]! - scores[a]! || a - b);
+/** See `ranking`. `delta` adds what the last round brought; at the end only the named winners get the brass row. */
+export function standings(players: PlayerInfo[], scores: number[], opts: { delta?: number[] | null; gone: boolean[]; me: Seat | null; winners?: Seat[] }): HTMLElement {
   return h(
     'ol',
     { class: 'bf-scores' },
-    ...order.map((s) => {
-      const rank = 1 + order.filter((o) => scores[o]! > scores[s]!).length;
+    ...ranking(scores, opts.gone).map(({ seat: s, rank }) => {
+      const first = opts.winners ? opts.winners.includes(s) : rank === 1 && scores[s]! > 0;
       const d = opts.delta?.[s] ?? 0;
       const name = players[s]?.name ?? '?';
       return h(
         'li',
-        { class: `bf-score${rank === 1 && scores[s]! > 0 ? ' first' : ''}${s === opts.me ? ' me' : ''}${opts.gone[s] ? ' left' : ''}` },
-        h('b', { class: 'bf-rank', text: String(rank) }),
+        { class: `bf-score${first ? ' first' : ''}${s === opts.me ? ' me' : ''}${opts.gone[s] ? ' left' : ''}` },
+        h('b', { class: 'bf-rank', text: rank === null ? '–' : String(rank) }),
         face(name, s),
         h('span', { class: 'bf-score-name', text: name }),
         s === opts.me || opts.gone[s] ? h('span', { class: 'bf-score-tag', text: opts.gone[s] ? '(left)' : '(you)' }) : null,
@@ -66,10 +65,11 @@ export class Board {
       const b = this.likes.get(r.a);
       if (!b) continue;
       const on = me !== null && r.likes.includes(me);
-      b.textContent = r.likes.length ? `${on ? '♥' : '♡'} ${r.likes.length}` : '♡ Like';
+      const own = me === null || r.authors.includes(me);
+      b.textContent = r.likes.length || own ? `${on ? '♥' : '♡'} ${r.likes.length}` : '♡ Like';
       b.setAttribute('aria-pressed', String(on));
       b.setAttribute('aria-label', `${on ? 'You like' : 'Like'} this fib, ${plural(r.likes.length, 'like')}`);
-      b.disabled = me === null || on || r.authors.includes(me);
+      b.disabled = own || on;
     }
   }
 

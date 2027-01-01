@@ -7,6 +7,9 @@ import { FitGroup } from '../_reveal/reveal';
 
 export const letter = (i: number): string => String.fromCharCode(65 + i);
 
+/** Small labels only: a very long word may break in the middle, with a hyphen. */
+export const soft = (text: string): string => text.replace(/\p{L}{15,}/gu, (w) => `${w.slice(0, Math.ceil(w.length / 2))}\u00ad${w.slice(Math.ceil(w.length / 2))}`);
+
 export class Gallery {
   readonly el = h('div', { class: 'bf-gallery', attrs: { role: 'group', 'aria-label': 'The labels' } });
   private cases: { el: HTMLButtonElement; note: HTMLElement }[] = [];
@@ -21,7 +24,7 @@ export class Gallery {
       this.fit?.destroy();
       const items: { box: HTMLElement; text: HTMLElement }[] = [];
       this.cases = answers.map((a, i) => {
-        const text = h('span', { class: 'bf-case-t', text: a });
+        const text = h('span', { class: 'bf-case-t', text: soft(a) });
         const box = h('span', { class: 'bf-case-box' }, text);
         const note = h('span', { class: 'bf-case-note' });
         items.push({ box, text });
@@ -29,7 +32,7 @@ export class Gallery {
         return { el, note };
       });
       this.el.replaceChildren(...this.cases.map((c) => c.el));
-      this.el.dataset.n = String(answers.length);
+      for (const c of [2, 3, 4]) this.el.style.setProperty(`--r${c}`, String(Math.ceil(answers.length / c))); // rows when there are c columns
       this.el.classList.toggle('many', answers.length > 6);
       this.el.classList.toggle('odd', answers.length % 2 === 1);
       this.fit = new FitGroup(items, { min: 11, max: 26, spread: 1.35 });

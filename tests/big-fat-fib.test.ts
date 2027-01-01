@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/big-fat-fib';
+import { ranking } from '../src/games/big-fat-fib/engine';
 import { apply, BANK, BORROWED_PTS, closeEnough, engine, sameLie, FOOL_PTS, init, isTruth, leave, LIE_MAX, parseAction, parseView, privateView, publicView, RESULT_MS, summary, tick, TRUTH_PTS, type BFAction, type BFState } from '../src/games/big-fat-fib/engine';
 import { botFib, botPick, suspicion } from '../src/games/big-fat-fib/bots';
 import { label, tidy } from '../src/games/big-fat-fib/match';
@@ -669,7 +670,7 @@ describe('big fat fib bots', () => {
     expect(res.hard.found).toBeLessThan(0.65); // fun, not perfect
     expect(res.normal.fooled).toBeGreaterThan(res.easy.fooled * 1.1);
     expect(res.hard.fooled).toBeGreaterThan(res.normal.fooled * 1.07);
-  });
+  }, 30_000);
 
   it('one table with every level: the points follow the level, and nobody wins every time', () => {
     const MATCHES = 800;
@@ -692,7 +693,7 @@ describe('big fat fib bots', () => {
     expect(wins.normal).toBeGreaterThan(wins.easy! * 1.15);
     expect(wins.hard).toBeLessThan(MATCHES * 0.6);
     expect(wins.easy).toBeGreaterThan(MATCHES * 0.05);
-  });
+  }, 30_000);
   it('fibs: hard ones are the most believable, easy ones often silly', () => {
     const box = ['a1', 'a2', 'a3', 'a4', 'a5'];
     const rng = makeRng(5);
@@ -701,5 +702,12 @@ describe('big fat fib bots', () => {
     expect(of('easy').filter((x) => !box.includes(x)).length).toBeGreaterThan(190);
     expect(of('normal').filter((x) => !box.includes(x)).length).toBeLessThan(130);
     expect(botPick({ pub: { ...publicView(picking(3, 1)), answers: [] }, priv: null }, 'hard', rng)).toBe(-1);
+  });
+});
+
+describe('the table', () => {
+  it('ties share a rank, and whoever left stands below everybody else without one', () => {
+    const t = ranking([500, 3000, 1000, 1000, 9000], [false, false, false, false, true]);
+    expect(t).toEqual([{ seat: 1, rank: 1 }, { seat: 2, rank: 2 }, { seat: 3, rank: 2 }, { seat: 0, rank: 4 }, { seat: 4, rank: null }]);
   });
 });

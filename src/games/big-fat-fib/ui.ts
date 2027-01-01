@@ -10,7 +10,7 @@ import { nameList } from '../_reveal/reveal';
 import { face, Plaque } from './art';
 import { Board } from './board';
 import { Desk } from './desk';
-import { BORROWED_PTS, FOOL_PTS, points, times, TRUTH_PTS, type BFAction, type BFPriv, type BFPub, type BFSettings, type BFView } from './engine';
+import { points, times, TRUTH_PTS, type BFAction, type BFPriv, type BFPub, type BFSettings, type BFView } from './engine';
 import { Exhibit } from './exhibit';
 import { Gallery } from './gallery';
 import { play } from './sounds';
@@ -46,6 +46,7 @@ export function createUI(ctx: UICtx<BFAction, BFSettings>): GameUI<BFPub, BFPriv
     const seats = players.map((p) => p.seat).filter((s) => !gone[s]);
     const open = seats.filter((s) => !done[s]);
     waitText.textContent = open.length === 0 ? 'Everybody is ready.' : open.length <= 3 ? `Waiting for ${nameList(open.map(name))}.` : `${seats.length - open.length} of ${seats.length} ${what}.`;
+    lineup.classList.toggle('crowd', seats.length > 6);
     lineup.replaceChildren(...seats.map((s) => h('span', { class: `bf-seat${done[s] ? ' done' : ''}` }, face(name(s), s), h('span', { class: 'bf-seat-name', text: name(s) }), h('b', { text: done[s] ? '✓' : '…', attrs: { role: 'img', 'aria-label': done[s] ? 'ready' : 'not yet' } }))));
   }
 
@@ -110,11 +111,13 @@ export function createUI(ctx: UICtx<BFAction, BFSettings>): GameUI<BFPub, BFPriv
     const fresh = key !== phaseKey;
     phaseKey = key;
     scr.el.dataset.phase = pub.phase;
+    scr.el.classList.toggle('crowd', (pub.phase === 'pick' || pub.phase === 'reveal') && pub.answers.length > 8);
     scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
     const x = times(pub.round, pub.rounds);
     scr.setHeader(`Round ${pub.round} of ${pub.rounds}${x === 2 && pub.phase !== 'over' ? ' · double points' : ''}`);
     if (fresh) noTimeUp();
     if (pub.phase !== 'write') desk.close();
+    if (pub.phase !== 'reveal') show.stop();
 
     switch (pub.phase) {
       case 'write': {
@@ -126,7 +129,7 @@ export function createUI(ctx: UICtx<BFAction, BFSettings>): GameUI<BFPub, BFPriv
         if (me !== null && priv !== null && priv.lie === null) {
           plaque.set('Strange but true', pub.prompt, x === 2 ? 'The last round: all points count double.' : 'Fill the blank with a fib that sounds true.');
           setBody(`write:${rd}`, desk.el, preview);
-          desk.open(`${rd}:${pub.prompt}`, priv.warn, `half points: ${BORROWED_PTS * x}, not ${FOOL_PTS * x}`);
+          desk.open(`${rd}:${pub.prompt}`, priv.warn, 'for half the points');
           return;
         }
         desk.close();
@@ -135,7 +138,10 @@ export function createUI(ctx: UICtx<BFAction, BFSettings>): GameUI<BFPub, BFPriv
         if (priv?.lie) {
           mine.write(priv.lie.toUpperCase());
           setBody(`written:${rd}`, h('p', { class: 'bf-head', text: priv.half ? 'Your borrowed fib' : 'Your fib is under glass' }), preview, waitText, lineup);
-        } else setBody('watch', h('p', { class: 'bf-head', text: 'The fibs are being written' }), waitText, lineup);
+        } else {
+          mine.write('Coming soon', 'empty');
+          setBody('watch', h('p', { class: 'bf-head', text: 'The fibs are being written' }), preview, waitText, lineup);
+        }
         return;
       }
 
@@ -204,8 +210,8 @@ export function createUI(ctx: UICtx<BFAction, BFSettings>): GameUI<BFPub, BFPriv
         plaque.set(e.few ? 'Everybody else has left' : 'The Museum of Doubtful Facts', e.few ? 'The museum closed early' : 'Thank you for your visit', '');
         if (fresh) {
           play('close');
-          winner.set(e.winners.length ? nameList(e.winners.map(name)).toUpperCase() : 'NOBODY', e.winners.length ? 'First prize' : 'No prize');
-          final.textContent = e.winners.length ? `${points(top)}${e.winners.length > 1 ? ' each' : ''}` : 'No points, no prize.';
+          winner.set(e.winners.length ? nameList(e.winners.map(name)).toUpperCase() : e.rounds ? (e.few ? 'NO WINNER' : 'NOBODY') : 'SEE YOU SOON', e.winners.length ? 'First prize' : e.rounds ? 'No prize' : 'Closed');
+          final.textContent = e.winners.length ? `${points(top)}${e.winners.length > 1 ? ' each' : ''}` : e.few && e.rounds ? 'Everybody else left before the end.' : e.rounds ? 'No points, no prize.' : 'No round was finished.';
           setBody('over', h('div', { class: 'bf-preview big' }, winner.el), final);
           winner.pop(e.winners.slice(0, 6).map((s) => face(name(s), s)));
           winner.lift();
