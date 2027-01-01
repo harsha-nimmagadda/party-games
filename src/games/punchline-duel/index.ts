@@ -2,28 +2,39 @@ import { h } from '../../ui/dom';
 import { adultToggle, segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, type PDAction, type PDPriv, type PDPub, type PDSettings, type PDState } from './engine';
+import { guide } from './guide';
+import { renderHero } from './hero';
+import { renderResults } from './results';
+import '@fontsource/tilt-neon/400.css';
+import '@fontsource/work-sans/500.css';
+import '@fontsource/work-sans/700.css';
+import './theme.css';
 import { createUI } from './ui';
 
-/** Home-card icon: two speech bubbles facing off. */
+/** Home-card icon: a microphone between two spotlights, a star and a bolt. */
 const icon = `
-  <path d="M8 14 h46 a8 8 0 0 1 8 8 v22 a8 8 0 0 1 -8 8 h-24 l-14 12 v-12 h-8 a8 8 0 0 1 -8 -8 v-22 a8 8 0 0 1 8 -8z" fill="#ff4fa3" stroke="#1b1035" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M92 40 h-34 a8 8 0 0 0 -8 8 v18 a8 8 0 0 0 8 8 h18 l12 11 v-11 h4 a8 8 0 0 0 8 -8 v-18 a8 8 0 0 0 -8 -8z" transform="translate(-6 4)" fill="#2de2e6" stroke="#1b1035" stroke-width="3.5" stroke-linejoin="round"/>
-  <path d="M20 30 h30 M20 40 h20" stroke="#1b1035" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="64" cy="64" r="4" fill="#1b1035"/><circle cx="78" cy="64" r="4" fill="#1b1035"/>
-  <path d="M62 74 q9 8 18 0" stroke="#1b1035" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-  <path d="M44 4 l4 10 l-9 -3z" fill="#ffd23f" stroke="#1b1035" stroke-width="2.5" stroke-linejoin="round"/>`;
+  <rect x="8" y="8" width="84" height="84" rx="14" fill="#7a342a" stroke="#1b1035" stroke-width="4"/>
+  <path d="M10 30h80M10 52h80M10 74h80M36 10v20M66 10v20M22 30v22M50 30v22M78 30v22M36 52v22M66 52v22M22 74v16M78 74v16" stroke="#4a1f1a" stroke-width="2.5"/>
+  <path d="M28 10L12 90h36zM72 10L52 90h36z" fill="#ffe9b0" opacity=".55"/>
+  <rect x="47" y="52" width="6" height="38" fill="#e8eaee" stroke="#1b1035" stroke-width="2.5"/>
+  <rect x="37" y="18" width="26" height="42" rx="13" fill="#2b2d33" stroke="#1b1035" stroke-width="3.5"/>
+  <path d="M39 30h22M39 38h22M46 20v38M54 20v38" stroke="#aeb2ba" stroke-width="2"/><path d="M38 47h24" stroke="#ffe9b0" stroke-width="4"/>
+  <path d="M22 50l3.2 7 7.6.9-5.6 5.2 1.5 7.5L22 66.9l-6.7 3.7 1.5-7.5-5.6-5.2 7.6-.9z" fill="#5ff2d0" stroke="#1b1035" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M81 48L69 62h7l-2 11 13-15h-8z" fill="#ff8fc8" stroke="#1b1035" stroke-width="2.5" stroke-linejoin="round"/>`;
 
 const game: GameDef<PDState, PDAction, PDPub, PDPriv, PDSettings> = {
   id: 'punchline-duel',
   name: 'Punchline Duel',
-  blurb: 'Write funny answers, then watch them go head to head. The room picks the winner.',
+  blurb: 'Write funny answers, then watch them go head to head. The room decides.',
   rules: [
-    'Rounds 1 and 2: every prompt goes to two players, and everyone gets two prompts. Write your funniest answer (60 characters max) before the timer ends.',
-    'Each duel is shown to the whole room. Everyone except the two authors taps the funnier answer. Nobody knows who wrote what until the votes are in.',
-    'Points = the round multiplier x 1000, split by votes. Win every vote for a SWEEP! bonus. Round 2 is worth double.',
-    'Final round: one prompt, everybody answers, and you each pick up to 3 favourites (never your own). Votes are worth triple.',
-    'Only the first 10 players write. If the room is bigger, the rest are the audience: they vote, and their votes count as a bonus block (10%).',
-    'Skip an answer and it shows as "(no answer)". Stuck? Tap Inspire me for a starter.',
+    'Rounds 1 and 2: you get two prompts, and each prompt goes to one other player too. Write your funniest answer (up to 60 characters) before the time is up. What you have typed by then is sent for you.',
+    'Then the duels: two answers to the same prompt, without names. Everybody except the two writers taps the funnier one. Names and votes come after the vote.',
+    'The votes share the points: 1000 in each duel, 2000 in round 2. Win every vote (2 or more) and it is a sweep: 250 on top, 500 in round 2.',
+    'Fewer than 3 votes? The house adds one vote to each side, so a single vote never decides everything. No votes at all: the points are split.',
+    'If one answer is missing, there is no vote and the other one gets three quarters of the points. If both are missing, the duel is left out.',
+    'The final: one prompt for everybody. Pick your favorites, never your own: up to 3 when there are 7 answers or more, 2 with 5 or 6, otherwise 1. Every pick is worth 300 points.',
+    'The first 10 players write. Everybody else is the audience and votes too. All audience votes together count as 3 votes at most.',
+    'Equal scores share the win.',
   ],
   minPlayers: 3,
   maxPlayers: 16,
@@ -32,10 +43,13 @@ const game: GameDef<PDState, PDAction, PDPub, PDPriv, PDSettings> = {
   hiddenInfo: true,
   order: 80,
   icon,
+  renderHero,
+  renderHelp: () => guide(() => {}),
+  renderResults,
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.writeSec}s writing · ${s.voteSec}s voting${s.adult ? ' · 18+' : ''}`,
+    summary: (s) => `${s.writeSec}\u00a0s to write · ${s.voteSec}\u00a0s to vote${s.adult ? ' · 18+' : ''}`,
     form(get, set, disabled) {
       return h(
         'div',
