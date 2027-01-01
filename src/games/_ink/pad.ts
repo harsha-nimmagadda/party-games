@@ -6,11 +6,11 @@
  * .ink-colors > .ink-color, .ink-brushes > .ink-brush, .ink-acts > .ink-act; `on` marks the selected one. The game styles
  * them; give every button 44 px.
  */
-import { decodeStrokes, encodeStrokes, simplify, type Stroke } from '../../party/draw';
+import { decodeStrokes, encodeStrokes, type Stroke } from '../../party/draw';
 import { h } from '../../ui/dom';
 import { SHEET, sheetHeight, type InkLook } from './paint';
 import { InkView } from './view';
-import { inkCost, inkSize, type InkLimits } from './wire';
+import { inkCost, inkSize, simplify, type InkLimits } from './wire';
 
 export interface InkPadOpts {
   limits: Pick<InkLimits, 'chars' | 'strokes' | 'stroke'>;
