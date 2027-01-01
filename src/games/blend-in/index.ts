@@ -1,44 +1,54 @@
+import '@fontsource/dm-sans/500.css';
+import '@fontsource/dm-sans/600.css';
+import '@fontsource/dm-sans/700.css';
+import '@fontsource/syne/700.css';
+import '@fontsource/syne/800.css';
+import './theme.css';
 import { h } from '../../ui/dom';
 import { adultToggle, segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, type BIAction, type BIPriv, type BIPub, type BISettings, type BIState } from './engine';
+import { guide } from './guide';
+import { renderHero } from './hero';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
-/** Home-card icon: a leaf-green chameleon-ish blob camouflaged in a 2x2 grid. viewBox 0 0 100 100. */
+/** Home-card icon: four coats of paint, one patch in the wrong colour and running. viewBox 0 0 100 100. */
 const icon = `
-  <rect x="10" y="12" width="36" height="36" rx="7" fill="#ffd23f" stroke="#1b1035" stroke-width="3.5"/>
-  <rect x="54" y="12" width="36" height="36" rx="7" fill="#2de2e6" stroke="#1b1035" stroke-width="3.5"/>
-  <rect x="10" y="54" width="36" height="34" rx="7" fill="#ff4fa3" stroke="#1b1035" stroke-width="3.5"/>
-  <rect x="54" y="54" width="36" height="34" rx="7" fill="#a98bff" stroke="#1b1035" stroke-width="3.5"/>
-  <ellipse cx="50" cy="52" rx="27" ry="20" fill="#7ee26b" stroke="#1b1035" stroke-width="4"/>
-  <path d="M74 44 q14 -2 12 12 q-2 10 -12 6" fill="none" stroke="#1b1035" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="36" cy="44" r="9" fill="#fff" stroke="#1b1035" stroke-width="3.5"/>
-  <circle cx="38" cy="45" r="3.5" fill="#1b1035"/>
-  <path d="M30 62 q10 8 22 2" fill="none" stroke="#1b1035" stroke-width="3.5" stroke-linecap="round"/>`;
+  <rect x="7" y="8" width="86" height="84" rx="9" fill="#f2f0ea" stroke="#1b1035" stroke-width="5"/>
+  <path d="M10 25h80" stroke="#e07a5f" stroke-width="17"/><path d="M10 45h80" stroke="#7fa99b" stroke-width="17"/><path d="M10 65h80" stroke="#f2cc8f" stroke-width="17"/>
+  <path d="M40 34h40v22h-5v16a5 5 0 0 1-10 0V56h-5v25a5 5 0 0 1-10 0V56H40z" fill="#8d5a97" stroke="#1b1035" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M48 43h12" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`;
 
 const game: GameDef<BIState, BIAction, BIPub, BIPriv, BISettings> = {
   id: 'blend-in',
   name: 'Blend In',
-  blurb: 'Everyone knows the secret word except the Blender. Give clues, but do not give it away!',
+  blurb: 'Everyone knows the secret word except the Blender. Give a clue, but do not give it away!',
   rules: [
-    'A topic shows 16 words. One is the secret word. Everyone sees it on their own phone except the Blender, who just sees "Blender".',
-    'In turn, everybody gives ONE clue word (typed for all to see, or said out loud) that hints at the secret word.',
-    'Be clear enough for your friends, vague enough that the Blender cannot work it out. The Blender fakes it!',
-    'Then talk it over and everybody secretly votes for who they think the Blender is. Ties go to a revote or turn order.',
-    'A caught Blender gets one guess at the secret word. Guess right and they still escape.',
-    'Blender unaccused: +2. Caught but guessed the word: +1. Caught and wrong: everybody else +2.',
+    'The chart shows 16 words. One is the secret word. Hold your card to see it. The Blender only sees "the Blender".',
+    'In turn, everybody gives ONE word as a clue. It cannot be one of the 16 words, or contain one, and nobody may repeat a clue.',
+    'Be clear enough for your friends, but vague enough that the Blender cannot work it out. The Blender bluffs.',
+    'Then talk. The vote starts when more than half are ready, or when the time is up.',
+    'The player with the most votes is accused. After a tie there is one more vote; if it is still a tie, whoever gave a clue first is accused. Without any votes nobody is accused.',
+    'A caught Blender has one guess at the secret word.',
+    'Blender not accused: 2 points. Caught but names the word: 1 point. Caught and wrong: 2 points for everybody else.',
+    'With 2 Blenders (10 or more players) the two players with the most votes are accused, and both Blenders must be caught and guess wrong.',
   ],
   minPlayers: 3,
   maxPlayers: 12,
   bigRoomMax: 24,
   passAndPlay: true,
   hiddenInfo: true,
+  curtainNote: 'Everyone else: look away!',
+  renderHero,
+  renderHelp: () => h('div', { class: 'bi-help' }, guide(() => undefined)),
+  renderResults,
   order: 130,
   icon,
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.rounds} rounds · ${s.clues === 'typed' ? 'typed' : 'spoken'} clues · ${s.discuss}s talk${s.blenders === 2 ? ' · 2 Blenders (10+)' : ''}${s.adult ? ' · 18+' : ''}`,
+    summary: (s) => `${s.rounds} rounds · clues ${s.clues === 'typed' ? 'typed' : 'said aloud'} · ${s.discuss}s talk${s.blenders === 2 ? ' · 2 Blenders from 10 players' : ''}${s.adult ? ' · 18+' : ''}`,
     form(get, set, disabled) {
       return h(
         'div',
@@ -47,8 +57,8 @@ const game: GameDef<BIState, BIAction, BIPub, BIPriv, BISettings> = {
         segmented<string>(
           'Clues',
           [
-            { value: 'typed', text: 'Typed clues', sub: 'shown to everyone' },
-            { value: 'spoken', text: 'Say it out loud', sub: 'just tap Done' },
+            { value: 'typed', text: 'Typed', sub: 'all can read them' },
+            { value: 'spoken', text: 'Said aloud', sub: 'same room or call' },
           ],
           () => get().clues,
           (v) => set({ ...get(), clues: v as BISettings['clues'] }),
@@ -56,10 +66,10 @@ const game: GameDef<BIState, BIAction, BIPub, BIPriv, BISettings> = {
         ),
         segmented<number>('Discussion', [60, 90].map((d) => ({ value: d, text: `${d} s` })), () => get().discuss, (v) => set({ ...get(), discuss: v as BISettings['discuss'] }), { disabled }),
         segmented<string>(
-          'Vote ties',
+          'After a tie',
           [
-            { value: 'revote', text: 'Revote', sub: 'then turn order' },
-            { value: 'turn', text: 'Turn order', sub: 'earliest accused' },
+            { value: 'revote', text: 'Vote again', sub: 'once' },
+            { value: 'turn', text: 'First in turn', sub: 'is accused' },
           ],
           () => get().tie,
           (v) => set({ ...get(), tie: v as BISettings['tie'] }),

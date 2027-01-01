@@ -1,17 +1,25 @@
 /**
  * BLEND IN engine.
  *
- * A topic card shows a public 4x4 grid of 16 words. One cell is the SECRET WORD: everybody knows it except the
- * Blender (picked at random), who only knows they are the Blender.
+ * A topic card shows a public 4x4 chart of 16 words. One is the SECRET WORD: everybody knows it except the Blender (picked
+ * at random), who only knows that they are the Blender.
  *  1. look     everyone checks their card (secret word, or "you are the Blender").
- *  2. clues    in turn order each player gives ONE word that hints at the secret word (typed and shown to all, or
- *              spoken aloud and the player just taps Done). 30 s per turn.
- *  3. discuss  a timed chat (60 / 90 s); everybody can tap "ready" to vote early.
- *  4. vote     everybody secretly votes for the Blender. The most-voted player is accused (with two Blenders: the
- *              two most-voted). Ties: the earliest player in turn order is accused, or one revote among the tied.
- *  5. guess    an accused Blender may guess the secret word (tap a grid cell).
- * Scoring per round: a Blender nobody accused escapes: +2. An accused Blender who guesses the word escapes: +1.
- * If every Blender is accused and misses, every other player scores +2.
+ *  2. clues    in turn order each player gives ONE word that hints at the secret word: typed and shown to all, or said
+ *              aloud (then the player just taps Done). Chart words and repeats are refused: see ./clue.ts, which only uses
+ *              public information. No clue in time = "no clue". The first turn moves on one seat every round, whoever
+ *              the Blender is, so the order says nothing about roles.
+ *  3. discuss  talk; the vote starts when more than half are ready, or when the time is up.
+ *  4. vote     everybody secretly votes for one player. As many are accused as there are Blenders still here, by votes.
+ *              Nobody is accused without a vote. Ties: one revote among the tied, then (or at once) turn order.
+ *  5. verdict  the votes are counted for all to see: a tie (back to 4), nobody accused, or who is accused and whether
+ *              they are a Blender.
+ *  6. guess    a caught Blender has one guess at the secret word.
+ *  7. result   everything is shown.
+ * Scoring: a Blender nobody accused: +2. Caught but names the word: +1. All caught and wrong: every other player +2.
+ *
+ * Leaving: a Blender who leaves is no longer looked for (this is public: `outed`, and `k` counts those still here). If no
+ * Blender is left before the vote is counted, the round is void and is played again. A caught Blender who leaves has lost.
+ * Under 3 players the match ends.
  *
  * Pure and deterministic: no DOM, no Math.random (seeded rng in the state), no Date.now (`now` is passed in).
  * The secret cell lives only in privateView until a round's result reveals it (the Blender's `blender` flag too).
@@ -19,6 +27,8 @@
 import { makeRng, shuffle } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
 import { cleanText, isInt, isIntArray, isObj, pick, bool } from '../util';
+import { needed, tally } from '../_secret/count';
+import { clueProblem } from './clue';
 import { ADULT_TOPICS, TOPICS, type Topic } from './topics';
 
 // ---- content access -----------------------------------------------------------------------------
@@ -28,6 +38,10 @@ export const TOPIC_COUNT = TOPICS.length + ADULT_TOPICS.length;
 export const topicAt = (i: number): Topic => (i < TOPICS.length ? TOPICS[i]! : ADULT_TOPICS[i - TOPICS.length]!);
 export const GRID = 16;
 export const CLUE_MAX = 24;
+/** Below this the match ends. */
+export const MIN_LIVE = 3;
+/** In `clues`: said aloud. ('' = no clue, null = not their turn yet.) */
+export const SAID = '✓';
 
 // ---- settings -----------------------------------------------------------------------------------
 
@@ -66,22 +80,26 @@ export const blenderCount = (n: number, s: BISettings['blenders']): number => (s
 export const CLUE_MS = 30_000;
 export const VOTE_MS = 45_000;
 export const REVOTE_MS = 30_000;
-export const GUESS_MS = 30_000;
-export const RESULT_MS = 20_000;
-export const lookMs = (n: number): number => 20_000 + 4_000 * n;
+/** The count: long enough to see the votes drip and who it is. */
+export const VERDICT_MS = 8_000;
+export const GUESS_MS = 45_000;
+export const RESULT_MS = 25_000;
+export const lookMs = (n: number): number => Math.min(50_000, 24_000 + 2_000 * n);
 
 // ---- state --------------------------------------------------------------------------------------
 
-export type Phase = 'look' | 'clues' | 'discuss' | 'vote' | 'guess' | 'result' | 'over';
-export type How = 'free' | 'guessed' | 'lost';
+export type Phase = 'look' | 'clues' | 'discuss' | 'vote' | 'verdict' | 'guess' | 'result' | 'over';
+/** free: nobody accused them. guessed: caught, named the word. lost: caught, did not. left: gone before being caught. */
+export type How = 'free' | 'guessed' | 'lost' | 'left';
+export type End = 'rounds' | 'tooFew';
 
 export interface RoundResult {
-  /** True if the round was cancelled (every Blender left): nobody scores. */
+  /** True if the round was cancelled (no Blender left, or too few players): nobody scores. */
   void: boolean;
   secret: number;
   blenders: Seat[];
   accused: Seat[];
-  /** Per Blender (same order as `blenders`): escaped unaccused / escaped by guessing / lost. */
+  /** Per Blender (same order as `blenders`). */
   how: How[];
   /** Per Blender: the cell they guessed, -1 = none. */
   guesses: number[];
@@ -90,6 +108,21 @@ export interface RoundResult {
   revoted: boolean;
   townWins: boolean;
   delta: number[];
+}
+
+/** One finished round, for the wall at the end. Void rounds are not in it. */
+export interface PastRound {
+  topic: number;
+  secret: number;
+  blenders: Seat[];
+  how: How[];
+  townWins: boolean;
+}
+
+export interface Verdict {
+  kind: 'tie' | 'none' | 'accused';
+  /** Votes per seat in the vote just counted. */
+  counts: number[];
 }
 
 export interface Timer {
@@ -111,17 +144,22 @@ export interface BIState {
   order: Seat[];
   turn: number;
   spoken: boolean;
-  /** Per order slot: null = not yet, '' = spoken / passed, else the typed clue. */
+  /** Per order slot: null = not yet, '' = no clue, SAID = said aloud, else the typed clue. */
   clues: (string | null)[];
   seen: boolean[];
   ready: boolean[];
   votes: number[];
   revote: { cands: Seat[]; secured: Seat[] } | null;
   revoted: boolean;
+  verdict: Verdict | null;
   accused: Seat[];
   guessers: Seat[];
   guesses: number[];
   result: RoundResult | null;
+  hist: PastRound[];
+  /** Who had the first turn this round. */
+  starter: Seat;
+  end: End | null;
   scores: number[];
   gone: boolean[];
   usedTopics: number[];
@@ -171,8 +209,10 @@ export interface BIPub {
   rounds: number;
   phase: Phase;
   topic: number;
-  /** Number of Blenders this round. */
+  /** Blenders still here this round: how many the vote looks for. */
   k: number;
+  /** Players who left this round and turned out to be Blenders. */
+  outed: Seat[];
   spoken: boolean;
   order: Seat[];
   turn: number;
@@ -182,11 +222,15 @@ export interface BIPub {
   /** Vote phase: who has voted (not for whom). */
   voted: boolean[];
   revote: { cands: Seat[]; secured: Seat[] } | null;
+  verdict: Verdict | null;
   accused: Seat[];
+  /** Accused and really a Blender (public from the verdict on). */
   guessers: Seat[];
   guessed: boolean[];
   timer: Timer | null;
   result: RoundResult | null;
+  hist: PastRound[];
+  end: End | null;
   scores: number[];
   gone: boolean[];
 }
@@ -203,7 +247,8 @@ export function publicView(s: BIState): BIPub {
     rounds: s.settings.rounds,
     phase: s.phase,
     topic: s.topic,
-    k: s.blenders.length,
+    k: s.blenders.filter((b) => !s.gone[b]).length,
+    outed: s.blenders.filter((b) => s.gone[b]),
     spoken: s.spoken,
     order: s.order.slice(),
     turn: s.turn,
@@ -212,11 +257,14 @@ export function publicView(s: BIState): BIPub {
     ready: s.ready.slice(),
     voted: s.votes.map((v) => v >= 0),
     revote: s.revote,
+    verdict: s.verdict,
     accused: s.accused.slice(),
     guessers: s.guessers.slice(),
     guessed: s.guesses.map((g) => g >= 0),
     timer: s.timer ? { n: s.tn, limitMs: s.timer.limitMs } : null,
     result: s.result,
+    hist: s.hist,
+    end: s.end,
     scores: s.scores.slice(),
     gone: s.gone.slice(),
   };
@@ -224,12 +272,13 @@ export function publicView(s: BIState): BIPub {
 
 export function privateView(s: BIState, seat: Seat): BIPriv | null {
   if (seat < 0 || seat >= s.n || s.phase === 'over' || s.phase === 'result' || s.gone[seat]) return null;
-  if (s.blenders.includes(seat)) return { blender: true, mates: s.blenders.filter((x) => x !== seat) };
+  if (s.blenders.includes(seat)) return { blender: true, mates: s.blenders.filter((x) => x !== seat && !s.gone[x]) };
   return { blender: false, word: s.secret };
 }
 
-const PHASES: Phase[] = ['look', 'clues', 'discuss', 'vote', 'guess', 'result', 'over'];
-const HOWS: How[] = ['free', 'guessed', 'lost'];
+const PHASES: Phase[] = ['look', 'clues', 'discuss', 'vote', 'verdict', 'guess', 'result', 'over'];
+const HOWS: How[] = ['free', 'guessed', 'lost', 'left'];
+const isHows = (x: unknown, k: number): x is How[] => Array.isArray(x) && x.length === k && x.every((v) => HOWS.includes(v as How));
 
 const boolArr = (x: unknown, n: number): x is boolean[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === 'boolean');
 
@@ -238,9 +287,20 @@ function parseResult(x: unknown, n: number): RoundResult | null | undefined {
   if (!isObj(x) || typeof x.void !== 'boolean' || !isInt(x.secret, 0, GRID - 1) || !isIntArray(x.blenders, null, 0, n - 1) || x.blenders.length < 1 || x.blenders.length > 3) return undefined;
   const k = x.blenders.length;
   if (!isIntArray(x.accused, null, 0, n - 1) || x.accused.length > 3) return undefined;
-  if (!Array.isArray(x.how) || x.how.length !== k || !x.how.every((v) => HOWS.includes(v as How))) return undefined;
+  if (!isHows(x.how, k)) return undefined;
   if (!isIntArray(x.guesses, k, -1, GRID - 1) || !isIntArray(x.votes, n, -1, n - 1) || typeof x.revoted !== 'boolean' || typeof x.townWins !== 'boolean' || !isIntArray(x.delta, n, -100, 100)) return undefined;
-  return { void: x.void, secret: x.secret, blenders: x.blenders, accused: x.accused, how: x.how as How[], guesses: x.guesses, votes: x.votes, revoted: x.revoted, townWins: x.townWins, delta: x.delta };
+  return { void: x.void, secret: x.secret, blenders: x.blenders, accused: x.accused, how: x.how, guesses: x.guesses, votes: x.votes, revoted: x.revoted, townWins: x.townWins, delta: x.delta };
+}
+
+function parseHist(x: unknown, n: number): PastRound[] | null {
+  if (!Array.isArray(x) || x.length > 7) return null;
+  const out: PastRound[] = [];
+  for (const r of x) {
+    if (!isObj(r) || !isInt(r.topic, 0, TOPIC_COUNT - 1) || !isInt(r.secret, 0, GRID - 1) || !isIntArray(r.blenders, null, 0, n - 1) || r.blenders.length < 1 || r.blenders.length > 3) return null;
+    if (!isHows(r.how, r.blenders.length) || typeof r.townWins !== 'boolean') return null;
+    out.push({ topic: r.topic, secret: r.secret, blenders: r.blenders, how: r.how, townWins: r.townWins });
+  }
+  return out;
 }
 
 /** Validate an untrusted `{ pub, priv }`. Every field is checked; anything off -> null. */
@@ -249,7 +309,7 @@ export function parseView(x: unknown): BIView | null {
   const p = x.pub;
   if (!isInt(p.n, 3, 100)) return null;
   const n = p.n;
-  if (!isInt(p.round, 1, 7) || !isInt(p.rounds, 1, 7) || !PHASES.includes(p.phase as Phase) || !isInt(p.topic, 0, TOPIC_COUNT - 1) || !isInt(p.k, 1, 3) || typeof p.spoken !== 'boolean') return null;
+  if (!isInt(p.round, 1, 7) || !isInt(p.rounds, 1, 7) || !PHASES.includes(p.phase as Phase) || !isInt(p.topic, 0, TOPIC_COUNT - 1) || !isInt(p.k, 0, 3) || typeof p.spoken !== 'boolean') return null;
   if (!isIntArray(p.order, null, 0, n - 1) || p.order.length > n || new Set(p.order).size !== p.order.length || !isInt(p.turn, 0, n)) return null;
   const clues = p.clues;
   if (!Array.isArray(clues) || (clues.length !== 0 && clues.length !== p.order.length) || !clues.every((c) => c === null || (typeof c === 'string' && Array.from(c).length <= CLUE_MAX))) return null;
@@ -269,6 +329,15 @@ export function parseView(x: unknown): BIView | null {
   }
   const result = parseResult(p.result, n);
   if (result === undefined) return null;
+  const hist = parseHist(p.hist, n);
+  if (!hist || !isIntArray(p.outed, null, 0, n - 1) || p.outed.length > 3 || (p.end !== null && p.end !== 'rounds' && p.end !== 'tooFew')) return null;
+  let verdict: Verdict | null = null;
+  if (p.verdict !== null) {
+    const v = p.verdict;
+    if (!isObj(v) || (v.kind !== 'tie' && v.kind !== 'none' && v.kind !== 'accused') || !isIntArray(v.counts, n, 0, n)) return null;
+    verdict = { kind: v.kind, counts: v.counts };
+  }
+  if ((p.phase === 'verdict' && !verdict) || (p.phase === 'result' && !result)) return null;
   const pub: BIPub = {
     n,
     round: p.round,
@@ -276,6 +345,7 @@ export function parseView(x: unknown): BIView | null {
     phase: p.phase as Phase,
     topic: p.topic,
     k: p.k,
+    outed: p.outed,
     spoken: p.spoken,
     order: p.order,
     turn: p.turn,
@@ -284,11 +354,14 @@ export function parseView(x: unknown): BIView | null {
     ready: p.ready,
     voted: p.voted,
     revote,
+    verdict,
     accused: p.accused,
     guessers: p.guessers,
     guessed: p.guessed,
     timer,
     result,
+    hist,
+    end: p.end,
     scores: p.scores,
     gone: p.gone,
   };
@@ -331,7 +404,9 @@ function deal(s: BIState, round: number, now: number): BIState {
   const seats = live(s);
   const k = blenderCount(seats.length, s.settings.blenders);
   const blenders = shuffle(seats, rng).slice(0, k).sort((a, b) => a - b);
-  const start = rng.int(seats.length);
+  // The first turn moves on one seat per round: it must not depend on who the Blender is.
+  const after = seats.findIndex((x) => x > s.starter);
+  const start = s.starter < 0 ? rng.int(seats.length) : Math.max(0, after);
   const order = [...seats.slice(start), ...seats.slice(0, start)];
   const t: BIState = {
     ...s,
@@ -350,10 +425,12 @@ function deal(s: BIState, round: number, now: number): BIState {
     votes: Array<number>(s.n).fill(-1),
     revote: null,
     revoted: false,
+    verdict: null,
     accused: [],
     guessers: [],
     guesses: Array<number>(s.n).fill(-1),
     result: null,
+    starter: seats[start]!,
     usedTopics: [...used, topic],
   };
   return withTimer(t, s.pass ? null : lookMs(seats.length), now);
@@ -380,10 +457,14 @@ export function init(players: PlayerInfo[], settings: BISettings, seed: number, 
     votes: Array<number>(n).fill(-1),
     revote: null,
     revoted: false,
+    verdict: null,
     accused: [],
     guessers: [],
     guesses: Array<number>(n).fill(-1),
     result: null,
+    hist: [],
+    starter: -1,
+    end: null,
     scores: Array<number>(n).fill(0),
     gone: Array<boolean>(n).fill(false),
     usedTopics: [],
@@ -393,10 +474,13 @@ export function init(players: PlayerInfo[], settings: BISettings, seed: number, 
   return deal(base, 1, now);
 }
 
+/** One shared phone has no clock for clues: nobody can be away. */
+const clueMs = (s: BIState): number | null => (s.pass ? null : CLUE_MS);
+
 function startClues(s: BIState, now: number): BIState {
   let t: BIState = { ...s, phase: 'clues', turn: 0, clues: s.order.map((): string | null => null), seen: s.seen.map(() => true) };
   t = skipGone(t);
-  return t.turn >= t.order.length ? startDiscuss(t, now) : withTimer(t, CLUE_MS, now);
+  return t.turn >= t.order.length ? startDiscuss(t, now) : withTimer(t, clueMs(t), now);
 }
 
 /** Move `turn` past players who left (their slot counts as passed). */
@@ -411,7 +495,7 @@ function advanceTurn(s: BIState, text: string, now: number): BIState {
   const clues = s.clues.slice();
   clues[s.turn] = text;
   const t = skipGone({ ...s, clues, turn: s.turn + 1 });
-  return t.turn >= t.order.length ? startDiscuss(t, now) : withTimer(t, CLUE_MS, now);
+  return t.turn >= t.order.length ? startDiscuss(t, now) : withTimer(t, clueMs(t), now);
 }
 
 function startDiscuss(s: BIState, now: number): BIState {
@@ -419,7 +503,7 @@ function startDiscuss(s: BIState, now: number): BIState {
 }
 
 function startVote(s: BIState, now: number): BIState {
-  return withTimer({ ...s, phase: 'vote', votes: Array<number>(s.n).fill(-1), revote: null, revoted: false, accused: [] }, s.pass ? null : VOTE_MS, now);
+  return withTimer({ ...s, phase: 'vote', votes: Array<number>(s.n).fill(-1), revote: null, revoted: false, verdict: null, accused: [] }, s.pass ? null : VOTE_MS, now);
 }
 
 const turnPos = (s: BIState, seat: Seat): number => {
@@ -427,44 +511,54 @@ const turnPos = (s: BIState, seat: Seat): number => {
   return i < 0 ? 999 : i;
 };
 
-/** Count the votes (restricted to `cands`, live voters only). */
-function tally(s: BIState, cands: Seat[]): number[] {
-  const c = Array<number>(s.n).fill(0);
-  for (const v of live(s)) {
-    const t = s.votes[v]!;
-    if (t >= 0 && cands.includes(t)) c[t]!++;
-  }
-  return c;
+const liveBlenders = (s: BIState): Seat[] => s.blenders.filter((b) => !s.gone[b]);
+
+/** In a revote: who is accused already, who is still in question, and how many of those are to be accused. */
+function open(s: BIState): { secured: Seat[]; cands: Seat[]; need: number } {
+  const secured = (s.revote?.secured ?? []).filter((i) => !s.gone[i]);
+  return { secured, cands: (s.revote?.cands ?? live(s)).filter((i) => !s.gone[i]), need: Math.max(0, liveBlenders(s).length - secured.length) };
 }
 
-/** Everybody voted (or `force` on timeout): accuse the most-voted, revote a tie once, or break it by turn order. */
+const verdictOf = (s: BIState, verdict: Verdict, now: number): BIState => withTimer({ ...s, phase: 'verdict', verdict }, s.pass ? null : VERDICT_MS, now);
+
+/** Everybody voted (or `force` on timeout): accuse the most-voted, ask for a revote once, or break the tie by turn order. */
 function resolveVote(s: BIState, now: number, force: boolean): BIState {
-  if (!force && live(s).some((i) => s.votes[i]! < 0)) return s;
-  const rv = s.revote;
-  const cands = (rv ? rv.cands : live(s)).filter((i) => !s.gone[i]);
-  const counts = tally(s, cands);
-  const k = s.blenders.length;
-  const need = Math.min(rv ? k - rv.secured.length : k, cands.length);
-  const sorted = cands.slice().sort((a, b) => counts[b]! - counts[a]! || turnPos(s, a) - turnPos(s, b));
-  if (need > 0 && need < sorted.length) {
-    const edge = counts[sorted[need - 1]!]!;
-    if (edge === counts[sorted[need]!]! && edge > 0 && s.settings.tie === 'revote' && !rv) {
-      const tied = cands.filter((i) => counts[i] === edge);
-      const secured = cands.filter((i) => counts[i]! > edge);
-      return withTimer({ ...s, votes: Array<number>(s.n).fill(-1), revote: { cands: tied, secured }, revoted: true }, s.pass ? null : REVOTE_MS, now);
+  const voters = live(s);
+  const { secured, cands, need } = open(s);
+  // Players left: what the revote was about may have settled itself.
+  const settled = s.revote !== null && cands.length <= need;
+  if (!force && !settled && need > 0 && voters.some((i) => s.votes[i]! < 0)) return s;
+  const { counts } = tally(s.n, s.votes, voters);
+  let picked = cands;
+  if (!settled) {
+    // Nobody is accused without a vote.
+    const ranked = cands.filter((i) => counts[i]! > 0).sort((a, b) => counts[b]! - counts[a]! || turnPos(s, a) - turnPos(s, b));
+    const edge = counts[ranked[need - 1] ?? -1];
+    if (!s.revote && s.settings.tie === 'revote' && need > 0 && ranked.length > need && edge === counts[ranked[need]!]) {
+      const revote = { cands: ranked.filter((i) => counts[i] === edge), secured: ranked.filter((i) => counts[i]! > edge!) };
+      return verdictOf({ ...s, revote, revoted: true }, { kind: 'tie', counts }, now);
     }
+    picked = ranked.slice(0, need);
   }
-  const accused = [...(rv ? rv.secured : []), ...sorted.slice(0, need)];
-  const guessers = s.blenders.filter((b) => accused.includes(b) && !s.gone[b]);
-  const t: BIState = { ...s, accused, guessers, revote: null };
-  if (guessers.length === 0) return finishRound(t, now);
-  return withTimer({ ...t, phase: 'guess' }, s.pass ? null : GUESS_MS, now);
+  const accused = [...secured, ...picked];
+  const t: BIState = { ...s, accused, guessers: liveBlenders(s).filter((b) => accused.includes(b)), revote: null };
+  return verdictOf(t, { kind: accused.length ? 'accused' : 'none', counts }, now);
+}
+
+/** Everyone has seen the count. */
+function afterVerdict(s: BIState, now: number): BIState {
+  if (s.verdict?.kind === 'tie') return withTimer({ ...s, phase: 'vote', verdict: null, votes: Array<number>(s.n).fill(-1) }, s.pass ? null : REVOTE_MS, now);
+  if (s.guessers.length === 0) return finishRound(s, now);
+  return withTimer({ ...s, phase: 'guess' }, s.pass ? null : GUESS_MS, now);
 }
 
 /** Score the round and show the result. */
 function finishRound(s: BIState, now: number, voided = false): BIState {
-  const how: How[] = s.blenders.map((b) => (s.gone[b] || voided ? 'lost' : !s.accused.includes(b) ? 'free' : s.guesses[b] === s.secret ? 'guessed' : 'lost'));
-  const townWins = !voided && how.every((h) => h === 'lost');
+  const how: How[] = s.blenders.map((b) => {
+    if (!s.accused.includes(b)) return s.gone[b] ? 'left' : voided ? 'lost' : 'free';
+    return s.guesses[b] === s.secret ? 'guessed' : 'lost';
+  });
+  const townWins = !voided && how.includes('lost') && how.every((h) => h === 'lost' || h === 'left');
   const delta = Array<number>(s.n).fill(0);
   if (!voided) {
     how.forEach((h, i) => {
@@ -485,13 +579,25 @@ function finishRound(s: BIState, now: number, voided = false): BIState {
     townWins,
     delta,
   };
-  return withTimer({ ...s, phase: 'result', result, scores: s.scores.map((v, i) => v + delta[i]!) }, s.pass ? null : RESULT_MS, now);
+  const hist = voided ? s.hist : [...s.hist, { topic: s.topic, secret: s.secret, blenders: result.blenders, how, townWins }];
+  return withTimer({ ...s, phase: 'result', result, hist, scores: s.scores.map((v, i) => v + delta[i]!) }, s.pass ? null : RESULT_MS, now);
 }
 
+const endMatch = (s: BIState, end: End): BIState => ({ ...s, phase: 'over', end, timer: null, tn: s.tn + 1 });
+
 function nextRound(s: BIState, now: number): BIState {
-  if (s.round >= s.settings.rounds || live(s).length < 2) return { ...s, phase: 'over', timer: null, tn: s.tn + 1 };
+  if (live(s).length < MIN_LIVE) return endMatch(s, 'tooFew');
+  // A cancelled round is played again.
+  if (s.result?.void) return deal(s, s.round, now);
+  if (s.round >= s.settings.rounds) return endMatch(s, 'rounds');
   return deal(s, s.round + 1, now);
 }
+
+/** More than half of the players still here are ready. */
+const enoughReady = (s: BIState): boolean => {
+  const l = live(s);
+  return l.filter((i) => s.ready[i]).length >= needed(l.length, 1 / 2);
+};
 
 export function apply(s: BIState, seat: Seat, a: BIAction, now: number): BIState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
@@ -505,16 +611,18 @@ export function apply(s: BIState, seat: Seat, a: BIAction, now: number): BIState
     }
     case 'clue':
       if (s.phase !== 'clues' || s.spoken || s.order[s.turn] !== seat) return null;
+      if (clueProblem(a.text, topicAt(s.topic).words, s.clues)) return null;
       return advanceTurn(s, a.text, now);
     case 'done':
       if (s.phase !== 'clues' || !s.spoken || s.order[s.turn] !== seat) return null;
-      return advanceTurn(s, '', now);
+      return advanceTurn(s, SAID, now);
     case 'ready': {
       if (s.phase !== 'discuss' || s.ready[seat]) return null;
       if (s.pass) return startVote(s, now);
       const ready = s.ready.slice();
       ready[seat] = true;
-      return ready.every(Boolean) ? startVote(s, now) : { ...s, ready };
+      const t = { ...s, ready };
+      return enoughReady(t) ? startVote(t, now) : t;
     }
     case 'vote': {
       if (s.phase !== 'vote' || s.votes[seat]! >= 0 || a.target === seat || a.target >= s.n || s.gone[a.target]) return null;
@@ -531,7 +639,7 @@ export function apply(s: BIState, seat: Seat, a: BIAction, now: number): BIState
       return s.guessers.every((g) => guesses[g]! >= 0) ? finishRound(t, now) : t;
     }
     case 'next':
-      return s.phase === 'result' ? nextRound(s, now) : null;
+      return s.phase === 'result' ? nextRound(s, now) : s.phase === 'verdict' ? afterVerdict(s, now) : null;
   }
 }
 
@@ -546,6 +654,8 @@ export function tick(s: BIState, now: number): BIState | null {
       return startVote(s, now);
     case 'vote':
       return resolveVote(s, now, true);
+    case 'verdict':
+      return afterVerdict(s, now);
     case 'guess':
       return finishRound(s, now);
     case 'result':
@@ -560,27 +670,33 @@ export function leave(s: BIState, seat: Seat, now: number): BIState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
   const gone = s.gone.slice();
   gone[seat] = true;
-  let t: BIState = { ...s, gone, seen: s.seen.map((v, i) => v || i === seat), ready: s.ready.map((v, i) => v || i === seat) };
-  if (s.phase === 'over') return t;
-  if (live(t).length < 2) return { ...t, phase: 'over', timer: null, tn: t.tn + 1 };
-  if (s.phase === 'result') return t;
-  // Every Blender gone: the round cannot be played.
-  if (t.blenders.every((b) => gone[b])) return finishRound(t, now, true);
+  let t: BIState = { ...s, gone, seen: s.seen.map((v, i) => v || i === seat) };
+  if (s.phase === 'over' || s.phase === 'result') return t;
+  // Once the votes are counted the round can be finished, whoever goes.
+  const counted = s.phase === 'guess' || (s.phase === 'verdict' && s.verdict?.kind !== 'tie');
+  if (!counted) {
+    if (live(t).length < MIN_LIVE) return endMatch(finishRound(t, now, true), 'tooFew');
+    if (liveBlenders(t).length === 0) return finishRound(t, now, true);
+  }
   switch (t.phase) {
     case 'look':
       return t.seen.every(Boolean) ? startClues(t, now) : t;
     case 'clues':
-      if (t.order[t.turn] === seat) {
-        const clues = t.clues.slice();
-        clues[t.turn] = '';
-        t = skipGone({ ...t, clues, turn: t.turn + 1 });
-        return t.turn >= t.order.length ? startDiscuss(t, now) : withTimer(t, CLUE_MS, now);
-      }
-      return t;
+      return t.order[t.turn] === seat ? advanceTurn(t, '', now) : t;
     case 'discuss':
-      return t.ready.every(Boolean) ? startVote(t, now) : t;
+      return enoughReady(t) ? startVote(t, now) : t;
     case 'vote':
-      return resolveVote(t, now, false);
+      // Whoever had voted for them may choose again.
+      return resolveVote({ ...t, votes: t.votes.map((v) => (v === seat ? -1 : v)) }, now, false);
+    case 'verdict': {
+      if (t.verdict?.kind === 'tie') {
+        const { cands, secured, need } = open(t);
+        return cands.length <= need || need === 0 ? resolveVote(t, now, true) : { ...t, revote: { cands, secured } };
+      }
+      const hit = t.guessers.includes(seat);
+      t = { ...t, guessers: t.guessers.filter((g) => g !== seat) };
+      return hit && t.guessers.length === 0 ? finishRound(t, now) : t;
+    }
     case 'guess': {
       const guessers = t.guessers.filter((g) => !gone[g]);
       t = { ...t, guessers };
@@ -593,49 +709,47 @@ export function leave(s: BIState, seat: Seat, now: number): BIState | null {
 
 export function summary(p: BIPub): ViewSummary {
   const all = range(p.n).filter((i) => !p.gone[i]);
-  let toAct: Seat[] = [];
-  let passTo: Seat | null = null;
-  let status = `Round ${p.round} of ${p.rounds}`;
+  const at = `Round ${p.round} of ${p.rounds}`;
+  const base = { scores: p.scores, outcome: null, passTo: null };
   switch (p.phase) {
-    case 'look':
-      toAct = all.filter((i) => !p.seen[i]);
-      passTo = toAct[0] ?? null;
-      status += ' · check your card';
-      break;
+    case 'look': {
+      const todo = all.filter((i) => !p.seen[i]);
+      return { ...base, toAct: todo, passTo: todo[0] ?? null, status: `${at} · look at your card` };
+    }
     case 'clues': {
       const cur = p.order[p.turn];
-      toAct = cur !== undefined ? [cur] : [];
-      status += ' · clue time';
-      break;
+      return { ...base, toAct: cur !== undefined ? [cur] : [], turnText: 'Your clue!', status: `${at} · clues` };
     }
     case 'discuss':
-      toAct = all.filter((i) => !p.ready[i]);
-      status += ' · discuss';
-      break;
-    case 'vote':
-      toAct = all.filter((i) => !p.voted[i]);
-      passTo = toAct[0] ?? null;
-      status += p.revote ? ' · revote!' : ' · vote!';
-      break;
-    case 'guess':
-      toAct = p.guessers.filter((i) => !p.guessed[i]);
-      status += ' · last guess';
-      break;
+      return { ...base, toAct: all.filter((i) => !p.ready[i]), quiet: true, status: `${at} · talk it over` };
+    case 'vote': {
+      const todo = all.filter((i) => !p.voted[i]);
+      return { ...base, toAct: todo, passTo: todo[0] ?? null, lingerMs: 1200, status: `${at} · ${p.revote ? 'vote again' : 'vote'}` };
+    }
+    case 'verdict':
+      return { ...base, toAct: all, quiet: true, status: `${at} · the count` };
+    case 'guess': {
+      const todo = p.guessers.filter((i) => !p.guessed[i]);
+      return { ...base, toAct: todo, passTo: todo[0] ?? null, lingerMs: 1200, turnText: 'One last guess!', status: `${at} · last guess` };
+    }
     case 'result':
-      toAct = all;
-      status += p.result ? (p.result.void ? ' · void' : p.result.townWins ? ' · Blender caught' : ' · Blender escaped') : '';
-      break;
+      return { ...base, toAct: all, quiet: true, status: `${at} · result` };
     case 'over':
-      status = 'Game over';
-      break;
+      return { ...base, toAct: [], status: 'Game over', outcome: outcome(p), endMs: p.end === 'tooFew' ? 3000 : 900 };
   }
-  return { toAct, passTo, status, scores: p.scores, outcome: p.phase === 'over' ? outcome(p) : null };
 }
 
+/** Only players who are still here can win. */
 function outcome(p: BIPub): Outcome {
-  const top = Math.max(...p.scores);
-  const winners = p.scores.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-  return { winners, text: `Top score: ${top} point${top === 1 ? '' : 's'} after ${p.rounds} rounds` };
+  const here = range(p.n).filter((i) => !p.gone[i]);
+  const top = Math.max(0, ...here.map((i) => p.scores[i]!));
+  const winners = top > 0 ? here.filter((i) => p.scores[i] === top) : [];
+  const played = p.hist.length;
+  const rounds = `${played} round${played === 1 ? '' : 's'}`;
+  const best = `Top score: ${top} point${top === 1 ? '' : 's'} after ${rounds}.`;
+  if (p.end !== 'tooFew') return { winners, text: best };
+  const why = `Fewer than ${MIN_LIVE} players are left, so the match stopped early.`;
+  return winners.length ? { winners, text: `${why} ${best}` } : { winners, title: 'The match ended early', text: played ? `${why} Nobody had scored.` : `${why} No round was finished.` };
 }
 
 export const engine: GameEngine<BIState, BIAction, BIPub, BIPriv, BISettings> = {
