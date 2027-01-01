@@ -8,7 +8,10 @@ import { cardText, headline } from './page';
 export function renderResults({ pub, outcome, players, localSeats }: ResultsCtx<FBPub>): HTMLElement {
   const me = localSeats.length === 1 ? localSeats[0]! : null;
   const name = (s: number) => players[s]?.name ?? '?';
-  const wins = pub.wins ?? [];
+  // Every winner's latest headline first, then older ones while there is room.
+  const all = pub.wins ?? [];
+  const latest = all.filter((w, i) => all.findIndex((x) => x.seat === w.seat) === i);
+  const wins = [...latest, ...all.filter((w) => !latest.includes(w))].slice(0, 3);
   const many = outcome.winners.length > 1;
   const story = (w: (typeof wins)[number], lead: boolean) =>
     h('li', { class: lead ? 'lead' : '' }, headline(w.prompt, w.cards.map(cardText)), many ? h('small', { text: `by ${name(w.seat)}` }) : null);

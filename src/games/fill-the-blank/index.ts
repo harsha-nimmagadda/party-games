@@ -58,7 +58,7 @@ const game: GameDef<FBState, FBAction, FBPub, FBPriv, FBSettings> = {
       return h(
         'div',
         { class: 'settings-form' },
-        segmented<number>('Points to win', ([[3, 'big groups'], [5, 'normal'], [7, 'long'], [10, 'very long']] as const).map(([value, sub]) => ({ value, text: String(value), sub })), () => get().target, (v) => set({ ...get(), target: v as FBSettings['target'] }), { disabled }),
+        segmented<number>('Points to win', ([[3, 'short'], [5, 'normal'], [7, 'long'], [10, 'epic']] as const).map(([value, sub]) => ({ value, text: String(value), sub })), () => get().target, (v) => set({ ...get(), target: v as FBSettings['target'] }), { disabled }),
         segmented<number>('Time to choose', [45, 60, 90].map((v) => ({ value: v, text: `${v} s` })), () => get().timer, (v) => set({ ...get(), timer: v as FBSettings['timer'] }), { disabled }),
         segmented<number>(
           'Written cuttings (your own words)',
