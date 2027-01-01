@@ -1,260 +1,234 @@
 /**
- * Big Fat Fib UI (party kit). Every phone writes its own lie and picks its own answer.
- * Persistent pieces: the lie TextEntry (typing survives updates) and the reveal cards (built once per answer, so the
- * drama animation plays once and likes update in place). Spectators (viewer null) watch everything public.
+ * Big Fat Fib UI, the Museum of Doubtful Facts: a cabinet of curiosities where half the labels are lies. The fact hangs on
+ * a brass plaque; labels stand under glass until the curator stamps them. All big pieces are built once and updated, so
+ * typing, focus and a running reveal survive updates. viewer === null is somebody who only watches.
  */
-import { avatar, bigButton, burstConfetti, injectStyle, note, PartyScreen, promptCard, scoreboard, TextEntry, VoteGrid } from '../../party/kit';
+import { bigButton, PartyScreen } from '../../party/kit';
 import { h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import { FOOL_PTS, LIE_MAX, TRUTH_PTS, type BFAction, type BFPriv, type BFPub, type BFSettings, type BFView, type RevealItem } from './engine';
-import { BLANK } from './questions';
-
-const CSS = `
-.bff .pk-prompt-main { font-size: clamp(1.15rem, 5.2vw, 1.7rem); line-height: 1.25; }
-.bff .bff-blank { display: inline-block; min-width: 3.2em; border-bottom: 4px solid var(--accent); color: var(--accent); padding: 0 4px; }
-.bff .bff-blank.filled { border-bottom-color: var(--good); color: var(--good); animation: bff-pop .5s ease-out; }
-.bff .bff-warn { margin: 0 0 10px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 94, 122, .18); border: 2px solid var(--danger); font-weight: 800; text-align: center; animation: bff-shake .45s; }
-.bff .bff-tools { display: flex; justify-content: center; margin-top: 10px; }
-.bff .bff-mylie { text-align: center; margin: 4px 0 12px; }
-.bff .bff-mylie b { display: block; font-size: 1.4rem; font-family: var(--font-display); color: var(--accent); overflow-wrap: anywhere; }
-.bff .bff-who { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 12px; }
-.bff .bff-who .pk-avatar { transition: opacity .3s; }
-.bff .bff-who .wait { opacity: .3; }
-.bff .bff-cards { display: flex; flex-direction: column-reverse; gap: 10px; }
-.bff .bff-cards.final { flex-direction: column; }
-.bff .bff-card { position: relative; padding: 12px 14px; border-radius: 16px; background: var(--panel); border: 2px solid var(--border); animation: bff-in .5s ease-out both; }
-.bff .bff-card.lie { border-color: var(--danger); }
-.bff .bff-card.truth { border-color: var(--good); background: rgba(61, 220, 132, .16); }
-.bff .bff-card.quiet, .bff .bff-card.quiet .bff-stamp { animation: none; }
-.bff .bff-ans { font-family: var(--font-display); font-weight: 900; font-size: 1.25rem; overflow-wrap: anywhere; padding-right: 76px; }
-.bff .bff-stamp { position: absolute; top: 10px; right: 10px; font-weight: 900; font-size: .8rem; letter-spacing: .1em; padding: 3px 8px; border-radius: 8px; transform: rotate(8deg); border: 2px solid currentColor; animation: bff-stamp .35s .35s ease-out both; }
-.bff .lie .bff-stamp { color: var(--danger); }
-.bff .truth .bff-stamp { color: var(--good); }
-.bff .bff-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: .9rem; color: var(--dim); font-weight: 700; }
-.bff .bff-line .pts { color: var(--accent); font-weight: 900; }
-.bff .bff-like { margin-left: auto; min-height: 36px; min-width: 56px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 800; cursor: pointer; }
-.bff .bff-like.on { background: rgba(255, 210, 63, .2); border-color: var(--accent); }
-.bff .bff-like:disabled { cursor: default; opacity: .7; }
-.bff .bff-section { margin: 14px 0 6px; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; color: var(--dim); }
-@keyframes bff-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
-@keyframes bff-stamp { from { opacity: 0; transform: rotate(8deg) scale(2.2); } to { opacity: 1; transform: rotate(8deg) scale(1); } }
-@keyframes bff-pop { 0% { transform: scale(.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
-@keyframes bff-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
-@media (prefers-reduced-motion: reduce) { .bff .bff-card, .bff .bff-stamp, .bff .bff-warn, .bff .bff-blank.filled { animation: none; } }
-`;
+import { nameList } from '../_reveal/reveal';
+import { face, Plaque } from './art';
+import { Board } from './board';
+import { Desk } from './desk';
+import { BORROWED_PTS, FOOL_PTS, points, times, TRUTH_PTS, type BFAction, type BFPriv, type BFPub, type BFSettings, type BFView } from './engine';
+import { Exhibit } from './exhibit';
+import { Gallery } from './gallery';
+import { play } from './sounds';
+import { Show } from './show';
 
 export function createUI(ctx: UICtx<BFAction, BFSettings>): GameUI<BFPub, BFPriv> {
-  injectStyle('big-fat-fib', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'bff' });
-  scr.countdown.onLow = () => ctx.sound('tick');
+  const scr = new PartyScreen(ctx.mount, { className: 'bf' });
   const players = ctx.players;
   const name = (s: Seat) => players[s]?.name ?? '?';
-  const names = (ss: Seat[]) => (ss.length <= 2 ? ss.map(name).join(' & ') : `${ss.slice(0, -1).map(name).join(', ')} & ${name(ss[ss.length - 1]!)}`);
+  let last: { view: BFView; viewer: Seat | null } | null = null;
+  const again = () => last && render(last.view, last.viewer);
 
-  const entry = new TextEntry({ max: LIE_MAX, placeholder: 'Your believable lie…', submitText: 'Lie!', onSubmit: (text) => ctx.act({ t: 'lie', text }), clearOnSubmit: false });
-  const warnEl = h('p', { class: 'bff-warn', text: "That's actually the truth! Write a lie." });
-  const whoEl = h('div', { class: 'bff-who' });
-  const cardsEl = h('div', { class: 'bff-cards' });
-  const cards = new Map<number, { el: HTMLElement; like: HTMLButtonElement | null }>();
+  const plaque = new Plaque();
+  scr.setPrompt(plaque.el);
   let bodyKey = '';
-  let roundKey = '';
-  let lastWarn = 0;
-  let shownCount = 0;
-  let sel: number | null = null;
-  let overDone = false;
+  const setBody = (key: string, ...nodes: (HTMLElement | null)[]): void => {
+    if (key === bodyKey) return;
+    bodyKey = key;
+    scr.setBody(...nodes);
+    scr.body.scrollTop = 0;
+  };
+  let footKey = '';
+  const setFooter = (key: string, make: () => HTMLElement | null): void => {
+    if (key === footKey) return;
+    footKey = key;
+    scr.setFooter(make());
+  };
 
-  function promptNode(text: string, fill: string | null): HTMLElement {
-    const i = text.indexOf(BLANK);
-    const blank = h('span', { class: `bff-blank${fill ? ' filled' : ''}`, text: fill ?? ' ' });
-    if (i < 0) return h('span', null, text, ' ', blank);
-    return h('span', null, text.slice(0, i), blank, text.slice(i + BLANK.length));
+  const waitText = h('p', { class: 'bf-wait', attrs: { 'aria-live': 'polite' } });
+  const lineup = h('div', { class: 'bf-lineup' });
+  /** Who the room is waiting for, by name. */
+  function waiting(done: boolean[], gone: boolean[], what: string): void {
+    const seats = players.map((p) => p.seat).filter((s) => !gone[s]);
+    const open = seats.filter((s) => !done[s]);
+    waitText.textContent = open.length === 0 ? 'Everybody is ready.' : open.length <= 3 ? `Waiting for ${nameList(open.map(name))}.` : `${seats.length - open.length} of ${seats.length} ${what}.`;
+    lineup.replaceChildren(...seats.map((s) => h('span', { class: `bf-seat${done[s] ? ' done' : ''}` }, face(name(s), s), h('span', { class: 'bf-seat-name', text: name(s) }), h('b', { text: done[s] ? '✓' : '…', attrs: { role: 'img', 'aria-label': done[s] ? 'ready' : 'not yet' } }))));
   }
 
-  function waiting(flags: boolean[], gone: boolean[]): void {
-    whoEl.replaceChildren(
-      ...players
-        .filter((p) => !gone[p.seat])
-        .map((p) => {
-          const a = avatar(p.name, p.seat, 'sm');
-          if (!flags[p.seat]) a.classList.add('wait');
-          a.title = p.name;
-          return a;
-        }),
-    );
-  }
+  // ---- writing ----
+  const mine = new Exhibit(30);
+  const preview = h('div', { class: 'bf-preview' }, mine.el);
+  const desk = new Desk(scr.el, {
+    send: (text) => (play('send'), ctx.act({ t: 'lie', text })),
+    borrow: () => (play('send'), ctx.act({ t: 'auto' })),
+    type: (text) => mine.write(text ? text.toUpperCase() : 'Your label', text ? 'paper' : 'empty'),
+    refuse: () => play('refuse'),
+  });
 
-  function card(pub: BFPub, r: RevealItem, viewer: Seat | null, quiet: boolean): HTMLElement {
-    let c = cards.get(r.a);
-    if (!c) {
-      const el = h('div', { class: `bff-card ${r.truth ? 'truth' : 'lie'}${quiet ? ' quiet' : ''}` });
-      const lines: HTMLElement[] = [];
-      const fooled = r.pickers.length;
-      if (r.truth) {
-        lines.push(h('div', { class: 'bff-line' }, fooled ? h('span', { text: 'Found it:' }) : h('span', { text: 'Nobody found the truth!' }), ...r.pickers.map((s) => avatar(name(s), s, 'sm')), fooled ? h('span', { class: 'pts', text: `+${pub.round >= pub.rounds ? TRUTH_PTS * 2 : TRUTH_PTS}` }) : null));
-      } else {
-        lines.push(h('div', { class: 'bff-line' }, h('span', { text: fooled ? 'Fooled:' : 'Fooled nobody' }), ...r.pickers.map((s) => avatar(name(s), s, 'sm'))));
-      }
-      let like: HTMLButtonElement | null = null;
-      const byLine = r.truth
-        ? null
-        : h('div', { class: 'bff-line' }, ...r.authors.map((s) => avatar(name(s), s, 'sm')), h('span', { text: `A fib by ${names(r.authors)}` }), fooled ? h('span', { class: 'pts', text: `+${fooled * FOOL_PTS}` }) : null);
-      if (!r.truth) {
-        like = h('button', { class: 'bff-like', attrs: { type: 'button', 'aria-label': 'Like this lie' }, on: { click: () => ctx.act({ t: 'like', a: r.a }) } });
-        byLine!.append(like);
-      }
-      el.append(h('div', { class: 'bff-ans', text: pub.answers[r.a] ?? '' }), h('span', { class: 'bff-stamp', text: r.truth ? 'TRUTH' : 'LIE' }), ...lines, byLine ?? '');
-      c = { el, like };
-      cards.set(r.a, c);
-    }
-    if (c.like) {
-      const mineL = viewer !== null && r.likes.includes(viewer);
-      c.like.textContent = `👍 ${r.likes.length}`;
-      c.like.classList.toggle('on', mineL);
-      c.like.disabled = viewer === null || mineL || r.authors.includes(viewer) || pub.gone[viewer] === true;
-    }
-    return c.el;
-  }
+  // ---- picking ----
+  let sel = -1;
+  let selRound = '';
+  const gallery = new Gallery((i) => {
+    sel = i;
+    play('tap');
+    again();
+  });
+  const lock = () => {
+    if (sel < 0) return;
+    play('send');
+    ctx.act({ t: 'pick', a: sel });
+  };
 
-  function render(view: BFView, viewer: Seat | null, canAct: boolean): void {
+  // ---- reveal, scores ----
+  const show = new Show(players);
+  const board = new Board(players, (a) => (play('tap'), ctx.act({ t: 'like', a })));
+  const winner = new Exhibit(40);
+  const final = h('p', { class: 'bf-wait' });
+
+  // ---- time ----
+  let timeUp: ReturnType<typeof setTimeout> | null = null;
+  let nextTimer: ReturnType<typeof setTimeout> | null = null;
+  const noTimeUp = () => {
+    if (timeUp) clearTimeout(timeUp);
+    timeUp = null;
+  };
+  scr.countdown.onLow = (left) => {
+    const phase = last?.view.pub.phase;
+    if (phase !== 'write' && phase !== 'pick') return;
+    play('tick');
+    if (left > 1) return;
+    noTimeUp();
+    // What is typed or chosen by now counts.
+    timeUp = setTimeout(() => (last?.view.pub.phase === 'write' ? desk.timeUp() : last?.view.priv?.pick === -1 && lock()), Math.max(0, scr.countdown.left - 40));
+  };
+
+  let phaseKey = '';
+  /** The round whose true answer hangs on the plaque already. */
+  let shownTruth = '';
+  /** A rematch starts again at round 1 with the same screen. */
+  let match = 0;
+
+  function render(view: BFView, viewer: Seat | null): void {
     const { pub, priv } = view;
-    const rk = `${pub.round}`;
-    if (rk !== roundKey) {
-      roundKey = rk;
-      entry.clear();
-      entry.setDisabled(false);
-      cards.clear();
-      cardsEl.replaceChildren();
-      lastWarn = 0;
-      shownCount = 0;
-      sel = null;
-    }
-    const final = pub.round >= pub.rounds;
-    scr.setHeader(`Round ${pub.round} of ${pub.rounds}${final && pub.phase !== 'over' ? ' · FINAL ×2' : ''}`, LABEL[pub.phase]);
+    const me = viewer !== null && viewer < pub.n && !pub.gone[viewer] ? viewer : null;
+    const rd = `${match}.${pub.round}`;
+    const key = `${rd}:${pub.phase}`;
+    const fresh = key !== phaseKey;
+    phaseKey = key;
+    scr.el.dataset.phase = pub.phase;
     scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
-    const me = viewer !== null && !pub.gone[viewer] ? viewer : null;
+    const x = times(pub.round, pub.rounds);
+    scr.setHeader(`Round ${pub.round} of ${pub.rounds}${x === 2 && pub.phase !== 'over' ? ' · double points' : ''}`);
+    if (fresh) noTimeUp();
+    if (pub.phase !== 'write') desk.close();
 
     switch (pub.phase) {
       case 'write': {
-        scr.setPrompt(promptCard('Fill the blank with a lie', promptNode(pub.prompt, null), { sub: 'The real answer is hiding. Make yours sound just as true.' }));
-        waiting(pub.written, pub.gone);
-        const writing = me !== null && priv !== null && priv.lie === null && canAct;
-        const key = `w:${pub.round}:${writing ? 'in' : priv?.lie ? 'done' : 'watch'}`;
-        if (priv && priv.warn > lastWarn) {
-          lastWarn = priv.warn;
-          warnEl.hidden = false;
-          warnEl.style.animation = 'none';
-          void warnEl.offsetWidth;
-          warnEl.style.animation = '';
-          ctx.sound('error');
-          entry.focus();
+        if (fresh) {
+          play('round');
+          mine.set('Your label', '', 'empty');
         }
-        if (key !== bodyKey) {
-          bodyKey = key;
-          if (writing) {
-            warnEl.hidden = lastWarn === 0;
-            scr.setBody(warnEl, entry.el, h('div', { class: 'bff-tools' }, bigButton('🎲 Lie for me', () => ctx.act({ t: 'auto' }), { variant: 'ghost', sub: 'Uses a ready-made fib' })), whoEl);
-          } else if (priv?.lie) {
-            scr.setBody(h('div', { class: 'bff-mylie' }, h('span', { text: 'Your lie' }), h('b', { text: priv.lie })), note('Waiting for the other liars…', { pulse: true }), whoEl);
-          } else scr.setBody(note('Everyone is writing a lie…', { pulse: true }), whoEl);
-          scr.setFooter();
+        setFooter('-', () => null);
+        if (me !== null && priv !== null && priv.lie === null) {
+          plaque.set('Strange but true', pub.prompt, x === 2 ? 'The last round: all points count double.' : 'Fill the blank with a fib that sounds true.');
+          setBody(`write:${rd}`, desk.el, preview);
+          desk.open(`${rd}:${pub.prompt}`, priv.warn, `half points: ${BORROWED_PTS * x}, not ${FOOL_PTS * x}`);
+          return;
         }
+        desk.close();
+        plaque.set('Strange but true', pub.prompt);
+        waiting(pub.written, pub.gone, 'fibs are in');
+        if (priv?.lie) {
+          mine.write(priv.lie.toUpperCase());
+          setBody(`written:${rd}`, h('p', { class: 'bf-head', text: priv.half ? 'Your borrowed fib' : 'Your fib is under glass' }), preview, waitText, lineup);
+        } else setBody('watch', h('p', { class: 'bf-head', text: 'The fibs are being written' }), waitText, lineup);
         return;
       }
 
       case 'pick': {
-        scr.setPrompt(promptCard('Which one is TRUE?', promptNode(pub.prompt, null), { sub: final ? 'Final round: the truth is worth double!' : 'Find the truth, dodge the lies.' }));
-        waiting(pub.picked, pub.gone);
-        const mine = priv?.mine ?? -1;
-        const picked = priv && priv.pick >= 0 ? priv.pick : null;
-        const choosing = me !== null && priv !== null && picked === null && canAct;
-        const grid = new VoteGrid(players, {
-          onPick: (ids) => {
-            sel = ids[0] ?? null;
-            ctx.sound('click');
-            rerender();
-          },
-        });
-        grid.update({
-          options: pub.answers.map((t, i) => ({ id: i, label: t, sub: i === mine ? 'your lie' : undefined, disabled: i === mine })),
-          selected: picked !== null ? [picked] : sel !== null ? [sel] : [],
-          disabled: !choosing,
-        });
-        bodyKey = '';
-        scr.setBody(grid.el, picked !== null ? note('Locked in. Waiting for the others…', { pulse: true }) : me === null ? note('Players are hunting for the truth…', { pulse: true }) : null, whoEl);
-        scr.setFooter(choosing ? bigButton(sel === null ? 'Tap the answer you believe' : 'Lock it in', () => sel !== null && ctx.act({ t: 'pick', a: sel }), { variant: 'primary', disabled: sel === null || sel === mine }) : null);
+        if (fresh) play('doors');
+        if (selRound !== rd) {
+          selRound = rd;
+          sel = -1;
+        }
+        const own = priv?.mine ?? -1;
+        const locked = priv !== null && priv.pick >= 0;
+        const open = me !== null && priv !== null && !locked;
+        plaque.set('Which label is true?', pub.prompt, x === 2 ? `The truth is worth ${TRUTH_PTS * x} points now.` : '');
+        gallery.update(rd, pub.answers, { mine: own, picked: locked ? priv.pick : sel, open });
+        setBody(`pick:${rd}`, gallery.el);
+        waiting(pub.picked, pub.gone, 'have picked');
+        setFooter(`pick:${open ? sel : 'wait'}`, () => (open ? bigButton(sel < 0 ? 'Tap the label you believe' : `I believe label ${String.fromCharCode(65 + sel)}`, lock, { variant: 'primary', disabled: sel < 0 }) : waitText));
         return;
       }
 
-      case 'reveal':
-      case 'result':
-      case 'over': {
-        const truth = pub.reveals.find((r) => r.truth);
-        const fill = truth ? (pub.answers[truth.a] ?? '') : null;
-        if (pub.phase === 'over') {
-          const top = Math.max(...pub.scores);
-          const winners = players.filter((p) => pub.scores[p.seat] === top && top > 0);
-          const likeTop = Math.max(...pub.liked);
-          const funniest = likeTop > 0 ? players.filter((p) => pub.liked[p.seat] === likeTop) : [];
-          scr.setPrompt(promptCard('Game over', winners.length ? `${winners.map((p) => p.name).join(' & ')} win${winners.length === 1 ? 's' : ''}!` : 'Nobody scored!', { sub: funniest.length ? `Funniest fibber: ${funniest.map((p) => p.name).join(' & ')} (👍 ${likeTop})` : 'Thanks for playing!', tone: 'good' }));
-          if (!overDone) {
-            overDone = true;
-            ctx.sound('win');
-            if (viewer !== null && winners.some((p) => p.seat === viewer)) burstConfetti();
-          }
-          bodyKey = 'over';
-          scr.setBody(scoreboard(players, pub.scores, { me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-          scr.setFooter();
+      case 'reveal': {
+        setFooter('-', () => null);
+        if (pub.step.size === 0) {
+          // All labels once more; everybody has picked, the curator is on the way.
+          if (fresh) play('doors');
+          plaque.set('The curator is coming', pub.prompt, `One of these ${pub.answers.length} labels is true.`);
+          gallery.update(rd, pub.answers, { mine: priv?.mine ?? -1, picked: priv?.pick ?? -1, open: false });
+          setBody(`pick:${rd}`, gallery.el);
           return;
         }
-        scr.setPrompt(promptCard(pub.phase === 'reveal' ? 'The reveal' : 'The truth', promptNode(pub.prompt, fill), { tone: fill ? 'good' : 'normal' }));
-        if (pub.phase === 'reveal') {
-          // New cards (newest on top), one sound per new step.
-          if (pub.reveals.length > shownCount) {
-            const newest = pub.reveals[pub.reveals.length - 1]!;
-            shownCount = pub.reveals.length;
-            if (newest.truth) {
-              ctx.sound('win');
-              if (viewer !== null && newest.pickers.includes(viewer)) burstConfetti();
-            } else ctx.sound(viewer !== null && newest.pickers.includes(viewer) ? 'lose' : 'flip');
-          }
-          cardsEl.classList.remove('final');
-          const els = pub.reveals.map((r) => card(pub, r, viewer, false));
-          if (bodyKey !== `r:${pub.round}`) {
-            bodyKey = `r:${pub.round}`;
-            scr.setBody(pub.reveals.length ? null : note('Drumroll… who got fooled?', { pulse: true }), cardsEl);
-          } else if (pub.reveals.length && cardsEl.previousElementSibling) cardsEl.previousElementSibling.remove();
-          for (const el of els) if (el.parentElement !== cardsEl) cardsEl.append(el);
-          scr.setFooter();
-          return;
-        }
-        // result: truth first, then the lies; quiet cards for those not animated yet.
-        const order = [...pub.reveals].sort((a, b) => Number(b.truth) - Number(a.truth));
-        const els = order.map((r) => card(pub, r, viewer, true));
-        if (bodyKey !== `s:${pub.round}`) {
-          bodyKey = `s:${pub.round}`;
-          for (const el of els) el.classList.add('quiet');
-          cardsEl.classList.add('final');
-          cardsEl.replaceChildren(...els);
-          scr.setBody(cardsEl, h('div', { class: 'bff-section', text: 'Scores' }), scoreboard(players, pub.scores, { delta: pub.delta ?? undefined, me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-        }
-        scr.setFooter(me !== null && canAct ? bigButton(final ? 'Final scores' : 'Next round', () => ctx.act({ t: 'next' }), { variant: 'primary' }) : null);
+        const done = shownTruth === rd;
+        plaque.set(done ? 'The true fact' : 'The reveal', pub.prompt, '', done ? pub.truth : null);
+        show.onTruth = () => {
+          shownTruth = rd;
+          plaque.set('The true fact', pub.prompt, '', pub.truth);
+        };
+        setBody(`show:${rd}`, show.el);
+        show.update(rd, pub, me);
         return;
+      }
+
+      case 'result': {
+        shownTruth = rd;
+        plaque.set('The true fact', pub.prompt, '', pub.truth);
+        board.update(rd, pub, me);
+        setBody(`board:${rd}`, board.el);
+        setFooter(`next:${rd}:${me === null}`, () => {
+          if (me === null) return null;
+          const b = bigButton(pub.round >= pub.rounds ? 'To the awards' : pub.round === pub.rounds - 1 ? 'Last round' : 'Next fact', () => {
+            b.disabled = true;
+            b.firstElementChild!.textContent = 'Ready ✓';
+            ctx.act({ t: 'next' });
+          }, { variant: 'primary', disabled: true });
+          if (nextTimer) clearTimeout(nextTimer);
+          nextTimer = setTimeout(() => (b.disabled = false), 900);
+          return b;
+        });
+        return;
+      }
+
+      case 'over': {
+        setFooter('-', () => null);
+        const e = pub.ended!;
+        const top = e.winners.length ? pub.scores[e.winners[0]!]! : 0;
+        scr.setHeader('Closing time');
+        plaque.set(e.few ? 'Everybody else has left' : 'The Museum of Doubtful Facts', e.few ? 'The museum closed early' : 'Thank you for your visit', '');
+        if (fresh) {
+          play('close');
+          winner.set(e.winners.length ? nameList(e.winners.map(name)).toUpperCase() : 'NOBODY', e.winners.length ? 'First prize' : 'No prize');
+          final.textContent = e.winners.length ? `${points(top)}${e.winners.length > 1 ? ' each' : ''}` : 'No points, no prize.';
+          setBody('over', h('div', { class: 'bf-preview big' }, winner.el), final);
+          winner.pop(e.winners.slice(0, 6).map((s) => face(name(s), s)));
+          winner.lift();
+          match++;
+          phaseKey = `${match}.${pub.round}:over`;
+        }
       }
     }
   }
-
-  let last: { view: BFView; viewer: Seat | null; canAct: boolean } | null = null;
-  const rerender = () => last && render(last.view, last.viewer, last.canAct);
-
   return {
-    update(view, viewer, canAct) {
-      last = { view, viewer, canAct };
-      render(view, viewer, canAct);
+    update(view, viewer) {
+      last = { view, viewer };
+      render(view, viewer);
     },
     destroy() {
+      noTimeUp();
+      if (nextTimer) clearTimeout(nextTimer);
+      desk.destroy();
+      mine.destroy();
+      winner.destroy();
+      gallery.destroy();
+      show.destroy();
       scr.destroy();
     },
   };
 }
-
-const LABEL: Record<BFPub['phase'], string> = { write: 'Write a lie', pick: 'Find the truth', reveal: 'Reveal', result: 'Scores', over: 'Game over' };
