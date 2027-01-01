@@ -84,3 +84,11 @@ export function reason(r: RoundResult): string {
       return 'No points this time.';
   }
 }
+
+/** Table order and places. Only players who are still here have a place (ties share it); those who left come last. */
+export function ranking(scores: readonly number[], gone: readonly boolean[]): { seat: number; place: number | null }[] {
+  const place = (s: number): number | null => (gone[s] ? null : 1 + scores.filter((v, i) => !gone[i] && v > scores[s]!).length);
+  return scores
+    .map((_, seat) => ({ seat, place: place(seat) }))
+    .sort((a, b) => Number(a.place === null) - Number(b.place === null) || scores[b.seat]! - scores[a.seat]! || a.seat - b.seat);
+}

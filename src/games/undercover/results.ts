@@ -3,13 +3,12 @@ import { avatar } from '../../party/avatar';
 import { h } from '../../ui/dom';
 import type { ResultsCtx, Seat } from '../types';
 import type { UCPub } from './engine';
-import { headline, placeName, story, wonBy } from './words';
+import { headline, placeName, ranking, story, wonBy } from './words';
 
 export function renderResults({ pub, players, localSeats }: ResultsCtx<UCPub>): HTMLElement {
   const me = localSeats.length === 1 ? localSeats[0]! : -1;
   const name = (s: Seat): string => players[s]?.name ?? '?';
-  const rank = (s: Seat): number => 1 + pub.scores.filter((v) => v > pub.scores[s]!).length;
-  const order = players.map((p) => p.seat).sort((a, b) => rank(a) - rank(b) || a - b);
+  const order = ranking(pub.scores, pub.gone);
   const spyRounds = (s: Seat): number => pub.hist.filter((r) => r.spies.includes(s)).length;
   const sub = (s: Seat): string => [pub.gone[s] ? 'left early' : '', spyRounds(s) ? `spy ${spyRounds(s) === 1 ? 'once' : spyRounds(s) === 2 ? 'twice' : `${spyRounds(s)} times`}` : ''].filter(Boolean).join(', ');
   return h(
@@ -18,11 +17,11 @@ export function renderResults({ pub, players, localSeats }: ResultsCtx<UCPub>): 
     h(
       'ol',
       { class: `uc-table${players.length > 12 ? ' many' : ''}` },
-      ...order.map((s) =>
+      ...order.map(({ seat: s, place }) =>
         h(
           'li',
-          { class: `${rank(s) === 1 && pub.scores[s]! > 0 ? 'top ' : ''}${s === me ? 'me' : ''}`.trim() },
-          h('span', { class: 'uc-place-no', text: String(rank(s)) }),
+          { class: `${place === 1 && pub.scores[s]! > 0 ? 'top ' : ''}${s === me ? 'me' : ''}`.trim() },
+          h('span', { class: 'uc-place-no', text: place === null ? '–' : String(place) }),
           avatar(name(s), s, 'sm'),
           h('span', { class: 'uc-table-name' }, h('b', { text: name(s) }), sub(s) ? h('small', { text: sub(s) }) : null),
           h('strong', { text: String(pub.scores[s]) }),

@@ -1,3 +1,4 @@
+import { ranking } from '../src/games/undercover/words';
 import { describe, expect, it } from 'vitest';
 import { needed, shortList, tally } from '../src/games/_secret/count';
 import game from '../src/games/undercover';
@@ -500,4 +501,16 @@ describe('undercover full matches (MatchRunner, manual mode)', () => {
       r.stop();
     });
   }
+});
+
+describe('undercover: the final table', () => {
+  it('gives places only to players who are still here, and lists leavers last', () => {
+    expect(ranking([0, 2, 5, 1], [false, true, true, false])).toEqual([
+      { seat: 3, place: 1 },
+      { seat: 0, place: 2 },
+      { seat: 2, place: null },
+      { seat: 1, place: null },
+    ]);
+    expect(ranking([1, 3, 3], [false, false, false]).map((r) => r.place)).toEqual([1, 1, 3]);
+  });
 });

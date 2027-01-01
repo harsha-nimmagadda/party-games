@@ -5,7 +5,7 @@ import type { PlayerInfo, Seat } from '../types';
 import type { RoundResult, UCPub } from './engine';
 import { FlapLine } from './flaps';
 import { play } from './sounds';
-import { headline, placeName, plural, reason, story } from './words';
+import { headline, placeName, plural, ranking, reason, story } from './words';
 
 const SPIN = 9;
 
@@ -58,17 +58,17 @@ export class RoundShow {
 
 /** Points of this round and the total so far, best total first; equal totals share a place. */
 function pointsList(r: RoundResult, pub: UCPub, players: PlayerInfo[], me: Seat | null): HTMLElement {
-  const order = players.map((p) => p.seat).sort((a, b) => pub.scores[b]! - pub.scores[a]! || a - b);
+  const order = ranking(pub.scores, pub.gone);
   return h(
     'ol',
     { class: 'uc-points' },
-    ...order.map((s) => {
+    ...order.map(({ seat: s, place }) => {
       const d = r.delta[s]!;
       const p = players[s]!;
       return h(
         'li',
         { class: `${s === me ? 'me ' : ''}${pub.gone[s] ? 'gone' : ''}`.trim() },
-        h('span', { class: 'uc-place-no', text: String(1 + pub.scores.filter((v) => v > pub.scores[s]!).length) }),
+        h('span', { class: 'uc-place-no', text: place === null ? '–' : String(place) }),
         avatar(p.name, s, 'sm'),
         h('b', { text: p.name + (pub.gone[s] ? ' (left)' : '') }),
         d ? h('i', { class: 'uc-plus', text: `+${d}`, attrs: { 'aria-label': `${plural(d, 'point')} this round` } }) : null,
