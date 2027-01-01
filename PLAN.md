@@ -28,6 +28,9 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Undercover (Night Departures) rules changed with its polish: 3 rounds by default and a clock that fits the table; an
   accusation needs more than two thirds yes; non-voters are left out if half voted; a secret last vote when the clock runs out;
   whoever is asked asks next; under 3 players the match ends. Players who left have no place in the tables.
+- Fill the Blank (The Daily Blank) rules changed with its polish: first to 5 by default; a lone headline wins at once; if the
+  judge is idle or gone the others vote (not for their own); after two missed rounds a player is not waited for, after four they
+  are out; strong words are blocked while 18+ is off, slurs always; the written cutting works once per match.
 - Online rooms (all games): PeerJS can report one connection as open twice, which gave a guest two seats that copied each
   other. `net/peer.ts` now keeps one link per guest (`tests/peer.test.ts`).
 - One Clue gained pass & play and 16 players with its polish.
@@ -50,7 +53,7 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Order: ~~shared shell~~, ~~Clue Grid~~ (Low Tide, done), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done),
   ~~Sketch Rush~~ (Studio Rush, done),
   ~~Doodle Telephone~~ (Tin Can Line, done), ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), ~~On Your Head~~ (Sweatband, done),
-  ~~Punchline Duel~~ (Open Mic, done), Big Fat Fib, Fill the Blank, ~~Undercover~~ (Night Departures, done),
+  ~~Punchline Duel~~ (Open Mic, done), Big Fat Fib, ~~Fill the Blank~~ (The Daily Blank, done), ~~Undercover~~ (Night Departures, done),
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
   `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other
