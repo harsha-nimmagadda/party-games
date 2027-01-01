@@ -25,6 +25,11 @@ games in `../notebook games`. Work through it in this order: shared shell first,
   (builds `_reveal`). Big Fat Fib waits for `_reveal`.
 - 2027-01-01: fourth parallel round, asked for by the user: Big Fat Fib (reuses `_reveal`), Fill the Blank, Undercover (builds
   `_secret`). Blend In and Werewolf wait for `_secret`.
+- Undercover (Night Departures) rules changed with its polish: 3 rounds by default and a clock that fits the table; an
+  accusation needs more than two thirds yes; non-voters are left out if half voted; a secret last vote when the clock runs out;
+  whoever is asked asks next; under 3 players the match ends. Players who left have no place in the tables.
+- Online rooms (all games): PeerJS can report one connection as open twice, which gave a guest two seats that copied each
+  other. `net/peer.ts` now keeps one link per guest (`tests/peer.test.ts`).
 - One Clue gained pass & play and 16 players with its polish.
 - Forbidden Words (Red Tape) rules changed with its polish: one buzz per card, a dead buzzer for 1.5 s on a new card, a buzz only
   takes back a point made this turn, the describer starts the clock, absent describers are replaced, tie-break rounds.
@@ -45,7 +50,7 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Order: ~~shared shell~~, ~~Clue Grid~~ (Low Tide, done), ~~Mind Dial~~ (Frequency, done), ~~One Clue~~ (Firefly Jar, done),
   ~~Sketch Rush~~ (Studio Rush, done),
   ~~Doodle Telephone~~ (Tin Can Line, done), ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), ~~On Your Head~~ (Sweatband, done),
-  ~~Punchline Duel~~ (Open Mic, done), Big Fat Fib, Fill the Blank, Undercover,
+  ~~Punchline Duel~~ (Open Mic, done), Big Fat Fib, Fill the Blank, ~~Undercover~~ (Night Departures, done),
   Blend In, Werewolf.
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
   `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other
