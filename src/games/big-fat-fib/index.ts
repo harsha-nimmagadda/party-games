@@ -2,26 +2,40 @@ import { h } from '../../ui/dom';
 import { adultToggle, segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, engine, parseSettings, type BFAction, type BFPriv, type BFPub, type BFSettings, type BFState } from './engine';
+import { guide } from './guide';
+import { renderHero } from './hero';
+import { renderResults } from './results';
+import '@fontsource/abril-fatface/400.css';
+import '@fontsource/lora/500.css';
+import '@fontsource/lora/700.css';
+import './theme.css';
 import { createUI } from './ui';
 
-/** Home-card icon: a grinning speech bubble with a crossed-fingers sparkle. */
+/** Home-card icon: a label with a big stamp under a glass dome. */
 const icon = `
-  <path d="M14 22 q0 -10 10 -10 h52 q10 0 10 10 v34 q0 10 -10 10 h-30 l-16 16 v-16 h-6 q-10 0 -10 -10z" fill="#ffd23f" stroke="#1b1035" stroke-width="4" stroke-linejoin="round"/>
-  <circle cx="36" cy="34" r="5" fill="#1b1035"/>
-  <path d="M58 30 l10 4 l-10 4" fill="none" stroke="#1b1035" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M30 48 q20 14 40 0" fill="#ff4fa3" stroke="#1b1035" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M80 70 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 l10 -4z" fill="#2de2e6" stroke="#1b1035" stroke-width="3" stroke-linejoin="round"/>`;
+  <rect x="6" y="6" width="88" height="88" rx="14" fill="#1a524f" stroke="#1b1035" stroke-width="4"/>
+  <path d="M24 8v84M42 8v84M60 8v84M78 8v84" stroke="#123c3a" stroke-width="3"/>
+  <path d="M22 78V44a28 28 0 0 1 56 0v34z" fill="#e8f6f1" opacity=".35"/>
+  <path d="M22 78V44a28 28 0 0 1 56 0v34z" fill="none" stroke="#e8f6f1" stroke-width="3.5"/>
+  <circle cx="50" cy="14" r="5" fill="#e6bf66" stroke="#1b1035" stroke-width="3"/>
+  <path d="M31 44c1-8 6-14 12-16" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <rect x="14" y="76" width="72" height="12" rx="3" fill="#a0602e" stroke="#1b1035" stroke-width="3.5"/>
+  <g transform="rotate(-9 50 58)"><rect x="25" y="43" width="50" height="29" rx="4" fill="#f6ecd2" stroke="#1b1035" stroke-width="3.5"/><rect x="29" y="47" width="42" height="21" rx="3" fill="none" stroke="#b3261e" stroke-width="3"/><path d="M36 64V51h8M36 57h6M49 51v13M55 51v13M55 51h4c5 0 5 6 0 6h-4 5c6 0 6 7 0 7h-5" fill="none" stroke="#b3261e" stroke-width="3.4"/></g>`;
 
 const game: GameDef<BFState, BFAction, BFPub, BFPriv, BFSettings> = {
   id: 'big-fat-fib',
   name: 'Big Fat Fib',
-  blurb: 'Weird true facts with a blank. Fill it with a lie good enough to fool your friends.',
+  blurb: 'Strange true facts with a blank. Fill it with a fib good enough to fool your friends.',
   rules: [
-    'Each round shows a strange but TRUE fact with a missing word.',
-    'Secretly write a believable fake answer. Stuck? Tap "Lie for me".',
-    'Everyone sees all the answers (the truth hidden among the lies) and picks the one they think is real.',
-    'Find the truth: +1000 (doubled in the final round). Every player fooled by your lie: +500.',
-    'Watch the reveal lie by lie, and tap 👍 on the funniest fibs.',
+    'Every round shows a strange but true fact with a blank. Secretly write a fib that fits (up to 40 characters). What you have typed when the time is up is handed in for you.',
+    'Then all labels go on show: every fib and the true answer, in no special order and all in capitals. Pick the one you believe. You can never pick your own.',
+    'The curator stamps the labels TRUE or FIB. Only then you see who wrote what.',
+    'Finding the truth: 1000 points. Your fib: 500 points for every player who believes it.',
+    'Stuck? "Borrow a fib" hands in a ready-made one. It earns half: 250 points per player. The same happens if you send nothing.',
+    'Two players with the same fib share one label, and both get the points for it.',
+    'The last round counts double, for the truth and for fibs.',
+    'The best fib of the night is the home-made one that fooled the most players. Likes settle a tie.',
+    'If only one player is left, the museum closes early.',
   ],
   minPlayers: 3,
   maxPlayers: 12,
@@ -29,17 +43,20 @@ const game: GameDef<BFState, BFAction, BFPub, BFPriv, BFSettings> = {
   hiddenInfo: true,
   order: 90,
   icon,
+  renderHero,
+  renderHelp: () => guide(() => {}),
+  renderResults,
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.rounds} rounds · ${s.write}s to lie · ${s.pick}s to pick${s.adult ? ' · 18+' : ''}`,
+    summary: (s) => `${s.rounds} rounds · ${s.write}\u00a0s to write · ${s.pick}\u00a0s to pick${s.adult ? ' · 18+' : ''}`,
     form(get, set, disabled) {
       return h(
         'div',
         { class: 'settings-form' },
         segmented<number>('Rounds', [5, 7, 10].map((r) => ({ value: r, text: String(r) })), () => get().rounds, (v) => set({ ...get(), rounds: v as BFSettings['rounds'] }), { disabled }),
-        segmented<number>('Time to write', [45, 60, 90].map((r) => ({ value: r, text: `${r}s` })), () => get().write, (v) => set({ ...get(), write: v as BFSettings['write'] }), { disabled }),
-        segmented<number>('Time to pick', [20, 30].map((r) => ({ value: r, text: `${r}s` })), () => get().pick, (v) => set({ ...get(), pick: v as BFSettings['pick'] }), { disabled }),
+        segmented<number>('Time to write', [45, 60, 90].map((r) => ({ value: r, text: `${r} s` })), () => get().write, (v) => set({ ...get(), write: v as BFSettings['write'] }), { disabled }),
+        segmented<number>('Time to pick', [20, 30].map((r) => ({ value: r, text: `${r} s` })), () => get().pick, (v) => set({ ...get(), pick: v as BFSettings['pick'] }), { disabled }),
         adultToggle(() => get().adult, (v) => set({ ...get(), adult: v }), disabled),
       );
     },
