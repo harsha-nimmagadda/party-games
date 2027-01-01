@@ -23,6 +23,8 @@ games in `../notebook games`. Work through it in this order: shared shell first,
   Telephone waits for `_ink`, so it comes in the round after.
 - 2027-01-01: third parallel round, asked for by the user: Doodle Telephone (reuses `_ink`), On Your Head, Punchline Duel
   (builds `_reveal`). Big Fat Fib waits for `_reveal`.
+- 2027-01-01: fourth parallel round, asked for by the user: Big Fat Fib (reuses `_reveal`), Fill the Blank, Undercover (builds
+  `_secret`). Blend In and Werewolf wait for `_secret`.
 - One Clue gained pass & play and 16 players with its polish.
 - Forbidden Words (Red Tape) rules changed with its polish: one buzz per card, a dead buzzer for 1.5 s on a new card, a buzz only
   takes back a point made this turn, the describer starts the clock, absent describers are replaced, tie-break rounds.

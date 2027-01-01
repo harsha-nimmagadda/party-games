@@ -17,6 +17,8 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@fontsource/abril-fatface": "^6.0.0",
+    "@fontsource/alfa-slab-one": "^6.0.3",
     "@fontsource/anton": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/bowlby-one": "^6.0.0",
@@ -28,13 +30,17 @@
     "@fontsource/im-fell-english-sc": "^5.3.1",
     "@fontsource/josefin-sans": "^5.3.1",
     "@fontsource/limelight": "^5.3.1",
+    "@fontsource/lora": "^6.0.3",
     "@fontsource/nunito": "^5.3.1",
     "@fontsource/nunito-sans": "^5.3.1",
     "@fontsource/outfit": "^6.0.1",
+    "@fontsource/overpass": "^6.0.2",
     "@fontsource/righteous": "^5.3.1",
     "@fontsource/short-stack": "^6.0.0",
+    "@fontsource/staatliches": "^6.0.2",
     "@fontsource/tilt-neon": "^6.0.2",
     "@fontsource/work-sans": "^6.0.2",
+    "@fontsource/zilla-slab": "^6.0.0",
     "nostr-tools": "2.26.1",
     "peerjs": "1.5.5"
   }
