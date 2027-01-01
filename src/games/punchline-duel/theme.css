@@ -256,6 +256,7 @@ html[data-game="punchline-duel"] .pd-crowd { margin: 8px 0 0; text-align: center
 /* ---- start screen ---- */
 html[data-game="punchline-duel"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 12px; }
 html[data-game="punchline-duel"] .gamepage-blurb { text-align: center; font-weight: 500; text-wrap: balance; }
+html[data-game="punchline-duel"] :is(.pd-scores, .pd-chart) .avatar { box-shadow: 0 0 0 1.5px rgba(36, 13, 9, .55); }
 html[data-game="punchline-duel"] .pd-hero-art { position: relative; height: 290px; overflow: hidden; border-radius: 12px; border: 2px solid #6d3529; background: radial-gradient(ellipse at 50% 35%, transparent 30%, rgba(20, 6, 4, .55)), var(--pd-brick); display: flex; flex-direction: column; align-items: center; }
 html[data-game="punchline-duel"] .pd-hero-art > .pd-cone { top: 0; bottom: 0; width: 50%; }
 html[data-game="punchline-duel"] .pd-hero-art > .pd-cone.l { left: 1%; }
@@ -303,7 +304,7 @@ html[data-game="punchline-duel"] .pd-poster .pd-scores { gap: 5px; }
 
 @media (min-width: 700px) {
   html[data-game="punchline-duel"] .pd .pk-prompt-wrap { width: 100%; }
-  html[data-game="punchline-duel"] .pd-picks, html[data-game="punchline-duel"] .pd .pd-scores { grid-template-columns: 1fr 1fr; }
+  html[data-game="punchline-duel"] .pd-picks { grid-template-columns: 1fr 1fr; }
   html[data-game="punchline-duel"] .pd .pd-scores { width: 100%; max-width: 620px; margin: 0 auto; }
   html[data-game="punchline-duel"] .pd .pd-chart { width: 100%; max-width: 820px; margin: 0 auto; }
 }
@@ -326,7 +327,9 @@ html[data-game="punchline-duel"] .pd-poster .pd-scores { gap: 5px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   html[data-game="punchline-duel"] .mbar { border: 0; }
-  html[data-game="punchline-duel"] .match .icon-btn { width: 44px; height: 40px; }
+  html[data-game="punchline-duel"] .match .icon-btn { width: 44px; height: 44px; }
+  html[data-game="punchline-duel"] .pd .pd-scores { gap: 4px; }
+  html[data-game="punchline-duel"] .pd .pd-scores > li { min-height: 0; padding-top: 3px; padding-bottom: 3px; }
   html[data-game="punchline-duel"] .pd { max-width: 1060px; gap: 4px 12px; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); padding-bottom: 8px; }
   html[data-game="punchline-duel"] .pd .pk-prompt-wrap { display: flex; flex-direction: column; justify-content: center; }
   html[data-game="punchline-duel"] .pd .pk-cd { min-width: 64px; }
@@ -350,7 +353,9 @@ html[data-game="punchline-duel"] .pd-poster .pd-scores { gap: 5px; }
   html[data-game="punchline-duel"] .pd-sheet .pd-entry-row { flex: none; flex-direction: column; }
   html[data-game="punchline-duel"] .pd-sheet .pd-entry-row .ghost { display: none; }
   html[data-game="punchline-duel"] .pd-sheet .pd-input { min-height: 56px; padding: 6px 40px 6px 10px; font-size: 1.05rem; }
-  html[data-game="punchline-duel"] .pd-hero-art { height: 250px; }
+  html[data-game="punchline-duel"] .pd-hero-art { height: 220px; }
+  html[data-game="punchline-duel"] .pd-hero-sign b { display: inline-block; font-size: 3.2rem; margin: 0 6px; }
+  html[data-game="punchline-duel"] .pd-hero-sign small { display: table; margin: 4px auto 0; }
   html[data-game="punchline-duel"] .pd-poster { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
   html[data-game="punchline-duel"] .modal.results { width: min(700px, 100%); }
   html[data-game="punchline-duel"] .results .modal-head { padding: 6px 14px 2px; }
