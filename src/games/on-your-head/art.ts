@@ -42,7 +42,7 @@ export const deckTag = (deck: Deck | null): HTMLElement => h('span', { class: 'o
 /** Got it = a tick in a circle. Pass = a cross in a square. Time up = a clock. Shape and sign differ, not only colour. */
 const MARKS = {
   got: '<circle cx="16" cy="16" r="15" fill="var(--oyh-got)"/><path d="M9 16.500l5 5L23.5 11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
-  pass: '<rect x="2" y="2" width="28" height="28" rx="4" fill="var(--oyh-pass)"/><path d="M10 10l12 12M22 10L10 22" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>',
+  pass: '<rect x="2" y="2" width="28" height="28" rx="4" fill="var(--oyh-pass)"/><path d="M10 10l12 12M22 10L10 22" fill="none" stroke="var(--oyh-navy)" stroke-width="4" stroke-linecap="round"/>',
   time: '<circle cx="16" cy="16" r="13.5" fill="#fffaf0" stroke="#14205a" stroke-width="3"/><path d="M16 9v7.500l5 3" fill="none" stroke="#14205a" stroke-width="3" stroke-linecap="round"/>',
 };
 export const mark = (k: keyof typeof MARKS): HTMLElement => svg(MARKS[k], '0 0 32 32', `oyh-mark ${k}`);

@@ -7,7 +7,7 @@ html[data-game="on-your-head"] {
   --font: 'Outfit', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Bowlby One', 'Arial Black', 'Outfit', sans-serif;
   --radius: 14px; --shadow: none;
-  --oyh-navy: #14205a; --oyh-orange: #ff7a45; --oyh-towel: #fffaf0; --oyh-got: #17784a; --oyh-pass: #c42a2a;
+  --oyh-navy: #14205a; --oyh-orange: #ff7a45; --oyh-towel: #fffaf0; --oyh-got: #17784a; --oyh-pass: #f3b61f; --oyh-alarm: #b32121;
   color-scheme: light; background: #fbf5e6;
 }
 html[data-game="on-your-head"] body { background: #fbf5e6; font-weight: 500; line-height: 1.35; color: var(--text); }
@@ -175,7 +175,7 @@ html[data-game="on-your-head"] .pk-phase { background: #ffc62e; color: var(--tex
 html[data-game="on-your-head"] .pk-cd-text { display: none; }
 html[data-game="on-your-head"] .pk-cd-bar { height: 12px; border: 2px solid var(--oyh-navy); background: #fff; }
 html[data-game="on-your-head"] .pk-cd-fill { background: var(--oyh-orange); border-radius: 0; }
-html[data-game="on-your-head"] .pk-cd.low .pk-cd-fill { background: var(--oyh-pass); }
+html[data-game="on-your-head"] .pk-cd.low .pk-cd-fill { background: var(--oyh-alarm); }
 html[data-game="on-your-head"] .pk-note { color: var(--text); }
 html[data-game="on-your-head"] .pk-body { scrollbar-width: thin; scrollbar-color: #14205a transparent; }
 html[data-game="on-your-head"] .pk-body > * { flex: none; }
@@ -204,7 +204,7 @@ html[data-game="on-your-head"] .oyh-tallies .oyh-mark.pass { margin-left: 12px; 
 html[data-game="on-your-head"] .oyh-card { position: relative; flex: 1 1 auto !important; min-height: 150px; display: flex; flex-direction: column; gap: 4px; padding: 28px 12px 28px; border: 4px solid var(--oyh-navy); border-radius: 16px; overflow: hidden; background: var(--deck); color: var(--ink); }
 html[data-game="on-your-head"] .oyh-card-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 html[data-game="on-your-head"] .oyh-clock { min-width: 62px; padding: 4px 12px; border-radius: 10px; background: var(--oyh-navy); color: var(--oyh-towel); box-shadow: 0 0 0 2px var(--oyh-towel); font-family: var(--font-display); font-size: 1.35rem; line-height: 1.35; text-align: center; font-variant-numeric: tabular-nums; }
-html[data-game="on-your-head"] .low .oyh-clock { background: var(--oyh-towel); color: var(--oyh-pass); box-shadow: 0 0 0 3px var(--oyh-pass); }
+html[data-game="on-your-head"] .low .oyh-clock { background: var(--oyh-towel); color: var(--oyh-alarm); box-shadow: 0 0 0 3px var(--oyh-alarm); }
 html[data-game="on-your-head"] .oyh-fit { flex: 1; min-height: 0; min-width: 0; width: 100%; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
 html[data-game="on-your-head"] .oyh-fit-in { display: block; width: 100%; flex: none; font-family: var(--font-display); line-height: 1.06; text-transform: uppercase; }
 html[data-game="on-your-head"] .oyh-fit-in > span { white-space: nowrap; }
@@ -231,7 +231,7 @@ html[data-game="on-your-head"] .oyh-zone:active { background: rgba(255, 255, 255
 html[data-game="on-your-head"] .oyh-zone:focus-visible { outline: 4px solid var(--oyh-towel); outline-offset: -6px; }
 html[data-game="on-your-head"] .oyh-zone-label { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; min-width: min(150px, 42vw); padding: 6px 16px 6px 10px; border: 3px solid var(--oyh-towel); font-family: var(--font-display); font-size: 1.2rem; white-space: nowrap; }
 html[data-game="on-your-head"] .oyh-zone-label b { font-weight: 400; }
-html[data-game="on-your-head"] .oyh-zone.pass .oyh-zone-label { background: var(--oyh-pass); border-radius: 6px; }
+html[data-game="on-your-head"] .oyh-zone.pass .oyh-zone-label { background: var(--oyh-pass); color: var(--oyh-navy); border-radius: 6px; }
 html[data-game="on-your-head"] .oyh-zone.got .oyh-zone-label { background: var(--oyh-got); border-radius: 27px; }
 html[data-game="on-your-head"] .oyh-hint { position: absolute; z-index: 3; pointer-events: none; left: 12px; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; padding: 4px 12px; border-radius: 8px; background: var(--oyh-navy); color: var(--oyh-towel); font-weight: 700; text-align: center; }
 html[data-game="on-your-head"] .oyh-hint:empty { display: none; }
@@ -256,7 +256,7 @@ html[data-game="on-your-head"] .oyh-react { position: absolute; inset: 0; z-inde
 html[data-game="on-your-head"] .oyh-react b { font-weight: 400; }
 html[data-game="on-your-head"] .oyh-react .oyh-mark { width: min(34vmin, 190px); height: min(34vmin, 190px); }
 html[data-game="on-your-head"] .oyh-react.got { background: var(--oyh-got); animation: on-your-head-off-r .6s cubic-bezier(.6, 0, .9, .5) forwards; }
-html[data-game="on-your-head"] .oyh-react.pass { background: var(--oyh-pass); animation: on-your-head-off-l .6s cubic-bezier(.6, 0, .9, .5) forwards; }
+html[data-game="on-your-head"] .oyh-react.pass { background: var(--oyh-pass); color: var(--oyh-navy); animation: on-your-head-off-l .6s cubic-bezier(.6, 0, .9, .5) forwards; }
 @keyframes on-your-head-off-r { 0%, 45% { transform: none; } 100% { transform: translateX(118%) rotate(9deg); } }
 @keyframes on-your-head-off-l { 0%, 45% { transform: none; } 100% { transform: translateX(-118%) rotate(-9deg); } }
 
@@ -366,3 +366,5 @@ html[data-game="on-your-head"] .oyh-player-cards > .oyh-line { padding: 0 12px 1
   html[data-game="on-your-head"] .oyh-react { animation: none !important; }
 }
 html[data-game="on-your-head"] .oyh-deck[data-deck="mix"] { background: linear-gradient(90deg, #ff7a45 0 20%, #ffc62e 20% 40%, #cbe63c 40% 60%, #3ed3c6 60% 80%, #86cbf5 80%); }
+/* Online the chat button joins the bar: the name steps down instead of being cut off. */
+@media (max-width: 400px) and (orientation: portrait) { html[data-game="on-your-head"] .match .mbar:has(.mbar-btns .icon-btn:nth-last-of-type(3):not([hidden])) .mbar-title h2 { font-size: 1.05rem; } }
