@@ -1,321 +1,515 @@
 /**
- * Fill the Blank UI (party kit). Phases:
- *  - submit: players see the prompt and their hand (tap cards, or write on a blank card); the judge watches who is in;
- *  - judge: anonymous shuffled submissions, the judge taps one and crowns it;
- *  - result / over: the winning card is revealed with its author, everyone's cards get their names, scores update.
- * The only persistent widgets are the blank-card text boxes (typing survives updates: the hand view is only rebuilt
- * when the hand or the round changes).
+ * Fill the Blank UI. Screens, each built once per round and then patched (so scroll, typing and motion survive updates):
+ *  - desk: tomorrow's headline with my cuttings in it, always in view, above the swipeable pile of cuttings;
+ *  - newsroom: judge, spectators and everybody who has sent: who is still choosing;
+ *  - reading: one front page at full size, the same for everybody, turned by the judge; or, when the others decide, by me;
+ *  - printed: the presses roll, the winning page spins in, then its author and what the others sent.
  */
-import { avatar, bigButton, burstConfetti, injectStyle, note, PartyScreen, scoreboard } from '../../party/kit';
+import { avatar, PartyScreen } from '../../party/kit';
 import { confirmDialog } from '../../ui/dialog';
-import { h } from '../../ui/dom';
+import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
+import { mark } from './art';
+import { Editor } from './editor';
+import { judgeAfter, type FBAction, type FBPriv, type FBPub, type FBSettings, type FBView, type Played } from './engine';
+import { Hand, sameCut, type Cut } from './hand';
+import { tooStrong } from './language';
+import { cardText, frontPage } from './page';
+import { blanksOf } from './prompts';
+import { play } from './sounds';
 import { ANSWERS } from './answers';
-import { TEXT_MAX, type FBAction, type FBPriv, type FBPub, type FBSettings, type FBView, type Played } from './engine';
-import { blanksOf, PROMPTS } from './prompts';
 
-const CSS = `
-.fb .fb-prompt { background: #150827; color: #fff; border: 3px solid var(--accent); border-radius: 20px; padding: 16px 16px 14px; box-shadow: 0 6px 0 rgba(0,0,0,.35); animation: fb-pop .35s ease-out; }
-.fb .fb-prompt-label { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 900; color: var(--accent); margin-bottom: 6px; }
-.fb .fb-prompt-text { font-family: var(--font-display); font-size: clamp(1.15rem, 5.2vw, 1.7rem); font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
-.fb .fb-blank { display: inline-block; min-width: 3.2em; border-bottom: 3px dashed var(--accent); color: var(--accent); }
-.fb .fb-blank.filled { border-bottom: 3px solid var(--cyan); color: var(--cyan); padding: 0 .15em; animation: fb-pop .25s ease-out; }
-.fb .fb-prompt-sub { color: var(--dim); font-weight: 700; margin-top: 8px; font-size: .9rem; }
-.fb .fb-hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
-.fb .fb-card { position: relative; display: flex; align-items: center; justify-content: flex-start; text-align: left; min-height: 74px; padding: 12px 12px; border-radius: 14px; border: 3px solid transparent; background: #fffaf0; color: #1b1035; font: inherit; font-weight: 800; font-size: 1rem; line-height: 1.2; box-shadow: 0 4px 0 #b9a98c; cursor: pointer; overflow-wrap: anywhere; transition: transform .12s; animation: fb-deal .35s ease-out backwards; animation-delay: var(--d, 0ms); }
-.fb .fb-card:active { transform: translateY(2px); }
-.fb .fb-card.on { transform: translateY(-4px); border-color: var(--cyan); box-shadow: 0 8px 0 #7fb7b9, 0 0 0 3px rgba(45,226,230,.35); }
-.fb .fb-card.static { cursor: default; }
-.fb .fb-card .fb-n { position: absolute; top: -9px; right: -7px; width: 26px; height: 26px; border-radius: 50%; background: var(--cyan); color: #06222a; font-weight: 900; display: grid; place-items: center; font-size: .9rem; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
-.fb .fb-card.blank { background: repeating-linear-gradient(135deg, #fff6d6, #fff6d6 10px, #fff0bd 10px, #fff0bd 20px); flex-direction: column; align-items: stretch; gap: 6px; }
-.fb .fb-card.blank .fb-tag { font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; font-weight: 900; color: #8a5a00; }
-.fb .fb-blank-input { width: 100%; box-sizing: border-box; border: 0; border-bottom: 2px solid #1b1035; background: transparent; color: #1b1035; font: inherit; font-weight: 800; font-size: 1rem; padding: 4px 0; min-height: 34px; }
-.fb .fb-blank-input:focus { outline: none; border-bottom-color: #d4351c; }
-.fb .fb-subs { display: flex; flex-direction: column; gap: 12px; }
-.fb .fb-sub { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 12px 14px; border-radius: 16px; border: 3px solid transparent; background: #fffaf0; color: #1b1035; font: inherit; text-align: left; box-shadow: 0 4px 0 #b9a98c; animation: fb-deal .4s ease-out backwards; animation-delay: var(--d, 0ms); }
-button.fb-sub { cursor: pointer; }
-.fb .fb-sub.on { border-color: var(--cyan); transform: translateY(-3px); box-shadow: 0 8px 0 #7fb7b9; }
-.fb .fb-sub.win { border-color: var(--accent); background: #fff3b8; box-shadow: 0 0 0 4px rgba(255,210,63,.5), 0 6px 0 #c79a00; animation: fb-win .8s ease-out backwards; animation-delay: var(--d, 0ms); }
-.fb .fb-sub-line { font-weight: 800; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
-.fb .fb-sub-line .fb-i { display: inline-block; width: 1.4em; color: #8a5a00; font-weight: 900; }
-.fb .fb-sub-by { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .85rem; color: #4b3a78; animation: fb-pop .35s ease-out backwards; animation-delay: calc(var(--d, 0ms) + 250ms); }
-.fb .fb-who { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-.fb .fb-chip { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border-soft); font-weight: 700; font-size: .9rem; }
-.fb .fb-chip.done { border-color: var(--good); }
-.fb .fb-chip.judge { border-color: var(--accent); }
-.fb .fb-banner { text-align: center; padding: 12px; border-radius: 18px; background: var(--panel); border: 2px solid var(--accent); animation: fb-pop .45s ease-out; }
-.fb .fb-banner b { font-family: var(--font-display); font-size: 1.35rem; display: block; color: var(--accent); }
-.fb .fb-banner .av { display: inline-block; }
-.fb .fb-links { display: flex; gap: 8px; }
-.fb .fb-links .btn { flex: 1; }
-@keyframes fb-pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes fb-deal { from { transform: translateY(14px) rotate(-3deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes fb-win { 0% { transform: scale(.94); } 55% { transform: scale(1.04); } 100% { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .fb * { animation: none !important; } }
-`;
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** How long the presses roll before the winner is named and "Next" opens. */
+const PRESS_MS = 2900;
 
-type Sel = { k: 'h'; id: number } | { k: 'b'; slot: number };
-
-const cardText = (c: Played): string => (typeof c === 'number' ? (ANSWERS[c] ?? '?') : c);
-
-/** Prompt text with the blanks replaced by answers (null = still empty). */
-function promptEl(prompt: number, fills: (string | null)[], label: string, sub?: string): HTMLElement {
-  const parts = (PROMPTS[prompt] ?? '').split('___');
-  const kids: (Node | string)[] = [];
-  parts.forEach((t, i) => {
-    kids.push(t);
-    if (i < parts.length - 1) {
-      const f = fills[i] ?? null;
-      kids.push(h('span', { class: `fb-blank${f ? ' filled' : ''}`, text: f ?? '     ' }));
-    }
-  });
-  return h('div', { class: 'fb-prompt' }, h('div', { class: 'fb-prompt-label', text: label }), h('div', { class: 'fb-prompt-text' }, ...kids), sub ? h('div', { class: 'fb-prompt-sub', text: sub }) : null);
+function btn(text: string, cls: string, onClick: () => void, icon?: 'left' | 'right' | 'swap' | 'check'): HTMLButtonElement {
+  return h('button', { class: `btn ${cls}`, attrs: { type: 'button' }, on: { click: onClick } }, icon ? mark(icon) : null, h('span', { text }));
 }
 
 export function createUI(ctx: UICtx<FBAction, FBSettings>): GameUI<FBPub, FBPriv> {
-  injectStyle('fill-the-blank', CSS);
   const scr = new PartyScreen(ctx.mount, { className: 'fb' });
-  scr.countdown.onLow = () => ctx.sound('tick');
   const players = ctx.players;
   const name = (s: Seat) => players[s]?.name ?? '?';
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (ms: number, f: () => void) => {
+    const t = setTimeout(() => (timers.delete(t), f()), ms);
+    timers.add(t);
+  };
 
-  // Persistent blank-card inputs (typing survives updates).
-  const inputs = [0, 1].map((i) =>
-    h('input', { class: 'fb-blank-input', attrs: { type: 'text', maxlength: String(TEXT_MAX), placeholder: 'Write something funny…', autocomplete: 'off', spellcheck: 'true', 'aria-label': `Blank card ${i + 1}` } }),
-  );
-  const blankCards = inputs.map((inp, slot) => {
-    const card = h('div', { class: 'fb-card blank', on: { click: () => inp.focus() } }, h('span', { class: 'fb-tag', text: '✏️ Blank card' }), inp);
-    inp.addEventListener('input', () => {
-      const has = inp.value.trim().length > 0;
-      const at = sel.findIndex((x) => x.k === 'b' && x.slot === slot);
-      if (has && at < 0) toggle({ k: 'b', slot }, true);
-      else if (!has && at >= 0) sel.splice(at, 1);
-      syncSel();
+  let pub!: FBPub;
+  let priv: FBPriv | null = null;
+  let viewer: Seat | null = null;
+  let screen = '';
+  let roundSeen = 0;
+
+  /** Send an action once; the button opens again if nothing came of it (big rooms can lose a message). */
+  let busy = false;
+  function send(a: FBAction): void {
+    busy = true;
+    ctx.act(a);
+    later(1600, () => {
+      if (!busy) return;
+      busy = false;
+      render();
     });
-    return card;
-  });
-
-  let sel: Sel[] = [];
-  let need = 1;
-  let curPrompt = 0;
-  let playBtn: HTMLButtonElement | null = null;
-  let handEls: { id: number; el: HTMLElement }[] = [];
-  let handKey = '';
-  let pickIdx: number | null = null;
-  let lastPhaseKey = '';
-  let fxKey = '';
-  let last: { view: FBView; viewer: Seat | null; canAct: boolean } | null = null;
-
-  const selKey = (a: Sel) => (a.k === 'h' ? `h${a.id}` : `b${a.slot}`);
-
-  function toggle(c: Sel, forceOn = false): void {
-    const at = sel.findIndex((x) => selKey(x) === selKey(c));
-    if (at >= 0) {
-      if (forceOn) return;
-      sel.splice(at, 1);
-    } else {
-      if (sel.length >= need) {
-        if (need === 1) sel = [];
-        else sel.shift();
-      }
-      sel.push(c);
-    }
+    render();
   }
 
-  function selTexts(): (string | null)[] {
-    const out: (string | null)[] = [];
-    for (const c of sel) {
-      if (c.k === 'h') out.push(ANSWERS[c.id] ?? null);
-      else out.push(inputs[c.slot]!.value.trim() || null);
+  // ---- desk: choosing cuttings ------------------------------------------------------------------
+
+  let slots: (Cut | null)[] = [null];
+  let active = 0;
+  /** What is written on my written cuttings; kept until they are used. */
+  const drafts: string[] = ['', ''];
+  let sent: { round: number; texts: string[] } | null = null;
+
+  const textOf = (c: Cut | null): string | null => (!c ? null : 'id' in c ? (ANSWERS[c.id] ?? null) : tooStrong(drafts[c.own]!, ctx.settings.adult) ? null : drafts[c.own] || null);
+  const ready = (): boolean => slots.every((c) => textOf(c) !== null);
+
+  const editor = new Editor((text) => (editing !== null ? (drafts[editing] = text) : undefined));
+  let editing: number | null = null;
+  const hand = new Hand({ pick: (c, el) => choose(c, el), trade: () => void swapHand() });
+  scr.el.append(editor.el);
+
+  scr.countdown.onLow = (sec) => {
+    const mine = pub.phase === 'submit' ? onDesk() : viewer !== null && ((pub.phase === 'judge' && viewer === pub.judge) || (pub.phase === 'vote' && canVote()));
+    if (mine) play('tick');
+    // Time is up: a finished headline still goes out.
+    if (sec === 1 && onDesk() && !busy) {
+      if (editor.open) editor.commit();
+      if (ready()) submit();
+      else editor.close();
     }
-    return out;
+  };
+
+  const onDesk = (): boolean => pub.phase === 'submit' && viewer !== null && viewer !== pub.judge && !pub.submitted[viewer] && !pub.gone[viewer];
+
+  function choose(c: Cut, el: HTMLElement): void {
+    if (busy) return;
+    const at = slots.findIndex((x) => sameCut(x, c));
+    if ('own' in c) {
+      editing = c.own;
+      const slot = at >= 0 ? at : active;
+      editor.show(drafts[c.own]!, at >= 0, {
+        adult: ctx.settings.adult,
+        preview: (text) => ({ prompt: pub.prompt, fills: slots.map((x, i) => (i === slot ? text || null : textOf(x))) }),
+        paste: () => at < 0 && put(c, el, slot),
+        takeOut: () => remove(slot),
+      });
+      if (at >= 0) later(0, () => render());
+      return;
+    }
+    if (at >= 0) remove(at);
+    else put(c, el, active);
   }
 
-  function syncSel(): void {
-    for (const { id, el } of handEls) setOn(el, sel.findIndex((x) => x.k === 'h' && x.id === id));
-    blankCards.forEach((el, slot) => setOn(el, sel.findIndex((x) => x.k === 'b' && x.slot === slot)));
-    const ready = sel.length === need && selTexts().every(Boolean);
-    if (playBtn) {
-      playBtn.disabled = !ready;
-      const main = playBtn.querySelector('.big-main');
-      if (main) main.textContent = need === 1 ? 'Play this card' : sel.length === need ? 'Play these cards' : `Pick ${need - sel.length} more card${need - sel.length === 1 ? '' : 's'}`;
-    }
-    const pEl = scr.el.querySelector('.fb-prompt');
-    if (pEl && last?.view.pub.phase === 'submit') {
-      const fresh = promptEl(curPrompt, selTexts(), `${name(last.view.pub.judge)} is judging`, need === 2 ? 'Two blanks: the first card you pick fills the first blank.' : undefined);
-      pEl.replaceWith(fresh);
-    }
+  function remove(i: number): void {
+    slots[i] = null;
+    active = i;
+    play('lift');
+    drawDesk();
   }
 
-  function setOn(el: HTMLElement, order: number): void {
-    el.classList.toggle('on', order >= 0);
-    el.querySelector('.fb-n')?.remove();
-    if (order >= 0 && need === 2) el.append(h('span', { class: 'fb-n', text: String(order + 1) }));
+  function put(c: Cut, el: HTMLElement, slot: number): void {
+    slots[slot] = c;
+    const free = slots.findIndex((x) => x === null);
+    active = free >= 0 ? free : slot;
+    play('snip');
+    const from = el.getBoundingClientRect();
+    drawDesk();
+    const to = scr.el.querySelectorAll<HTMLElement>('.fb-desk .fb-slot')[slot];
+    if (!to || calm() || !el.animate || !from.width) return void play('paste');
+    // The cutting tears free and lands in the headline.
+    const fly = el.cloneNode(true) as HTMLElement;
+    fly.classList.add('fly');
+    fly.classList.remove('on');
+    fly.querySelector('.fb-n')?.remove();
+    Object.assign(fly.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    scr.el.append(fly);
+    const r = to.getBoundingClientRect();
+    const dx = r.left + r.width / 2 - from.left - from.width / 2;
+    const dy = r.top + r.height / 2 - from.top - from.height / 2;
+    to.animate([{ opacity: 0 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], { duration: 380 });
+    const a = fly.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translate(0, -14px) rotate(-7deg)', offset: 0.25 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(2deg) scale(.55)`, opacity: 1, offset: 0.92 },
+        { transform: `translate(${dx}px, ${dy}px) scale(.5)`, opacity: 0 },
+      ],
+      { duration: 380, easing: 'ease-in-out' },
+    );
+    a.onfinish = a.oncancel = () => fly.remove();
+    later(330, () => play('paste'));
   }
 
-  function whoChips(pub: FBPub): HTMLElement {
+  async function swapHand(): Promise<void> {
+    const yes = await confirmDialog({ title: 'Swap all seven cuttings?', text: 'You get seven new ones. This works once per match.', ok: 'Swap them', cancel: 'Keep mine' });
+    if (!yes || !onDesk()) return;
+    slots = slots.map((c) => (c && 'own' in c ? c : null));
+    active = Math.max(0, slots.indexOf(null));
+    play('turn');
+    send({ t: 'trade' });
+  }
+
+  function submit(): void {
+    if (busy || !ready()) return;
+    const cards: Played[] = slots.map((c) => ('id' in c! ? c.id : drafts[c!.own]!));
+    sent = { round: pub.round, texts: slots.map((c) => textOf(c)!) };
+    play('send');
+    send({ t: 'play', cards });
+  }
+
+  const deskNote = h('p', { class: 'fb-note' });
+
+  function drawDesk(): void {
+    if (!onDesk()) return;
+    const two = slots.length > 1;
+    scr.setPrompt(
+      frontPage(pub.prompt, slots.map(textOf), {
+        cls: 'fb-desk',
+        left: 'Tomorrow\u2019s front page',
+        right: `First to ${pub.target}`,
+        active: two ? active : null,
+        onBlank: two ? (i) => ((active = i), play('tick'), drawDesk()) : undefined,
+      }),
+    );
+    const ids = priv?.hand ?? [];
+    const left = priv?.left ?? 0;
+    hand.update({ ids, own: drafts.slice(0, left), usedUp: pub.blanks > 0 && left === 0, slots, canTrade: !pub.traded[viewer!] });
+    const need = slots.filter((c) => textOf(c) === null).length;
+    const go = btn(need === 0 ? (busy ? 'Sending\u2026' : 'Send this headline') : two ? (need === 2 ? 'Pick 2 cuttings' : `Now fill blank ${active + 1}`) : 'Pick a cutting', 'big primary', submit);
+    go.disabled = need > 0 || busy;
+    const flip = two && need === 0 ? btn('Swap', 'big fb-flip', () => ((slots = [slots[1]!, slots[0]!]), play('turn'), drawDesk()), 'swap') : null;
+    flip?.setAttribute('aria-label', 'Swap blank 1 and blank 2');
+    scr.setFooter(h('div', { class: 'fb-actions' }, flip, go));
+  }
+
+  // ---- newsroom ---------------------------------------------------------------------------------
+
+  function person(s: Seat, state: string, cls: string, icon?: 'check' | 'gavel' | 'pencil'): HTMLElement {
+    return h('li', { class: `fb-person ${cls}` }, avatar(name(s), s, 'sm'), h('span', { class: 'fb-person-name', text: s === viewer ? 'You' : name(s) }), icon ? mark(icon) : null, h('small', { text: state }));
+  }
+
+  function newsroom(): HTMLElement {
+    const here = players.map((p) => p.seat).filter((s) => !pub.gone[s] && s !== pub.judge);
+    const vote = pub.phase === 'vote';
+    const done = (s: Seat) => (vote ? !!pub.voted?.[s] : pub.submitted[s]!);
+    const rank = (s: Seat) => (done(s) ? 2 : pub.away[s] ? 1 : 0);
+    here.sort((a, b) => rank(a) - rank(b) || a - b);
     return h(
-      'div',
-      { class: 'fb-who' },
-      ...players
-        .filter((p) => !pub.gone[p.seat])
-        .map((p) => {
-          const isJ = p.seat === pub.judge;
-          return h('div', { class: `fb-chip${pub.submitted[p.seat] ? ' done' : ''}${isJ ? ' judge' : ''}` }, avatar(p.name, p.seat, 'sm'), h('span', { text: p.name }), isJ ? h('span', { text: '⚖️' }) : pub.submitted[p.seat] ? h('span', { text: '✓' }) : h('span', { text: '…' }));
-        }),
+      'ul',
+      { class: 'fb-room' },
+      pub.gone[pub.judge] ? null : person(pub.judge, 'judge', 'judge', 'gavel'),
+      ...here.map((s) => (done(s) ? person(s, vote ? 'voted' : 'sent', 'done', 'check') : pub.away[s] ? person(s, 'away', 'away') : person(s, vote ? 'reading' : 'choosing', 'busy', 'pencil'))),
     );
   }
 
-  /** The answer lines of one submission, as a white card body. */
-  function lines(cards: Played[]): HTMLElement[] {
-    return cards.map((c, i) => h('div', { class: 'fb-sub-line' }, cards.length > 1 ? h('span', { class: 'fb-i', text: `${i + 1}.` }) : null, cardText(c)));
+  function drawWaiting(): void {
+    const isJudge = viewer === pub.judge;
+    const mine = viewer !== null && pub.submitted[viewer];
+    const fills = mine ? (sent?.round === pub.round ? sent.texts : (priv?.mine ?? []).map((c) => (c >= 0 ? (ANSWERS[c] ?? null) : 'your own words'))) : [];
+    const key = `wait:${pub.round}:${fills.join('|')}`;
+    if (screen !== key) {
+      screen = key;
+      scr.setPrompt(frontPage(pub.prompt, fills, { cls: 'fb-desk', left: mine ? 'Sent to the printers' : 'Tomorrow\u2019s front page', right: `First to ${pub.target}` }));
+    }
+    const todo = players.filter((p) => !pub.gone[p.seat] && p.seat !== pub.judge && !pub.submitted[p.seat] && !pub.away[p.seat]).length;
+    const line = pub.gone[pub.judge]
+      ? 'The judge left. When all headlines are in, you choose the winner together.'
+      : isJudge
+        ? 'You are the judge. You will read all headlines out and print the funniest one.'
+        : mine
+          ? 'Your headline is in. Nobody can see that it is yours.'
+          : viewer === null
+            ? 'You are watching this match.'
+            : '';
+    scr.setBody(line ? h('p', { class: 'fb-note strong', text: line }) : null, h('p', { class: 'fb-note', text: todo ? `${plural(todo, 'player')} still choosing` : 'Waiting for the last headlines' }), newsroom());
+    scr.setFooter();
   }
 
-  function render(view: FBView, viewer: Seat | null, canAct: boolean): void {
-    const { pub, priv } = view;
-    const phaseKey = `${pub.round}:${pub.phase}`;
-    if (phaseKey !== lastPhaseKey) {
-      lastPhaseKey = phaseKey;
-      pickIdx = null;
-    }
-    curPrompt = pub.prompt;
-    need = blanksOf(pub.prompt);
-    const judgeName = name(pub.judge);
-    const amJudge = viewer === pub.judge;
-    scr.setHeader(`Round ${pub.round} · first to ${pub.target}`, PHASE[pub.phase]);
-    scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
+  // ---- reading ----------------------------------------------------------------------------------
 
-    if (pub.phase === 'submit') {
-      const waiting = pub.n - pub.gone.filter(Boolean).length - 1 - pub.submitted.filter((v, i) => v && i !== pub.judge && !pub.gone[i]).length;
-      if (viewer !== null && !amJudge && !pub.gone[viewer] && !pub.submitted[viewer] && priv) {
-        // Hand view: rebuilt only when the hand / round changes, so typing survives.
-        const key = `${pub.round}|${priv.hand.join(',')}|${pub.traded[viewer]}`;
-        if (key === handKey && scr.body.querySelector('.fb-hand')) {
-          const nn = scr.body.querySelector('.fb-wait');
-          if (nn) nn.textContent = waiting > 0 ? `Waiting on ${waiting} more player${waiting === 1 ? '' : 's'}` : '';
-          return;
-        }
-        const newRound = !handKey.startsWith(`${pub.round}|`);
-        handKey = key;
-        if (newRound) {
-          sel = [];
-          for (const inp of inputs) inp.value = '';
-        } else sel = sel.filter((c) => c.k === 'b');
-        ctx.sound('deal');
-        handEls = priv.hand.map((id, i) => {
-          const el = h('button', { class: 'fb-card', text: ANSWERS[id] ?? '?', attrs: { type: 'button' }, on: { click: () => (toggle({ k: 'h', id }), syncSel()) } });
-          el.style.setProperty('--d', `${i * 45}ms`);
-          return { id, el };
-        });
-        const blanksShown = blankCards.slice(0, pub.blanks);
-        playBtn = bigButton('Play this card', () => {
-          const cards: Played[] = sel.map((c) => (c.k === 'h' ? c.id : inputs[c.slot]!.value.trim()));
-          if (playBtn) playBtn.disabled = true;
-          ctx.sound('claim');
-          ctx.act({ t: 'play', cards });
-        }, { variant: 'primary' });
-        scr.setPrompt(promptEl(pub.prompt, [], `${judgeName} is judging`));
-        scr.setBody(
-          note(need === 1 ? 'Pick the funniest answer from your hand' : 'Pick two cards, in order', {}),
-          h('div', { class: 'fb-hand' }, ...handEls.map((x) => x.el), ...blanksShown),
-          h('p', { class: 'pk-note fb-wait', text: waiting > 0 ? `Waiting on ${waiting} more player${waiting === 1 ? '' : 's'}` : '' }),
-        );
-        scr.setFooter(
-          playBtn,
-          pub.traded[viewer]
-            ? null
-            : bigButton('Trade in my hand', () => void confirmDialog({ title: 'Trade in your hand?', text: 'Throw away all your cards and draw seven new ones. You can only do this once per game.', ok: 'Trade in', cancel: 'Keep' }).then((y) => y && ctx.act({ t: 'trade' })), { variant: 'ghost', sub: 'Once per game' }),
-        );
-        syncSel();
-        return;
-      }
-      handKey = '';
-      // Judge, spectator, or already submitted: read-only.
-      const mine = viewer !== null && priv?.mine ? priv.mine.map((c) => (c >= 0 ? (ANSWERS[c] ?? null) : '✏️ your own card')) : null;
-      scr.setPrompt(promptEl(pub.prompt, mine ?? [], amJudge ? 'You are the judge' : `${judgeName} is judging`, amJudge ? 'Relax while everyone picks their funniest card.' : undefined));
-      scr.setBody(
-        note(amJudge ? `Waiting for answers… ${waiting} to go` : mine ? `Your card is in. Waiting on ${waiting} more…` : `Waiting on ${waiting} more player${waiting === 1 ? '' : 's'}…`, { pulse: true }),
-        whoChips(pub),
-      );
-      scr.setFooter();
-      return;
-    }
+  /** Voting: the page I look at. Judge: whether "print this one" waits for a yes. */
+  let myPage = 0;
+  let sure = false;
+  let shownPage = -1;
 
-    handKey = '';
+  const canVote = (): boolean => pub.phase === 'vote' && viewer !== null && viewer !== pub.judge && !pub.gone[viewer];
+  const leads = (): boolean => (pub.phase === 'judge' ? viewer === pub.judge : true);
 
-    if (pub.phase === 'judge') {
-      const subs = pub.subs ?? [];
-      scr.setPrompt(promptEl(pub.prompt, [], amJudge ? 'Your call, judge' : `${judgeName} is choosing`, amJudge ? 'Tap the funniest answer, then crown it.' : 'Anonymous answers. Authors are revealed after the pick.'));
-      const els = subs.map((cards, i) => {
-        const inner = lines(cards);
-        const cls = `fb-sub${pickIdx === i ? ' on' : ''}`;
-        const el = amJudge && canAct ? h('button', { class: cls, attrs: { type: 'button' }, on: { click: () => ((pickIdx = i), ctx.sound('click'), rerender()) } }, ...inner) : h('div', { class: cls }, ...inner);
-        el.style.setProperty('--d', `${Math.min(i, 12) * 70}ms`);
-        return el;
-      });
-      if (fxKey !== `j${pub.round}`) {
-        fxKey = `j${pub.round}`;
-        ctx.sound('flip');
-      } else for (const e of els) e.style.animation = 'none';
-      scr.setBody(h('div', { class: 'fb-subs' }, ...els));
-      scr.setFooter(amJudge && canAct ? bigButton(pickIdx === null ? 'Tap an answer first' : 'Crown this answer 👑', () => pickIdx !== null && (ctx.sound('win'), ctx.act({ t: 'pick', index: pickIdx })), { variant: 'primary', disabled: pickIdx === null }) : note(`${judgeName} is reading ${subs.length} answer${subs.length === 1 ? '' : 's'}…`, { pulse: true }));
-      return;
-    }
+  function turn(to: number): void {
+    const last = (pub.phase === 'judge' ? Math.min(pub.total, (pub.subs?.length ?? 0) + 1) : pub.total) - 1;
+    if (!leads() || to < 0 || to > last) return;
+    if (pub.phase === 'vote') {
+      if (to === myPage) return;
+      myPage = to;
+      render();
+    } else if (!busy && to !== pub.at) send({ t: 'show', page: to });
+  }
 
-    // result / over
-    const r = pub.result;
+  function drawReading(): void {
+    const key = `read:${pub.round}:${pub.phase}`;
     const subs = pub.subs ?? [];
-    const win = r && r.index !== null ? subs[r.index] : undefined;
-    const over = pub.phase === 'over';
-    scr.setPrompt(promptEl(pub.prompt, win ? win.map(cardText) : [], over ? 'Game over' : r?.winner !== null && r ? 'Winning answer' : 'Round skipped'));
-    const kids: (Node | null)[] = [];
-    if (r && r.winner !== null) {
-      kids.push(h('div', { class: 'fb-banner' }, avatar(name(r.winner), r.winner, 'lg'), h('b', { text: `${name(r.winner)} takes the round! +1` })));
-    } else if (r) {
-      kids.push(note(r.reason === 'noSubs' ? 'Nobody played a card. On to the next round.' : r.reason === 'judgeLeft' ? 'The judge left, so the round is skipped.' : 'The judge ran out of time, so the round is skipped.'));
+    const judging = pub.phase === 'judge';
+    if (screen !== key) {
+      screen = key;
+      shownPage = -1;
+      myPage = 0;
+      sure = false;
     }
-    if (pub.authors) {
-      kids.push(
-        h(
-          'div',
-          { class: 'fb-subs' },
-          ...subs.map((cards, i) => {
-            const a = pub.authors![i]!;
-            const el = h('div', { class: `fb-sub${r?.index === i ? ' win' : ''}` }, ...lines(cards), h('div', { class: 'fb-sub-by' }, avatar(name(a), a, 'sm'), h('span', { text: name(a) })));
-            el.style.setProperty('--d', `${Math.min(i, 12) * 90}ms`);
-            return el;
-          }),
-        ),
-      );
+    const at = judging ? pub.at : Math.min(myPage, subs.length - 1);
+    const all = subs.length === pub.total;
+    const isJudge = viewer === pub.judge;
+
+    if (at !== shownPage) {
+      const back = at < shownPage;
+      sure = false;
+      shownPage = at;
+      const page = frontPage(pub.prompt, subs[at]!.map(cardText), { cls: `fb-full ${back ? 'back' : 'turn'}`, left: `Page ${at + 1} of ${pub.total}`, right: '', story: true, max: 64 });
+      const stage = h('div', { class: 'fb-stage' }, page);
+      swipe(stage);
+      scr.setBody(stage);
+      play('turn');
     }
-    const delta = pub.scores.map((_, i) => (r?.winner === i ? 1 : 0));
-    kids.push(scoreboard(players, pub.scores, { delta, me: viewer }));
-    scr.setBody(...kids);
-    scr.setFooter(!over && viewer !== null && canAct ? bigButton('Next round', () => ctx.act({ t: 'next' }), { variant: 'primary' }) : over ? null : note('Next round starts soon…', { pulse: true }));
-    const fx = `r${pub.round}:${pub.phase}`;
-    if (fx !== fxKey) {
-      fxKey = fx;
-      if (r?.winner === viewer && viewer !== null) {
-        ctx.sound('win');
-        burstConfetti();
-      } else if (over) {
-        ctx.sound('win');
-        burstConfetti();
-      } else ctx.sound(r?.winner !== null ? 'chips' : 'miss');
-    }
+    const tag = scr.body.querySelector('.fb-dateline span:last-child')!;
+    const mine = priv?.own === at;
+    tag.textContent = mine ? 'Yours (only you see this)' : 'By: nobody knows yet';
+    tag.classList.toggle('mine', mine);
+
+    // Who is reading, and the page marks.
+    const who = judging
+      ? isJudge
+        ? all
+          ? 'You have read them all. Print the funniest one.'
+          : 'Read each page out loud, then turn to the next one.'
+        : all
+          ? `${name(pub.judge)} has read them all and is choosing.`
+          : `${name(pub.judge)} is reading. You all see the same page.`
+      : isJudge
+        ? 'Your time as judge ran out, so the others choose this round.'
+        : `${pub.gone[pub.judge] ? 'The judge left' : 'The judge is away'}. ${viewer === null ? 'The others choose.' : 'You choose together!'}`;
+    const marks = h(
+      'div',
+      { class: `fb-tabs${leads() ? '' : ' watch'}`, attrs: { role: 'group', 'aria-label': 'Pages' } },
+      ...Array.from({ length: pub.total }, (_, i) => {
+        const seen = i < subs.length;
+        const cls = `fb-tab${i === at ? ' on' : ''}${seen ? '' : ' new'}${priv?.vote === i ? ' voted' : ''}`;
+        if (!leads() || !seen) return h('span', { class: cls, text: String(i + 1) });
+        return h('button', { class: cls, text: String(i + 1), attrs: { type: 'button', 'aria-label': `Page ${i + 1}`, 'aria-current': String(i === at) }, on: { click: () => turn(i) } });
+      }),
+    );
+    scr.setPrompt(h('div', { class: 'fb-reader' }, h('p', { class: 'fb-note strong', text: who }), marks));
+    const on = marks.children[at] as HTMLElement;
+    on.parentElement!.parentElement!.scrollTop = on.offsetTop + on.offsetHeight > on.parentElement!.parentElement!.clientHeight ? 9999 : 0;
+    marks.scrollLeft = on.offsetLeft - marks.offsetLeft - (marks.clientWidth - on.offsetWidth) / 2;
+
+    const prev = btn('Back', 'big fb-step', () => turn(at - 1), 'left');
+    prev.disabled = at === 0 || busy;
+    const next = btn(at + 1 < subs.length || all ? 'Next' : 'Next page', `big fb-step${judging && !all ? ' primary' : ''}`, () => turn(at + 1), 'right');
+    next.disabled = at >= pub.total - 1 || busy;
+    if (judging && isJudge) {
+      if (!all) scr.setFooter(h('div', { class: 'fb-actions' }, prev, next));
+      else if (!sure) scr.setFooter(h('div', { class: 'fb-actions' }, prev, btn('Print this one', 'big primary fb-wide', () => ((sure = true), play('tick'), render())), next));
+      else {
+        const yes = btn(busy ? 'Printing\u2026' : 'Yes, print it', 'big primary fb-wide', () => send({ t: 'pick', page: at }), 'check');
+        yes.disabled = busy;
+        scr.setFooter(h('p', { class: 'fb-note strong', text: `Print page ${at + 1}? Its author gets the point.` }), h('div', { class: 'fb-actions' }, btn('Not yet', 'big', () => ((sure = false), render())), yes));
+      }
+    } else if (canVote()) {
+      const voted = priv?.vote === at;
+      const go = btn(mine ? 'Your own page' : voted ? 'Your vote' : 'Vote for this', 'big primary fb-wide', () => (play('vote'), send({ t: 'vote', page: at })), voted ? 'check' : undefined);
+      go.disabled = mine || voted || busy;
+      const have = pub.voted!.filter(Boolean).length;
+      const note = priv?.vote != null ? `You voted for page ${priv.vote + 1}. You can still change it.` : `${plural(have, 'vote')} so far. Not for your own page.`;
+      scr.setFooter(h('p', { class: 'fb-note', text: note }), h('div', { class: 'fb-actions' }, prev, go, next));
+    } else if (!judging) scr.setFooter(h('p', { class: 'fb-note', text: `${plural(pub.voted!.filter(Boolean).length, 'vote')} so far` }), h('div', { class: 'fb-actions' }, prev, next));
+    else scr.setFooter();
   }
 
-  const rerender = () => last && render(last.view, last.viewer, last.canAct);
+  function swipe(el: HTMLElement): void {
+    let x = 0;
+    let y = 0;
+    el.addEventListener('touchstart', (e) => ((x = e.touches[0]!.clientX), (y = e.touches[0]!.clientY)), { passive: true });
+    el.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0]!.clientX - x;
+      const dy = e.changedTouches[0]!.clientY - y;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) turn(shownPage + (dx < 0 ? 1 : -1));
+    });
+  }
+
+  const keys = (e: KeyboardEvent): void => {
+    if ((pub?.phase !== 'judge' && pub?.phase !== 'vote') || (e.target as HTMLElement | null)?.matches?.('input, textarea, select') || document.querySelector('.backdrop')) return;
+    if (e.key === 'ArrowRight') turn(shownPage + 1);
+    else if (e.key === 'ArrowLeft') turn(shownPage - 1);
+  };
+  window.addEventListener('keydown', keys);
+
+  // ---- printed ----------------------------------------------------------------------------------
+
+  let rolled = false;
+  let lead = 0;
+  const byline = h('div', { class: 'fb-byline' });
+
+  function drawPrinted(canAct: boolean): void {
+    const over = pub.phase === 'over';
+    const r = pub.result;
+    const key = `print:${pub.round}:${pub.phase}`;
+    if (screen !== key) {
+      screen = key;
+      lead = 0;
+      rolled = false;
+      const win = !!r?.pages.length;
+      printedPage(true);
+      scr.setBody(byline, list());
+      play(win ? 'press' : 'turn');
+      scr.el.classList.toggle('rolling', win && !calm());
+      later(win && !calm() ? PRESS_MS : 300, () => {
+        rolled = true;
+        scr.el.classList.remove('rolling');
+        if (win) play('bell');
+        render();
+      });
+    }
+    if (over) return scr.setFooter();
+    const judge = judgeAfter(pub);
+    const line = judge === viewer ? 'You are the next judge' : `Next judge: ${name(judge)}`;
+    const press = (text: string, go: () => void, off: boolean) => {
+      const b = h('button', { class: 'btn big primary', attrs: { type: 'button' }, on: { click: go } }, h('span', { text }), h('span', { class: 'big-sub', text: line }));
+      b.disabled = off;
+      return b;
+    };
+    if (viewer !== null && pub.away[viewer] && !canAct) scr.setFooter(press('I am back', () => send({ t: 'here' }), busy));
+    else if (viewer !== null && canAct) scr.setFooter(press('Next round', () => ctx.act({ t: 'next' }), !rolled));
+    else scr.setFooter(h('p', { class: 'fb-note strong', text: line }));
+  }
+
+  function printedPage(first: boolean): void {
+    const r = pub.result;
+    const page = r?.pages[lead];
+    if (!r || page === undefined || !pub.subs || !pub.authors) {
+      const why = !r
+        ? 'The match ended early.'
+        : r.how === 'empty'
+          ? 'No headline came in, so nobody gets a point.'
+          : 'Nobody voted, so nobody gets a point.';
+      scr.setPrompt(h('div', { class: 'fb-printed' }, h('div', { class: 'fb-pressbox' }, frontPage(pub.prompt, [], { cls: 'fb-desk', left: 'Nothing printed' }))));
+      byline.replaceChildren(h('p', { class: 'fb-note', text: why }));
+      return;
+    }
+    const who = pub.authors[page]!;
+    const how =
+      r.how === 'judge'
+        ? `Chosen by ${pub.judge === viewer ? 'you' : name(pub.judge)}`
+        : r.how === 'vote'
+          ? `Chosen by the others with ${plural(r.votes?.[page] ?? 0, 'vote')}`
+          : r.how === 'solo'
+            ? 'The only headline that came in, so it wins'
+            : 'No judge and nobody neutral to vote, so both win';
+    const more = r.pages.length > 1 ? h('div', { class: 'fb-winners' }, h('span', { text: `${r.pages.length} winners:` }), ...r.pages.map((p, i) => h('button', { class: `fb-tab${i === lead ? ' on' : ''}`, text: String(i + 1), attrs: { type: 'button', 'aria-label': `Winner ${i + 1}: ${name(pub.authors![p]!)}` }, on: { click: () => ((lead = i), printedPage(false)) } }))) : null;
+    byline.replaceChildren(
+      h('p', { class: 'fb-by' }, avatar(name(who), who, 'md'), h('b', { text: who === viewer ? 'You made this!' : `By ${name(who)}` }), h('span', { class: 'fb-plus', text: '+1 point' })),
+      h('p', { class: 'fb-how', text: how }),
+      ...(more ? [more] : []),
+    );
+    const sheets = first ? h('span', { class: 'fb-press', attrs: { 'aria-hidden': 'true' } }, h('i'), h('i'), h('i'), h('i')) : null;
+    const front = frontPage(pub.prompt, pub.subs[page]!.map(cardText), { cls: 'fb-desk', left: 'Printed today', right: `Round ${pub.round}` });
+    scr.setPrompt(h('div', { class: `fb-printed${first ? ' roll' : ''}` }, h('div', { class: 'fb-pressbox' }, sheets, front)));
+  }
+
+  /** Everybody once: what they sent, and the score. */
+  function list(): HTMLElement {
+    const r = pub.result;
+    const pageOf = (s: Seat) => pub.authors?.indexOf(s) ?? -1;
+    const won = (s: Seat) => !!r?.pages.includes(pageOf(s));
+    const order = players.map((p) => p.seat).sort((a, b) => Number(won(b)) - Number(won(a)) || Number(pageOf(b) >= 0) - Number(pageOf(a) >= 0) || pub.scores[b]! - pub.scores[a]! || a - b);
+    return h(
+      'ol',
+      { class: 'fb-sent' },
+      ...order.map((s, i) => {
+        const p = pageOf(s);
+        const cards = p >= 0 ? pub.subs![p]! : null;
+        const votes = p >= 0 ? r?.votes?.[p] : undefined;
+        const alone = won(s) && r!.pages.length === 1;
+        const kids: Child[] = alone
+          ? [h('span', { class: 'fb-strip', text: 'made the front page' })]
+          : cards
+          ? cards.map((c, j) => h('span', { class: 'fb-strip' }, cards.length > 1 ? h('small', { text: `${j + 1}` }) : null, cardText(c)))
+          : [h('span', { class: 'fb-none', text: pub.gone[s] ? 'left the match' : s === pub.judge ? 'was the judge' : pub.submitted[s] ? 'sent a headline' : pub.away[s] ? 'is away' : 'sent nothing' })];
+        const li = h(
+          'li',
+          { class: `fb-sent-row${won(s) ? ' won' : ''}${s === viewer ? ' me' : ''}` },
+          avatar(name(s), s, 'sm'),
+          h('div', { class: 'fb-sent-main' }, h('b', {}, s === viewer ? 'You' : name(s), votes !== undefined ? h('small', { text: ` ${plural(votes, 'vote')}` }) : null), h('div', { class: 'fb-strips' }, ...kids)),
+          h('span', { class: 'fb-pts' }, h('b', { text: String(pub.scores[s]) }), pub.scores[s] === 1 ? 'point' : 'points'),
+        );
+        li.style.setProperty('--d', `${Math.min(i, 10) * 60}ms`);
+        return li;
+      }),
+    );
+  }
+
+  // ---- frame ------------------------------------------------------------------------------------
+
+  let canActNow = false;
+  function render(): void {
+    const judge = viewer === pub.judge ? 'You are the judge' : pub.gone[pub.judge] ? 'No judge' : `Judge: ${name(pub.judge)}`;
+    scr.setHeader(`Round ${pub.round}`, pub.phase === 'over' ? 'Last round' : judge);
+    scr.countdown.sync(pub.timer?.n ?? null, pub.timer?.limitMs ?? 0);
+    editor.countdown.sync(pub.timer?.n ?? null, pub.timer?.limitMs ?? 0);
+    if (pub.round !== roundSeen) {
+      roundSeen = pub.round;
+      slots = Array<Cut | null>(blanksOf(pub.prompt)).fill(null);
+      active = 0;
+      if (pub.phase === 'submit') play('round');
+    }
+    scr.el.dataset.phase = pub.phase;
+    if (pub.phase !== 'result' && pub.phase !== 'over') scr.el.classList.remove('rolling');
+    if (!onDesk() && editor.open) editor.close();
+
+    if (onDesk()) {
+      const key = `desk:${pub.round}`;
+      // A swapped hand: cuttings that are gone cannot stay in the headline.
+      const before = slots.length;
+      slots = slots.map((c) => (c && 'id' in c && priv && !priv.hand.includes(c.id) ? null : c && 'own' in c && priv && c.own >= priv.left ? null : c));
+      if (slots.length === before && slots[active] !== null && slots.includes(null)) active = slots.indexOf(null);
+      const todo = players.filter((p) => !pub.gone[p.seat] && p.seat !== pub.judge && !pub.submitted[p.seat] && !pub.away[p.seat] && p.seat !== viewer).length;
+      deskNote.textContent = todo ? `${plural(todo, 'other')} still choosing` : 'Everybody is waiting for your headline';
+      if (screen !== key) {
+        screen = key;
+        scr.setBody(hand.el, deskNote);
+      }
+      drawDesk();
+    } else if (pub.phase === 'submit') drawWaiting();
+    else if (pub.phase === 'judge' || pub.phase === 'vote') drawReading();
+    else drawPrinted(canActNow);
+  }
 
   return {
-    update(view, viewer, canAct) {
-      last = { view, viewer, canAct };
-      render(view, viewer, canAct);
+    update(view: FBView, v, canAct) {
+      const was = pub as FBPub | undefined;
+      pub = view.pub;
+      priv = view.priv;
+      viewer = v;
+      canActNow = canAct;
+      busy = false;
+      // My written cutting is used: clear it, keep the other one.
+      if (sent && viewer !== null && pub.submitted[viewer] && was && !was.submitted[viewer]) {
+        const used = slots.flatMap((c) => (c && 'own' in c ? [c.own] : []));
+        for (const i of used.sort((a, b) => b - a)) drafts.splice(i, 1);
+        while (drafts.length < 2) drafts.push('');
+      }
+      render();
     },
     destroy() {
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+      window.removeEventListener('keydown', keys);
+      editor.destroy();
+      hand.destroy();
       scr.destroy();
     },
   };
 }
-
-const PHASE: Record<FBPub['phase'], string> = { submit: 'Play a card', judge: 'Judging', result: 'Winner', over: 'Game over' };

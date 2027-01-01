@@ -1,0 +1,420 @@
+/* Fill the Blank, "The Daily Blank": a cutting mat, newsprint, torn cuttings and one pair of scissors. Scoped to this game. */
+html[data-game="fill-the-blank"] {
+  --bg: #5a8f7b; --bg-2: #5a8f7b; --panel: #f3eede; --panel-2: #fffdf5; --panel-solid: #f3eede; --input-bg: #fffdf5;
+  --border: #191713; --border-soft: #8d8674; --text: #191713; --dim: #544e41; --accent: #191713; --accent-ink: #191713;
+  --pink: #b8321e; --cyan: #191713; --lime: #24594a; --good: #24594a; --danger: #a82c19; --warn: #7a4b00;
+  --font: 'Zilla Slab', Rockwell, Georgia, serif;
+  --font-display: 'Alfa Slab One', 'Zilla Slab', Rockwell, Georgia, serif;
+  --radius: 3px; --shadow: 0 4px 10px rgba(20, 40, 32, .35);
+  --fb-news: #f3eede; --fb-ink: #191713; --fb-yellow: #ffd447; --fb-red: #d5452f; --fb-bars: #bdb6a2;
+  --fb-tear: polygon(0 4%, 7% 0, 19% 3%, 31% 0, 46% 4%, 60% 1%, 74% 4%, 88% 0, 100% 3%, 98.5% 22%, 100% 45%, 98.7% 70%, 100% 97%, 87% 100%, 71% 96%, 56% 100%, 40% 96.5%, 26% 100%, 12% 97%, 0 100%, 1.3% 76%, 0 52%, 1.4% 27%);
+  color-scheme: light; background: #5a8f7b;
+}
+html[data-game="fill-the-blank"] body { font-weight: 500; line-height: 1.3; background-color: #5a8f7b; background-attachment: scroll; background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-image: linear-gradient(rgba(255, 255, 255, .2) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .2) 1px, transparent 1px), linear-gradient(rgba(255, 255, 255, .075) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .075) 1px, transparent 1px); }
+html[data-game="fill-the-blank"] ::placeholder { color: #6d6656; opacity: 1; }
+html[data-game="fill-the-blank"] :is(h1, h2, h3) { font-weight: 400; letter-spacing: 0; }
+html[data-game="fill-the-blank"] :focus-visible { outline: 3px solid var(--fb-ink); outline-offset: 2px; box-shadow: 0 0 0 2px #fffdf5; }
+
+/* ---- shell ---- */
+html[data-game="fill-the-blank"] .btn { border: 2px solid var(--fb-ink); border-radius: 3px; background: #fffdf5; color: var(--fb-ink); font-weight: 700; min-height: 46px; box-shadow: 0 2px 0 var(--fb-ink); }
+html[data-game="fill-the-blank"] .btn:hover:not(:disabled) { background: #fff; border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="fill-the-blank"] .btn.primary { background: var(--fb-yellow); color: var(--fb-ink); border-color: var(--fb-ink); box-shadow: 0 3px 0 var(--fb-ink); }
+html[data-game="fill-the-blank"] .btn.primary:hover:not(:disabled) { background: #ffe07a; filter: none; }
+html[data-game="fill-the-blank"] .btn.primary:active:not(:disabled) { box-shadow: none; }
+html[data-game="fill-the-blank"] .btn.good { background: #24594a; color: #fff; border-color: var(--fb-ink); box-shadow: none; }
+html[data-game="fill-the-blank"] .btn.danger { background: #a82c19; color: #fff; border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .btn.danger:hover:not(:disabled) { background: #8f2414; border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .btn.ghost { background: transparent; box-shadow: none; }
+html[data-game="fill-the-blank"] .btn:is(.small, .tiny) { min-height: 44px; font-size: 1rem; }
+html[data-game="fill-the-blank"] .btn.tiny { min-width: 44px; }
+html[data-game="fill-the-blank"] .btn.big { border-radius: 3px; font-size: 1.2rem; min-height: 54px; }
+html[data-game="fill-the-blank"] .btn.active { background: var(--fb-yellow); color: var(--fb-ink); border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .btn:disabled { opacity: 1; background: #ddd7c5; color: #544e41; border-style: dashed; border-color: #544e41; box-shadow: none; }
+html[data-game="fill-the-blank"] :is(.icon-btn, .modal-close) { width: 44px; height: 44px; border-radius: 3px; border: 2px solid var(--fb-ink); background: #fffdf5; color: var(--fb-ink); font-weight: 700; }
+html[data-game="fill-the-blank"] .icon-btn:hover { background: var(--fb-yellow); border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .mbar { background: var(--fb-news); border-bottom: 3px double var(--fb-ink); padding-bottom: 6px; }
+html[data-game="fill-the-blank"] .mbar-title h2 { font-size: 1.3rem; font-weight: 400; }
+html[data-game="fill-the-blank"] .strip { padding: 7px 10px 3px; }
+html[data-game="fill-the-blank"] .chip { background: var(--fb-news); border: 1px solid var(--fb-ink); border-radius: 3px; min-height: 32px; }
+html[data-game="fill-the-blank"] .chip-name { font-weight: 700; }
+html[data-game="fill-the-blank"] .chip-score { font-weight: 700; color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .chip.me { border-color: var(--fb-ink); box-shadow: inset 0 -3px 0 var(--fb-yellow); }
+html[data-game="fill-the-blank"] .chip.active { transform: none; border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .chip.won { background: var(--fb-yellow); color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .chip.won .chip-score { color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .chip.gone { opacity: .75; }
+html[data-game="fill-the-blank"] .avatar { border-radius: 3px; background: #d9d2bf; background: color-mix(in srgb, var(--av) 45%, #fffdf5); color: var(--fb-ink); font-weight: 700; box-shadow: inset 0 0 0 1px rgba(25, 23, 19, .55); }
+html[data-game="fill-the-blank"] .av-sm { font-size: .78rem; }
+html[data-game="fill-the-blank"] .strip.many .chip .avatar { width: 23px; height: 23px; font-size: .74rem; }
+html[data-game="fill-the-blank"] .strip.many .chip { font-size: .86rem; }
+html[data-game="fill-the-blank"] .banner { background: var(--fb-yellow); color: var(--fb-ink); font-weight: 700; }
+html[data-game="fill-the-blank"] .vote-note { background: var(--fb-news); color: var(--fb-ink); font-weight: 700; padding-top: 8px; border-top: 2px solid var(--fb-ink); }
+html[data-game="fill-the-blank"] .turn-banner { border: 3px solid var(--fb-ink); border-radius: 2px; background: var(--fb-yellow); color: var(--fb-ink); font-weight: 400; font-size: clamp(1.4rem, 7vw, 2.3rem); box-shadow: 0 10px 24px rgba(15, 35, 28, .5); }
+html[data-game="fill-the-blank"] .backdrop { background: rgba(20, 38, 31, .78); }
+html[data-game="fill-the-blank"] .modal { background: var(--fb-news); border: 2px solid var(--fb-ink); border-radius: 3px; box-shadow: 0 18px 44px rgba(10, 25, 20, .6); }
+html[data-game="fill-the-blank"] .modal-title { font-weight: 400; color: var(--fb-ink); overflow-wrap: break-word; line-height: 1.12; }
+html[data-game="fill-the-blank"] .modal[data-scrolled] .modal-head { box-shadow: 0 3px 0 -1px var(--fb-ink); }
+html[data-game="fill-the-blank"] .modal-foot { border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .seg { background: #fffdf5; border: 2px solid #6d6656; border-radius: 3px; min-height: 48px; }
+html[data-game="fill-the-blank"] .seg:hover:not(:disabled) { border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .seg.on { background: var(--fb-yellow); color: var(--fb-ink); border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .seg.on .seg-sub { color: var(--fb-ink); opacity: 1; }
+html[data-game="fill-the-blank"] .seg-main { font-weight: 700; font-size: 1.05rem; }
+html[data-game="fill-the-blank"] .seg-sub { font-size: .86rem; }
+html[data-game="fill-the-blank"] .seg:disabled { opacity: 1; }
+html[data-game="fill-the-blank"] .seg:disabled:not(.on) { opacity: .8; }
+html[data-game="fill-the-blank"] :is(.field-label, .sub) { font-size: 1rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .sub { font-family: var(--font-display); font-weight: 400; font-size: 1.2rem; }
+html[data-game="fill-the-blank"] .toggle-text small { font-size: .92rem; }
+html[data-game="fill-the-blank"] .switch { border-color: var(--fb-ink); background: #fffdf5; }
+html[data-game="fill-the-blank"] .switch::after { background: var(--fb-ink); }
+html[data-game="fill-the-blank"] .toggle input:checked + .switch { background: var(--fb-yellow); border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .toggle input:checked + .switch::after { background: var(--fb-ink); }
+html[data-game="fill-the-blank"] .gamepage-body > :is(.fold, .settings-form, .rules, .stack.panel) { color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .gamepage-blurb { font-weight: 700; }
+html[data-game="fill-the-blank"] :is(.panel, .slot, .chat, .toast, .rejoin) { border-radius: 3px; background: var(--fb-news); border-color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .toast { border-left-color: var(--fb-red); }
+html[data-game="fill-the-blank"] .slot { border-left-color: var(--ink); border-left-color: color-mix(in srgb, var(--ink) 60%, #191713); }
+html[data-game="fill-the-blank"] .slot.empty { background: rgba(243, 238, 222, .82); }
+html[data-game="fill-the-blank"] .slot.me { border-color: var(--fb-ink); box-shadow: inset 0 -4px 0 var(--fb-yellow); }
+html[data-game="fill-the-blank"] .ink-dot { border-radius: 2px; box-shadow: inset 0 0 0 1px var(--fb-ink); }
+html[data-game="fill-the-blank"] .tag { font-size: .86rem; border-radius: 2px; padding: 2px 7px; background: #ddd7c5; color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .tag:is(.ok, .voice) { background: #24594a; color: #fff; }
+html[data-game="fill-the-blank"] .tag.wait { background: transparent; box-shadow: inset 0 0 0 1px var(--fb-ink); }
+html[data-game="fill-the-blank"] :is(.name-input, .code-input, .seat-name, .game-select, .tiny-select, .chat-input) { border-radius: 3px; border-color: var(--fb-ink); background-color: #fffdf5; }
+html[data-game="fill-the-blank"] .tiny-select { min-height: 44px; }
+html[data-game="fill-the-blank"] :is(.name-input, .code-input, .seat-name, .game-select, .chat-input):focus { border-color: var(--fb-ink); box-shadow: 0 0 0 3px var(--fb-yellow); }
+html[data-game="fill-the-blank"] .room-code { font-weight: 400; text-shadow: none; color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .lobby-head .dim, html[data-game="fill-the-blank"] .lobby > .dim, html[data-game="fill-the-blank"] .lobby > .hint { color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .lobby-actions { background: var(--fb-news); border-top: 3px double var(--fb-ink); }
+html[data-game="fill-the-blank"] .rules li { margin: 8px 0; }
+html[data-game="fill-the-blank"] .rules li::marker { color: #a82c19; }
+html[data-game="fill-the-blank"] .spinner { border-color: #cfc8b5; border-top-color: var(--fb-red); }
+html[data-game="fill-the-blank"] .badge-count { background: #a82c19; color: #fff; }
+html[data-game="fill-the-blank"] .fold-line { font-size: 1rem; }
+html[data-game="fill-the-blank"] .game-name { font-weight: 400; }
+html[data-game="fill-the-blank"] .voice-peer { background: #ddd7c5; border-radius: 2px; font-size: .84rem; }
+html[data-game="fill-the-blank"] .confetti i { background: #fffdf5 !important; border-radius: 0 !important; box-shadow: inset 0 0 0 1px rgba(25, 23, 19, .3); }
+html[data-game="fill-the-blank"] .confetti i:nth-child(3n) { background: var(--fb-yellow) !important; }
+html[data-game="fill-the-blank"] .confetti i:nth-child(3n + 1) { background: var(--fb-bars) !important; }
+html[data-game="fill-the-blank"] .match:has(.fb.rolling) .chip-score { visibility: hidden; }
+html[data-game="fill-the-blank"] .match:has(.fb.rolling) .chip.won { background: var(--fb-news); }
+html[data-game="fill-the-blank"] .match:has(.fb.rolling) .confetti { display: none; }
+html[data-game="fill-the-blank"] .icon-btn:hover .badge-count { color: #fff; }
+
+/* ---- marks ---- */
+html[data-game="fill-the-blank"] .fb-svg { display: block; }
+html[data-game="fill-the-blank"] .fb-svg svg { display: block; width: 100%; height: 100%; }
+html[data-game="fill-the-blank"] .fb-mark { display: inline-block; flex: none; width: 1.15em; height: 1.15em; }
+html[data-game="fill-the-blank"] .fb-mark svg { fill: currentColor; }
+
+/* ---- frame ---- */
+html[data-game="fill-the-blank"] .fb { max-width: 1060px; gap: 8px; }
+html[data-game="fill-the-blank"] .fb .pk-head { min-height: 30px; flex-wrap: nowrap; gap: 8px; }
+html[data-game="fill-the-blank"] .fb .pk-round { font-weight: 700; font-size: 1rem; color: var(--fb-ink); white-space: nowrap; }
+html[data-game="fill-the-blank"] .fb .pk-phase { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 2px; background: var(--fb-ink); color: var(--fb-news); font-weight: 700; font-size: .95rem; padding: 3px 8px; }
+html[data-game="fill-the-blank"] .fb .pk-cd { flex: 1 1 78px; min-width: 78px; max-width: 220px; padding: 3px 7px; gap: 6px; border-radius: 2px; background: var(--fb-news); border: 1px solid var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb .pk-cd-bar { height: 8px; border-radius: 0; background: #d3ccb9; }
+html[data-game="fill-the-blank"] .fb .pk-cd-fill { background: var(--fb-ink); border-radius: 0; }
+html[data-game="fill-the-blank"] .fb .pk-cd-text { font-weight: 700; color: var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb .pk-cd.low .pk-cd-fill { background: var(--fb-red); }
+html[data-game="fill-the-blank"] .fb .pk-cd.low .pk-cd-text { color: #a82c19; animation: none; }
+html[data-game="fill-the-blank"] .fb .pk-body { gap: 8px; }
+html[data-game="fill-the-blank"] .fb-note { margin: 0; text-align: center; font-weight: 700; font-size: 1rem; line-height: 1.25; color: var(--fb-ink); text-wrap: balance; }
+html[data-game="fill-the-blank"] .fb-note.strong { background: var(--fb-news); border: 1px solid var(--fb-ink); padding: 6px 10px; }
+html[data-game="fill-the-blank"] .fb-actions { display: flex; gap: 8px; }
+html[data-game="fill-the-blank"] .fb-actions .btn { flex: 1 1 0; flex-direction: row; gap: 6px; padding: 6px 10px; }
+html[data-game="fill-the-blank"] .fb-actions .fb-wide { flex: 2.4 1 0; }
+html[data-game="fill-the-blank"] .fb-actions .fb-flip { flex: 0 0 auto; width: auto; }
+
+/* ---- the front page ---- */
+html[data-game="fill-the-blank"] .fb-page { position: relative; display: flex; flex-direction: column; min-height: 0; padding: 7px 14px 10px; background: var(--fb-news); color: var(--fb-ink); box-shadow: 0 5px 14px rgba(15, 35, 28, .42); }
+html[data-game="fill-the-blank"] .fb-mast { flex: none; text-align: center; }
+html[data-game="fill-the-blank"] .fb-mast b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 1.15rem; line-height: 1.15; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+html[data-game="fill-the-blank"] .fb-dateline { display: flex; justify-content: space-between; gap: 10px; margin-top: 2px; padding: 1px 0; border: solid var(--fb-ink); border-width: 1px 0; font-size: .84rem; font-weight: 500; line-height: 1.3; white-space: nowrap; }
+html[data-game="fill-the-blank"] .fb-dateline .mine { padding: 0 6px; background: var(--fb-ink); color: var(--fb-news); font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-lead { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+html[data-game="fill-the-blank"] .fb-head { margin: 0; padding: 4px 2px; font-family: var(--font-display); font-weight: 400; line-height: 1.24; text-align: center; text-wrap: balance; hyphens: none; }
+html[data-game="fill-the-blank"] .fb-keep { white-space: nowrap; }
+html[data-game="fill-the-blank"] .fb-slot { position: relative; display: inline-block; min-width: 3.6em; height: 1.05em; vertical-align: -.16em; line-height: 1; border: .07em dashed var(--fb-ink); background: #fffdf5; text-align: center; }
+html[data-game="fill-the-blank"] .fb-slot:not(.full) small { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font); font-weight: 700; font-size: .7em; line-height: 1; }
+html[data-game="fill-the-blank"] .fb-slot.active { border-color: var(--fb-red); border-width: .1em; }
+html[data-game="fill-the-blank"] .fb-slot.full { position: static; display: inline; height: auto; min-width: 0; vertical-align: baseline; line-height: inherit; padding: .02em .16em .06em; border: 0; background: var(--fb-yellow); font-family: var(--font); font-weight: 700; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+html[data-game="fill-the-blank"] .fb-slot.full.active { box-shadow: inset 0 -.09em 0 var(--fb-red); }
+html[data-game="fill-the-blank"] .fb-slot[role="button"] { cursor: pointer; }
+html[data-game="fill-the-blank"] .fb-desk { height: clamp(168px, 31dvh, 300px); }
+html[data-game="fill-the-blank"] .fb-full { height: 100%; width: 100%; max-width: 660px; margin: 0 auto; padding: 10px 18px 14px; }
+html[data-game="fill-the-blank"] .fb-full .fb-mast b { font-size: clamp(1.5rem, 7.4vw, 2.5rem); }
+html[data-game="fill-the-blank"] .fb-full .fb-dateline { font-size: .95rem; margin-top: 4px; padding: 2px 0; }
+html[data-game="fill-the-blank"] .fb-full .fb-lead { flex: 3 1 0; }
+html[data-game="fill-the-blank"] .fb-story { flex: 1.15 1 0; min-height: 0; max-height: 190px; display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; overflow: hidden; border-top: 1px solid var(--fb-ink); padding-top: 8px; }
+html[data-game="fill-the-blank"] .fb-story > i { min-height: 0; background: repeating-linear-gradient(#bdb6a2 0 4px, transparent 4px 10px); }
+html[data-game="fill-the-blank"] .fb-photo { min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+html[data-game="fill-the-blank"] .fb-photo .fb-svg { flex: 1 1 0; min-height: 0; overflow: hidden; }
+html[data-game="fill-the-blank"] .fb-photo small { font-size: .78rem; line-height: 1.15; text-align: center; font-style: italic; font-weight: 600; }
+
+/* ---- the pile of cuttings ---- */
+html[data-game="fill-the-blank"] .fb .pk-body:has(> .fb-hand) { overflow: visible; }
+html[data-game="fill-the-blank"] .fb-hand { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; container-type: size; }
+html[data-game="fill-the-blank"] .fb-row-cuts { flex: 1 1 0; min-height: 0; margin: 0 -12px; padding: 8px 12px; display: grid; grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); grid-auto-columns: minmax(136px, 41%); gap: 10px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scroll-padding: 0 12px; scrollbar-width: none; overscroll-behavior-x: contain; }
+html[data-game="fill-the-blank"] .fb-row-cuts::-webkit-scrollbar { display: none; }
+html[data-game="fill-the-blank"] .fb-card { position: relative; display: block; width: 100%; height: 100%; max-height: 190px; align-self: center; min-height: 0; padding: 0; border: 0; background: none; color: var(--fb-ink); text-align: center; scroll-snap-align: start; filter: drop-shadow(0 3px 2px rgba(15, 35, 28, .4)); animation: fill-the-blank-deal .3s ease-out backwards; animation-delay: var(--d, 0ms); }
+html[data-game="fill-the-blank"] .fb-paper { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 12px; background: #fffdf5; clip-path: var(--fb-tear); font-size: 1.08rem; font-weight: 700; line-height: 1.14; text-wrap: balance; transition: transform .15s; }
+html[data-game="fill-the-blank"] .fb-card.v1 .fb-paper { background: var(--fb-news); transform: rotate(-1.4deg); }
+html[data-game="fill-the-blank"] .fb-card.v2 .fb-paper { font-weight: 600; font-style: italic; transform: rotate(1.2deg); }
+html[data-game="fill-the-blank"] .fb-card.v3 .fb-paper { background: #e9e2cd; transform: rotate(.7deg) scaleX(-1); }
+html[data-game="fill-the-blank"] .fb-card.v3 .fb-paper > * { transform: scaleX(-1); }
+html[data-game="fill-the-blank"] .fb-card.v4 .fb-paper { background: var(--fb-news); font-weight: 600; font-style: italic; transform: rotate(-.8deg); }
+html[data-game="fill-the-blank"] button.fb-card:hover .fb-paper { background: #fff; }
+html[data-game="fill-the-blank"] .fb-card:focus-visible { outline-offset: -2px; }
+html[data-game="fill-the-blank"] .fb-card.own .fb-paper { background: #fffdf5 repeating-linear-gradient(transparent 0 21px, #b9cfe0 21px 22px); }
+html[data-game="fill-the-blank"] .fb-card.own small { padding: 1px 6px; background: var(--fb-ink); color: var(--fb-news); font-size: .84rem; font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-card.own.used { filter: none; }
+html[data-game="fill-the-blank"] .fb-card.own.used .fb-paper { background: rgba(243, 238, 222, .72); color: #3c372d; }
+html[data-game="fill-the-blank"] .fb-card.on .fb-paper { background: var(--fb-yellow); }
+html[data-game="fill-the-blank"] .fb-n { position: absolute; top: 2px; right: 2px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--fb-ink); color: var(--fb-news); font-size: 1rem; }
+html[data-game="fill-the-blank"] .fb-card.fly { position: fixed; z-index: 30; max-height: none; pointer-events: none; animation: none; }
+html[data-game="fill-the-blank"] .fb-nav { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+html[data-game="fill-the-blank"] .fb-hand.all .fb-arrow, html[data-game="fill-the-blank"] .fb-hand.all .fb-dots { display: none; }
+html[data-game="fill-the-blank"] .fb-arrow { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 2px solid var(--fb-ink); border-radius: 3px; background: var(--fb-news); color: var(--fb-ink); font-size: 1.15rem; }
+html[data-game="fill-the-blank"] .fb-arrow:disabled { background: transparent; opacity: .45; }
+html[data-game="fill-the-blank"] .fb-dots { display: flex; gap: 4px; }
+html[data-game="fill-the-blank"] .fb-dots i { width: 10px; height: 14px; background: rgba(243, 238, 222, .4); border: 1px solid var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-dots i.in { background: var(--fb-news); }
+html[data-game="fill-the-blank"] .fb-dots i.on { background: var(--fb-yellow); }
+html[data-game="fill-the-blank"] .fb-trade { min-height: 44px; padding: 4px 12px; margin-left: auto; }
+html[data-game="fill-the-blank"] .fb-hand.all .fb-trade { margin: 0; }
+@container (min-height: 264px) {
+  html[data-game="fill-the-blank"] .fb-row-cuts { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-height: 264px) and (min-width: 800px) {
+  html[data-game="fill-the-blank"] .fb-row-cuts { grid-auto-columns: minmax(0, 1fr); gap: 14px; }
+}
+@keyframes fill-the-blank-deal { from { transform: translateY(24px) rotate(4deg); opacity: 0; } }
+
+/* ---- writing your own ---- */
+html[data-game="fill-the-blank"] .fb-edit { position: fixed; z-index: 35; left: 0; right: 0; top: 0; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; background-color: #5a8f7b; background-image: linear-gradient(rgba(255, 255, 255, .2) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .2) 1px, transparent 1px); background-size: 60px 60px; overflow: hidden; }
+html[data-game="fill-the-blank"] .fb-edit > * { width: 100%; max-width: 620px; margin-left: auto; margin-right: auto; }
+html[data-game="fill-the-blank"] .fb-edit .pk-cd { flex: none; max-width: 620px; }
+html[data-game="fill-the-blank"] .fb-edit-page { flex: 1 1 0; min-height: 0; max-height: 300px; display: flex; }
+html[data-game="fill-the-blank"] .fb-edit-page .fb-page { flex: 1; min-width: 0; }
+html[data-game="fill-the-blank"] .fb-edit-form { flex: none; display: flex; flex-direction: column; gap: 6px; }
+html[data-game="fill-the-blank"] .fb-edit-box { position: relative; }
+html[data-game="fill-the-blank"] .fb-edit-input { width: 100%; min-height: 50px; padding: 8px 48px 8px 12px; border: 2px solid var(--fb-ink); border-radius: 2px; background: #fffdf5; color: var(--fb-ink); font: 700 1.15rem var(--font); }
+html[data-game="fill-the-blank"] .fb-edit-input:focus { outline: none; box-shadow: 0 0 0 3px var(--fb-yellow); }
+html[data-game="fill-the-blank"] .fb-edit-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #544e41; }
+html[data-game="fill-the-blank"] .fb-edit-count.low { color: #a82c19; }
+html[data-game="fill-the-blank"] .fb-edit-note { margin: 0; font-weight: 700; text-align: center; line-height: 1.2; }
+html[data-game="fill-the-blank"] .fb-edit-note.bad { background: var(--fb-news); border: 2px solid #a82c19; color: #a82c19; padding: 4px 8px; }
+html[data-game="fill-the-blank"] .fb-edit-btns { display: flex; gap: 8px; }
+html[data-game="fill-the-blank"] .fb-edit-btns .btn { flex: 1; }
+html[data-game="fill-the-blank"] .fb-edit-btns .btn.ghost { background: var(--fb-news); }
+@media (min-height: 600px) {
+  html[data-game="fill-the-blank"] .fb-edit { padding-top: 16px; }
+}
+
+/* ---- the newsroom ---- */
+html[data-game="fill-the-blank"] .fb-room { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 6px; }
+html[data-game="fill-the-blank"] .fb-person { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 5px 10px 5px 6px; background: var(--fb-news); border: 1px dashed var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-person-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-person small { font-size: .95rem; }
+html[data-game="fill-the-blank"] .fb-person.done { border-style: solid; box-shadow: inset 5px 0 0 var(--fb-ink); padding-left: 11px; }
+html[data-game="fill-the-blank"] .fb-person.judge { background: var(--fb-ink); color: var(--fb-news); border-style: solid; }
+html[data-game="fill-the-blank"] .fb-person.away { background: rgba(243, 238, 222, .75); }
+
+/* ---- reading ---- */
+html[data-game="fill-the-blank"] .fb .pk-body:has(> .fb-stage) { overflow: visible; }
+html[data-game="fill-the-blank"] .fb-stage { flex: 1 1 0; min-height: 0; perspective: 1400px; }
+html[data-game="fill-the-blank"] .fb-full.turn { transform-origin: left center; animation: fill-the-blank-turn .34s ease-out; }
+html[data-game="fill-the-blank"] .fb-full.back { transform-origin: right center; animation: fill-the-blank-back .34s ease-out; }
+@keyframes fill-the-blank-turn { from { transform: rotateY(55deg) translateX(50px); opacity: 0; } }
+@keyframes fill-the-blank-back { from { transform: rotateY(-55deg) translateX(-50px); opacity: 0; } }
+html[data-game="fill-the-blank"] .fb-reader { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="fill-the-blank"] .fb-tabs { position: relative; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; justify-content: safe center; padding: 2px; }
+html[data-game="fill-the-blank"] .fb-tabs::-webkit-scrollbar { display: none; }
+html[data-game="fill-the-blank"] .fb-tab { flex: none; min-width: 44px; height: 44px; display: grid; place-items: center; padding: 0 6px; border: 2px solid var(--fb-ink); border-radius: 2px; background: var(--fb-news); color: var(--fb-ink); font-weight: 700; font-size: 1.05rem; }
+html[data-game="fill-the-blank"] .fb-tab.on { background: var(--fb-yellow); box-shadow: inset 0 -4px 0 var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-tab.new { border-style: dashed; background: transparent; }
+html[data-game="fill-the-blank"] .fb-tab.voted:not(.on) { background: var(--fb-ink); color: var(--fb-news); }
+html[data-game="fill-the-blank"] .fb-tabs.watch .fb-tab { min-width: 28px; height: 28px; font-size: .95rem; border-width: 1px; }
+html[data-game="fill-the-blank"] .fb-tabs.watch .fb-tab.on { box-shadow: inset 0 -3px 0 var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-step .fb-mark { font-size: .9em; }
+html[data-game="fill-the-blank"] .fb-actions .fb-step:has(+ .fb-wide), html[data-game="fill-the-blank"] .fb-actions .fb-wide + .fb-step { min-width: 78px; font-size: 1.02rem; padding: 6px 4px; }
+html[data-game="fill-the-blank"] .fb-step:last-child { flex-direction: row-reverse; }
+
+/* ---- printed ---- */
+html[data-game="fill-the-blank"] .fb-printed { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="fill-the-blank"] .fb-printed .fb-desk { height: clamp(150px, 27dvh, 300px); }
+html[data-game="fill-the-blank"] .fb-pressbox { position: relative; }
+html[data-game="fill-the-blank"] .fb-press { position: absolute; z-index: 2; inset: 0; overflow: hidden; background: #2b2a26; opacity: 0; animation: fill-the-blank-plate 1.75s linear; }
+html[data-game="fill-the-blank"] .fb-press::before, html[data-game="fill-the-blank"] .fb-press::after { content: ''; position: absolute; z-index: 2; left: 0; right: 0; height: 20px; background: repeating-linear-gradient(90deg, #8f8c83 0 2px, #6b6962 2px 16px); box-shadow: 0 0 0 2px #191713; }
+html[data-game="fill-the-blank"] .fb-press::before { top: 0; }
+html[data-game="fill-the-blank"] .fb-press::after { bottom: 0; }
+html[data-game="fill-the-blank"] .fb-press i { position: absolute; left: 12%; right: 12%; top: 0; height: 74%; background: repeating-linear-gradient(#191713 0 12px, transparent 12px 20px) 50% 14px / 70% 32px no-repeat, repeating-linear-gradient(#bdb6a2 0 4px, transparent 4px 10px) 50% 62px / 82% 200px no-repeat, var(--fb-news); transform: translateY(160%); animation: fill-the-blank-sheet .52s linear; }
+html[data-game="fill-the-blank"] .fb-press i:nth-child(2) { animation-delay: .4s; animation-duration: .44s; }
+html[data-game="fill-the-blank"] .fb-press i:nth-child(3) { animation-delay: .76s; animation-duration: .38s; }
+html[data-game="fill-the-blank"] .fb-press i:nth-child(4) { animation-delay: 1.08s; animation-duration: .6s; }
+html[data-game="fill-the-blank"] .fb-printed.roll .fb-desk { z-index: 3; animation: fill-the-blank-spin .95s cubic-bezier(.15, .7, .3, 1) 1.5s backwards; }
+@keyframes fill-the-blank-plate { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fill-the-blank-sheet { from { transform: translateY(150%); } to { transform: translateY(-120%); } }
+@keyframes fill-the-blank-spin { from { transform: rotate(-900deg) scale(.04); opacity: 0; } 15% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes fill-the-blank-in { from { transform: translateY(8px); opacity: 0; } }
+html[data-game="fill-the-blank"] .fb-byline { flex: none; padding: 7px 10px; background: var(--fb-news); border: 1px solid var(--fb-ink); text-align: center; }
+html[data-game="fill-the-blank"] .fb-by { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; }
+html[data-game="fill-the-blank"] .fb-by b { min-width: 0; font-family: var(--font-display); font-weight: 400; font-size: 1.25rem; line-height: 1.1; overflow-wrap: anywhere; }
+html[data-game="fill-the-blank"] .fb-by .avatar { width: 32px; height: 32px; }
+html[data-game="fill-the-blank"] .fb-plus { flex: none; padding: 2px 8px; background: var(--fb-ink); color: var(--fb-news); font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-how { margin: 3px 0 0; font-weight: 500; line-height: 1.2; }
+html[data-game="fill-the-blank"] .fb-winners { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 5px; font-weight: 700; }
+html[data-game="fill-the-blank"] .rolling :is(.fb-sent, .fb-byline) { visibility: hidden; }
+html[data-game="fill-the-blank"] .fb-sent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+html[data-game="fill-the-blank"] .fb-sent-row { display: flex; align-items: center; gap: 9px; padding: 6px 10px 6px 7px; background: var(--fb-news); border: 1px solid #8d8674; animation: fill-the-blank-in .3s ease-out var(--d, 0ms) backwards; }
+html[data-game="fill-the-blank"] .rolling .fb-sent-row { animation: none; }
+html[data-game="fill-the-blank"] .fb-sent-row.won { border: 2px solid var(--fb-ink); background: #fffdf5; }
+html[data-game="fill-the-blank"] .fb-sent-main { flex: 1; min-width: 0; line-height: 1.2; }
+html[data-game="fill-the-blank"] .fb-sent-main > b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="fill-the-blank"] .fb-sent-main > b small { font-size: .92rem; font-weight: 500; }
+html[data-game="fill-the-blank"] .fb-strips { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 2px; }
+html[data-game="fill-the-blank"] .fb-strip { padding: 1px 6px; background: #e1dac6; overflow-wrap: anywhere; }
+html[data-game="fill-the-blank"] .won .fb-strip { background: var(--fb-yellow); font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-strip small { margin-right: 5px; font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-none { font-style: italic; font-weight: 600; color: #544e41; }
+html[data-game="fill-the-blank"] .fb-pts { flex: none; text-align: center; font-size: .9rem; line-height: 1.1; }
+html[data-game="fill-the-blank"] .fb-pts b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; }
+
+/* ---- start page ---- */
+html[data-game="fill-the-blank"] .gamepage-body { max-width: 680px; }
+html[data-game="fill-the-blank"] .gamepage-top:has(.fb-hero) { flex-direction: column; align-items: stretch; gap: 10px; }
+html[data-game="fill-the-blank"] .gamepage-top:has(.fb-hero) .gamepage-blurb { text-align: center; text-wrap: balance; }
+html[data-game="fill-the-blank"] .fb-hero-art { position: relative; height: 262px; overflow: hidden; }
+html[data-game="fill-the-blank"] .fb-hero-page { position: absolute; left: 50%; top: 10px; width: min(440px, 88%); height: 300px; margin-left: calc(min(440px, 88%) / -2); transform: rotate(-1.6deg); display: flex; flex-direction: column; align-items: stretch; padding: 10px 18px; background: var(--fb-news); box-shadow: 0 8px 20px rgba(15, 35, 28, .45); text-align: center; container-type: inline-size; }
+html[data-game="fill-the-blank"] .fb-hero-mast { font-family: var(--font-display); font-weight: 400; font-size: 9.6cqi; line-height: 1.1; text-transform: uppercase; white-space: nowrap; }
+html[data-game="fill-the-blank"] .fb-hero-line { display: flex; justify-content: space-between; border: solid var(--fb-ink); border-width: 2px 0 1px; padding: 1px 2px; font-size: .9rem; font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-hero-head { margin-top: 9px; font-family: var(--font-display); font-size: 7.2cqi; line-height: 1.1; }
+html[data-game="fill-the-blank"] .fb-hero-hole { align-self: center; width: 78%; margin: 6px 0 10px; border: 2px dashed var(--fb-ink); background: #fffdf5; }
+html[data-game="fill-the-blank"] .fb-hero-cut { display: block; margin: -5px -12px -3px; padding: 7px 10px 8px; background: var(--fb-yellow); clip-path: var(--fb-tear); transform: rotate(-2.4deg); font-weight: 700; font-size: 9cqi; line-height: 1.05; animation: fill-the-blank-land .5s cubic-bezier(.3, 1.3, .5, 1) .35s backwards; }
+@keyframes fill-the-blank-land { from { transform: translate(60px, 110px) rotate(16deg) scale(1.15); opacity: 0; } }
+html[data-game="fill-the-blank"] .fb-hero-cols { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+html[data-game="fill-the-blank"] .fb-hero-cols i { background: repeating-linear-gradient(#bdb6a2 0 4px, transparent 4px 10px); }
+html[data-game="fill-the-blank"] .fb-hero-scrap { position: absolute; padding: 10px 14px; background: #fffdf5; clip-path: var(--fb-tear); font-weight: 700; font-size: 1.02rem; line-height: 1.1; }
+html[data-game="fill-the-blank"] .fb-hero-scrap.a { left: 0; bottom: 12px; transform: rotate(-9deg); }
+html[data-game="fill-the-blank"] .fb-hero-scrap.b { right: 0; bottom: 40px; max-width: 148px; transform: rotate(7deg); text-align: center; }
+html[data-game="fill-the-blank"] .fb-hero-art > .fb-scissors { position: absolute; left: 47%; bottom: -3px; width: 104px; height: 56px; transform: rotate(-14deg); filter: drop-shadow(0 3px 2px rgba(15, 35, 28, .4)); }
+html[data-game="fill-the-blank"] .fb-hero-guide { display: flex; justify-content: center; }
+html[data-game="fill-the-blank"] .fb-guide { width: 100%; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px 14px; padding: 12px; background: var(--fb-news); border: 2px solid var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-guide h3 { font-size: 1.15rem; line-height: 1.15; }
+html[data-game="fill-the-blank"] .fb-guide p { margin: 4px 0 0; min-height: 5.2em; line-height: 1.3; }
+html[data-game="fill-the-blank"] .fb-guide-art { display: grid; place-items: center; }
+html[data-game="fill-the-blank"] .fb-guide-art .fb-scissors { width: 76px; height: 42px; transform: rotate(-20deg); }
+html[data-game="fill-the-blank"] .fb-guide-stack { position: relative; width: 62px; height: 62px; }
+html[data-game="fill-the-blank"] .fb-guide-stack i { position: absolute; inset: 4px 10px; background: repeating-linear-gradient(#191713 0 4px, transparent 4px 9px) 50% 8px / 70% 13px no-repeat, #fffdf5; border: 2px solid var(--fb-ink); transform: rotate(-12deg); }
+html[data-game="fill-the-blank"] .fb-guide-stack i:nth-child(2) { transform: rotate(4deg); }
+html[data-game="fill-the-blank"] .fb-guide-stack i:nth-child(3) { transform: translateX(8px) rotate(15deg); }
+html[data-game="fill-the-blank"] .fb-guide-print { width: 60px; height: 60px; display: grid; place-items: center; background: var(--fb-yellow); border: 2px solid var(--fb-ink); font-size: 2rem; transform: rotate(-5deg); }
+html[data-game="fill-the-blank"] .fb-guide-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+html[data-game="fill-the-blank"] .fb-guide-count { margin-right: auto; font-weight: 700; }
+html[data-game="fill-the-blank"] .modal .fb-guide { margin-bottom: 12px; background: #fffdf5; }
+
+/* ---- results ---- */
+html[data-game="fill-the-blank"] .fb-final { display: flex; flex-direction: column; gap: 12px; }
+html[data-game="fill-the-blank"] .fb-special { border: 1px solid var(--fb-ink); background: #fffdf5; box-shadow: none; padding: 10px 14px 12px; }
+html[data-game="fill-the-blank"] .fb-special .fb-mast b { font-size: clamp(1.35rem, 6.6vw, 1.9rem); }
+html[data-game="fill-the-blank"] .fb-special-by { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 8px 0 4px; }
+html[data-game="fill-the-blank"] .fb-special-by b { min-width: 0; text-align: center; overflow-wrap: anywhere; }
+html[data-game="fill-the-blank"] .fb-wins { list-style: none; margin: 0; padding: 0; }
+html[data-game="fill-the-blank"] .fb-wins li { padding: 7px 0; border-top: 1px solid #8d8674; text-align: center; }
+html[data-game="fill-the-blank"] .fb-wins li.lead { border-top: 0; padding-top: 2px; }
+html[data-game="fill-the-blank"] .fb-wins .fb-head { padding: 0; font-size: 1.05rem; line-height: 1.28; }
+html[data-game="fill-the-blank"] .fb-wins .lead .fb-head { font-size: 1.5rem; }
+html[data-game="fill-the-blank"] .fb-wins small { font-size: .95rem; font-weight: 500; }
+html[data-game="fill-the-blank"] .fb-table { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="fill-the-blank"] .fb-row { display: flex; align-items: center; gap: 9px; padding: 5px 10px 5px 4px; border-bottom: 1px solid #8d8674; }
+html[data-game="fill-the-blank"] .fb-row.won { background: var(--fb-yellow); border: 2px solid var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-row.me:not(.won) { box-shadow: inset 5px 0 0 var(--fb-ink); }
+html[data-game="fill-the-blank"] .fb-rank { width: 1.7em; text-align: center; font-family: var(--font-display); font-weight: 400; }
+html[data-game="fill-the-blank"] .fb-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+html[data-game="fill-the-blank"] .fb-row .fb-pts { font-size: 1rem; }
+html[data-game="fill-the-blank"] .fb-row .fb-pts b { display: inline; font-size: 1.1rem; }
+html[data-game="fill-the-blank"] .results .result-text { font-weight: 500; }
+@media (min-width: 900px) and (min-height: 600px) {
+  html[data-game="fill-the-blank"] .fb-desk { max-width: 760px; width: 100%; margin: 0 auto; }
+  html[data-game="fill-the-blank"] .fb-page .fb-mast b { font-size: 1.7rem; }
+  html[data-game="fill-the-blank"] .fb-full .fb-mast b { font-size: 2.6rem; }
+  html[data-game="fill-the-blank"] .fb-special .fb-mast b { font-size: 1.9rem; }
+  html[data-game="fill-the-blank"] .fb-actions, html[data-game="fill-the-blank"] .fb-note.strong { width: 100%; max-width: 620px; margin-left: auto; margin-right: auto; }
+  html[data-game="fill-the-blank"] .fb .pk-foot > .btn.big { max-width: 420px; margin: 0 auto; }
+  html[data-game="fill-the-blank"] .modal.results { width: min(820px, 100%); }
+  html[data-game="fill-the-blank"] .results .fb-final { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+  html[data-game="fill-the-blank"] .fb-sent { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  html[data-game="fill-the-blank"] .fb-paper { font-size: 1.25rem; }
+  html[data-game="fill-the-blank"] .fb-byline, html[data-game="fill-the-blank"] .fb-pressbox { width: 100%; max-width: 760px; margin: 0 auto; }
+  html[data-game="fill-the-blank"] .fb-room { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+}
+@media (max-width: 480px) {
+  html[data-game="fill-the-blank"] .icon-btn { width: 44px; height: 44px; }
+  html[data-game="fill-the-blank"] .mbar-title h2 { font-size: 1.12rem; }
+  html[data-game="fill-the-blank"] .fb-hero-art { height: 256px; }
+  html[data-game="fill-the-blank"] .fb-hero-scrap.b { bottom: 4px; }
+  html[data-game="fill-the-blank"] .fb-hero-art > .fb-scissors { left: 36%; width: 92px; bottom: -6px; }
+  html[data-game="fill-the-blank"] .fb-full .fb-photo small { display: none; }
+  html[data-game="fill-the-blank"] .fb .pk-foot > .btn.big { min-height: 50px; }
+}
+
+/* Online the chat button joins the bar: the name steps down instead of being cut off. */
+@media (max-width: 400px) and (orientation: portrait) {
+  html[data-game="fill-the-blank"] .match .mbar:has(.mbar-btns .icon-btn:nth-last-of-type(3):not([hidden])) .mbar-title h2 { font-size: .98rem; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="fill-the-blank"] .mbar { background: none; border: 0; }
+  html[data-game="fill-the-blank"] .match { background: linear-gradient(var(--fb-news) 0 47px, transparent 47px); }
+  html[data-game="fill-the-blank"] .match .icon-btn { width: 40px; height: 40px; }
+  html[data-game="fill-the-blank"] .match .mbar-title h2 { font-size: 1rem; }
+  html[data-game="fill-the-blank"] .match > .strip { padding: 7px 0; }
+  html[data-game="fill-the-blank"] .fb { max-width: 1000px; gap: 6px 12px; padding-top: 6px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  html[data-game="fill-the-blank"] .fb .pk-prompt-wrap { overflow: hidden; display: flex; flex-direction: column; }
+  html[data-game="fill-the-blank"] .fb.rolling .pk-prompt-wrap { overflow: visible; }
+  html[data-game="fill-the-blank"] .fb .btn.big { min-height: 46px; font-size: 1.08rem; }
+  html[data-game="fill-the-blank"] .fb .pk-prompt-wrap > .fb-desk { height: auto; flex: 1 1 0; }
+  html[data-game="fill-the-blank"] .fb-printed { flex: 1 1 0; min-height: 0; }
+  html[data-game="fill-the-blank"] .fb-pressbox { flex: 1 1 0; min-height: 0; display: flex; }
+  html[data-game="fill-the-blank"] .fb-printed .fb-desk { flex: 1; min-width: 0; height: auto; }
+  html[data-game="fill-the-blank"] .fb-page { padding: 5px 12px 6px; }
+  html[data-game="fill-the-blank"] .fb-page .fb-mast b { font-size: 1rem; }
+  html[data-game="fill-the-blank"] .fb-full .fb-mast b { font-size: 1.5rem; }
+  html[data-game="fill-the-blank"] .fb-byline { padding: 4px 8px; }
+  html[data-game="fill-the-blank"] .fb-by b { font-size: 1.05rem; }
+  html[data-game="fill-the-blank"] .fb-by .avatar { width: 26px; height: 26px; font-size: .8rem; }
+  html[data-game="fill-the-blank"] .fb-note.strong { padding: 4px 8px; }
+  html[data-game="fill-the-blank"] .fb-row-cuts { margin: 0; padding: 4px 2px; grid-auto-columns: minmax(124px, 31%); gap: 8px; }
+  html[data-game="fill-the-blank"] .fb-paper { padding: 7px 9px; font-size: 1rem; }
+  html[data-game="fill-the-blank"] .fb-hand.all .fb-nav { justify-content: flex-end; }
+  html[data-game="fill-the-blank"] .fb[data-phase="submit"] .pk-body > .fb-note:not(.strong) { display: none; }
+  html[data-game="fill-the-blank"] .fb-reader { min-height: 0; overflow-y: auto; }
+  html[data-game="fill-the-blank"] .fb-tabs:not(.watch) { flex-wrap: wrap; overflow: visible; }
+  html[data-game="fill-the-blank"] .fb-edit { padding: 6px 12px; gap: 5px; }
+  html[data-game="fill-the-blank"] .fb-edit-input { min-height: 44px; }
+  html[data-game="fill-the-blank"] .modal.results { width: min(720px, 100%); }
+  html[data-game="fill-the-blank"] .results .fb-final { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  html[data-game="fill-the-blank"] .fb-hero-art { height: 200px; }
+  html[data-game="fill-the-blank"] .fb-hero-page { width: 360px; margin-left: -180px; }
+  html[data-game="fill-the-blank"] .fb-hero-art > .fb-scissors { left: auto; right: 6px; bottom: 2px; }
+  html[data-game="fill-the-blank"] .fb-full .fb-photo small { display: none; }
+  html[data-game="fill-the-blank"] .fb-guide p { min-height: 2.6em; }
+}
+@container (min-height: 200px) and (max-width: 520px) and (orientation: landscape) {
+  html[data-game="fill-the-blank"] .fb-row-cuts { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 420px) {
+  html[data-game="fill-the-blank"] .fb-edit .fb-mast { display: none; }
+  html[data-game="fill-the-blank"] .fb-edit .fb-page { padding: 4px 10px; }
+  html[data-game="fill-the-blank"] .fb-edit-note:not(.bad) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="fill-the-blank"] .fb *, html[data-game="fill-the-blank"] .fb-hero *, html[data-game="fill-the-blank"] .fb-printed.roll .fb-desk { animation: none !important; }
+
+  /* The shell's near-zero transitions would delay font-size, and the headline fitting would measure the old size. */
+  html[data-game="fill-the-blank"] .fb *, html[data-game="fill-the-blank"] .fb-page, html[data-game="fill-the-blank"] .fb-page * { transition: none !important; }
+  html[data-game="fill-the-blank"] .fb-press { display: none; }
+}
