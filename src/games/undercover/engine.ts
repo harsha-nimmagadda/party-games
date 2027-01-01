@@ -1,43 +1,48 @@
 /**
- * UNDERCOVER engine (REFERENCE GAME: copy this structure).
+ * UNDERCOVER engine.
  *
- * Everyone except the spy (or spies) learns the same secret location plus a personal role; spies only learn that
- * they are spies (and who their fellow spies are). Players chat / talk and question each other.
- *  - Any player may ACCUSE someone once per round: the clock pauses and everyone except the accused votes yes/no.
- *    Unanimous yes reveals the accused: a spy -> the town wins the round; not a spy -> the spies win.
- *    Any "no" (or the vote timing out) -> the vote fails and the clock resumes.
- *  - A spy may at any time (outside a vote) stop the round and GUESS the location: right -> spies win, wrong -> town.
- *  - When the clock runs out there is a FINAL VOTE: everyone picks a suspect; if the single most-voted player is a
- *    spy the town wins, otherwise the spies win.
- * Scores over N rounds: town win = +1 per town player (+1 extra for a successful accuser);
- * spies win = +2 per spy (+2 extra for a spy who guessed the location).
+ * Everybody holds a ticket to the same place, with a role there, except the spy (or spies): their ticket is blank. Spies only
+ * know that they are spies, and who the other spies are. Players question each other while the station clock runs.
+ *  - reveal  everybody looks at their ticket. Pass & play: one by one, then `set` (phone in the middle) before the clock starts.
+ *  - talk    `ask` says whose turn it is to ask. Whoever is asked asks next (never straight back, with 4 or more players).
+ *            A spy may name the place at any moment the clock runs: right = the spies win, wrong = the others win.
+ *            Each player may accuse somebody once.
+ *  - vote    the clock stops. Everybody but the accused votes. It passes with more than two thirds "yes" (so a second spy
+ *            cannot block it alone). After VOTE_MS the missing votes are left out, as long as at least half have voted.
+ *            Passed: the ticket is turned over, which ends the round. Failed: the clock goes on, with LAST_CALL_MS at least.
+ *  - final   the clock has run out: everybody picks one suspect in secret. One single player with the most votes is turned
+ *            over; a tie, or nobody voting, lets the spies get away.
+ *  - result  place, spies and points of the round; then the next round or `over`.
+ * Points: spy caught (or a wrong guess): +1 for everybody else, and +1 more for the accuser. Spies get away: +2 for each spy,
+ * and +2 more for the spy who named the place. People who left get nothing.
+ * Fewer than MIN_LIVE players left: the match ends at once, the running round does not count.
  *
  * Pure and deterministic: no DOM, no Math.random (seeded rng in the state), no Date.now (`now` is passed in).
- * Views: publicView (everyone) + privateView (your role) are split; after a round the result reveals the location
- * and the spies, so nothing secret is left in the public view once the match is over.
+ * The place, the roles and the spies are only in privateView until the round's result is public.
  */
+import { needed, tally } from '../_secret/count';
 import { makeRng, shuffle } from '../rng';
 import type { GameEngine, Outcome, PartyView, PlayerInfo, PlayMode, Seat, ViewSummary } from '../types';
-import { isInt, isIntArray, isObj, pick } from '../util';
-import { LOCATIONS } from './locations';
+import { isInt, isIntArray, isObj, isStr, pick } from '../util';
+import { LOCATIONS, PER_PLATFORM, ROLE_CARDS } from './locations';
 
 // ---- settings ---------------------------------------------------------------------------------
 
 export interface UCSettings {
-  /** Discussion clock per round. */
-  minutes: 5 | 8 | 10;
-  rounds: 3 | 5 | 7;
-  /** Number of spies, or 'auto' (1 up to 10 players, 2 up to 20, else 3). Capped by player count. */
+  /** Talking time per round; 'auto' follows the number of players (see autoMinutes). */
+  minutes: 'auto' | 3 | 5 | 8;
+  rounds: 2 | 3 | 5;
+  /** Number of spies, or 'auto' (1 up to 10 players, 2 up to 20, else 3). Never more than a third of the table. */
   spies: 'auto' | 1 | 2 | 3;
 }
 
-export const DEFAULT_SETTINGS: UCSettings = { minutes: 8, rounds: 5, spies: 'auto' };
+export const DEFAULT_SETTINGS: UCSettings = { minutes: 'auto', rounds: 3, spies: 'auto' };
 
 export function parseSettings(x: unknown): UCSettings {
   const o = isObj(x) ? x : {};
   return {
-    minutes: pick(o.minutes, [5, 8, 10] as const, DEFAULT_SETTINGS.minutes),
-    rounds: pick(o.rounds, [3, 5, 7] as const, DEFAULT_SETTINGS.rounds),
+    minutes: pick(o.minutes, ['auto', 3, 5, 8] as const, DEFAULT_SETTINGS.minutes),
+    rounds: pick(o.rounds, [2, 3, 5] as const, DEFAULT_SETTINGS.rounds),
     spies: pick(o.spies, ['auto', 1, 2, 3] as const, 'auto'),
   };
 }
@@ -48,59 +53,86 @@ export function spyCount(n: number, s: UCSettings['spies']): number {
   return Math.max(1, Math.min(want, Math.floor(n / 3)));
 }
 
+/** Everybody should get to ask and answer about twice: 3 minutes for 3 players, 7 for 12, 9 at most. */
+export const autoMinutes = (n: number): number => Math.min(9, Math.max(3, Math.round(1.5 + n * 0.45)));
+export const roundMinutes = (n: number, s: UCSettings): number => (s.minutes === 'auto' ? autoMinutes(n) : s.minutes);
+/** Longest likely match in minutes: full clocks, plus tickets, votes and results (about 1.5 minutes a round). */
+export const matchMinutes = (n: number, s: UCSettings): number => Math.round(s.rounds * (roundMinutes(n, s) + 1.5));
+
 // ---- timings ----------------------------------------------------------------------------------
 
-export const VOTE_MS = 30_000;
+export const MIN_LIVE = 3;
+export const VOTE_MS = 40_000;
 export const FINAL_MS = 45_000;
-export const RESULT_MS = 15_000;
-/** Time to look at your role before the clock starts anyway (absent players must not stall the room). */
-export const revealMs = (n: number): number => 20_000 + 8_000 * n;
+export const RESULT_MS = 25_000;
+/** After a failed vote the clock has at least this much left, so that a spy can still name the place. */
+export const LAST_CALL_MS = 20_000;
+/** Nobody has asked for this long: anybody may take the turn to ask. */
+export const IDLE_MS = 20_000;
+/** Somebody left during the last vote: those who must choose again get at least this long. */
+const REVOTE_MS = 15_000;
+/** Time to look at your ticket before the clock starts anyway. The first round also has the rules to read. */
+export const revealMs = (round: number): number => (round === 1 ? 45_000 : 25_000);
+const YES_SHARE = 2 / 3;
+
+/** "Yes" votes needed when `voters` people vote. */
+export const yesNeeded = (voters: number): number => needed(voters, YES_SHARE);
 
 // ---- state ------------------------------------------------------------------------------------
 
-export type Phase = 'reveal' | 'talk' | 'vote' | 'final' | 'result' | 'over';
+export type Phase = 'reveal' | 'set' | 'talk' | 'vote' | 'final' | 'result' | 'over';
 
-export type ResultKind = 'caught' | 'wrongAccuse' | 'spyGuessed' | 'spyMissed' | 'finalCaught' | 'finalMissed' | 'spiesLeft';
+export type ResultKind = 'caught' | 'wrongAccuse' | 'spyGuessed' | 'spyMissed' | 'finalCaught' | 'finalMissed' | 'spiesLeft' | 'tooFew';
 
-export interface RoundResult {
-  kind: ResultKind;
-  /** The location and the spies of the round (revealed). */
-  loc: number;
-  spies: Seat[];
-  /** Accused / most-voted player, or the guessing spy. */
-  who: Seat | null;
-  /** The accuser (accusations only). */
-  by: Seat | null;
-  /** The spy's guess (guesses only). */
-  guess: number | null;
-  /** True if the town won the round. */
-  townWins: boolean;
-  /** Points gained this round per seat. */
-  delta: number[];
-}
-
-/** Outcome of the last failed accusation (shown during talk). */
-export interface FailedVote {
+/** An open vote on one player. */
+export interface VoteCount {
   by: Seat;
   target: Seat;
   yes: Seat[];
   no: Seat[];
+  /** "Yes" votes it needed. */
+  need: number;
+}
+
+export interface RoundResult {
+  kind: ResultKind;
+  /** The place and the spies of the round (revealed). */
+  loc: number;
+  spies: Seat[];
+  /** Accused / most-voted player, or the spy who named a place. */
+  who: Seat | null;
+  /** The place the spy named. */
+  guess: number | null;
+  /** The vote that ended the round (accusations only). */
+  vote: VoteCount | null;
+  /** Last vote: suspect per seat, -1 = did not vote. */
+  picks: number[] | null;
+  /** Points gained this round per seat. */
+  delta: number[];
 }
 
 export interface Clock {
   /** Counter that changes whenever the countdown (re)starts (views carry no clock). */
   n: number;
-  /** Length of the running countdown, ms. */
   limitMs: number;
-  /** Host time when it ends (state only, never in views). null while paused. */
+  /** Host time when it ends (state only, never in views). null while stopped. */
   endsAt: number | null;
-  /** Talk clock left while an accusation pauses it. */
+  /** Time left on the talk clock while a vote stops it. */
   leftMs: number | null;
 }
 
-export interface UCState {
+/** Whose turn it is to ask, and who asked them (so they cannot ask straight back). */
+export interface Ask {
   n: number;
-  /** Pass & play: the role reveal has no timeout (the phone goes round). */
+  by: Seat;
+  prev: Seat | null;
+}
+
+export interface UCState {
+  /** Names the match (start time), so that a phone can keep its crossed-off places through a reload. */
+  id: string;
+  n: number;
+  /** Pass & play: one phone goes round, so only the talk clock runs. */
   pass: boolean;
   settings: UCSettings;
   rng: number;
@@ -108,21 +140,24 @@ export interface UCState {
   phase: Phase;
   loc: number;
   spies: Seat[];
-  /** Role index per seat (-1 for spies). */
+  /** Role card per seat (see roleText), -1 for spies. */
   roles: number[];
-  /** Reveal phase: who confirmed seeing their role. */
   seen: boolean[];
+  /** Pass & play: somebody looks at their ticket again during the talk. */
+  look: Seat | null;
+  ask: Ask;
+  askAt: number;
   clock: Clock;
-  /** Second clock for votes / final vote / result screen. */
+  /** Second clock for votes and the result screen. */
   sub: Clock | null;
-  /** Running accusation. votes: null = not yet, true/false. */
   accuse: { by: Seat; target: Seat; votes: (boolean | null)[] } | null;
   /** Who already used their accusation this round. */
   accused: boolean[];
-  lastVote: FailedVote | null;
-  /** Final vote: suspect per seat (-1 = not voted). */
+  lastVote: VoteCount | null;
+  /** Last vote: suspect per seat (-1 = not voted). */
   final: number[] | null;
   result: RoundResult | null;
+  hist: RoundResult[];
   scores: number[];
   gone: boolean[];
   usedLocs: number[];
@@ -132,6 +167,10 @@ export interface UCState {
 
 export type UCAction =
   | { t: 'seen' }
+  | { t: 'go' }
+  | { t: 'look' }
+  | { t: 'ask'; target: Seat }
+  | { t: 'take' }
   | { t: 'accuse'; target: Seat }
   | { t: 'vote'; yes: boolean }
   | { t: 'guess'; loc: number }
@@ -142,8 +181,12 @@ export function parseAction(x: unknown): UCAction | null {
   if (!isObj(x) || typeof x.t !== 'string') return null;
   switch (x.t) {
     case 'seen':
+    case 'go':
+    case 'look':
+    case 'take':
     case 'next':
       return { t: x.t };
+    case 'ask':
     case 'accuse':
     case 'final':
       return isInt(x.target, 0, 99) ? { t: x.t, target: x.target } : null;
@@ -158,83 +201,106 @@ export function parseAction(x: unknown): UCAction | null {
 
 // ---- views ------------------------------------------------------------------------------------
 
-/** Public view: never contains the location, the roles or the spies until a round's result reveals them. */
+/** Public view: never contains the place, the roles or the spies until a round's result reveals them. */
 export interface UCPub {
+  id: string;
   n: number;
   round: number;
   rounds: number;
   phase: Phase;
   spyCount: number;
   seen: boolean[];
-  /** Countdown of the current phase (reveal, talk, vote, final, result): counter + length (see src/party/countdown.ts). */
+  look: Seat | null;
+  ask: Ask;
+  /** Countdown of the current phase: counter + length (see src/party/countdown.ts). */
   timer: { n: number; limitMs: number } | null;
-  /** During an accusation vote: ms left on the paused talk clock. */
+  /** During a vote: ms left on the stopped talk clock. */
   talkLeft: number | null;
-  accuse: { by: Seat; target: Seat; voted: boolean[] } | null;
+  accuse: { by: Seat; target: Seat; voted: boolean[]; need: number } | null;
   accused: boolean[];
-  lastVote: FailedVote | null;
-  /** Final vote: who has voted (not for whom). */
+  lastVote: VoteCount | null;
+  /** Last vote: who has voted (not for whom). */
   finalVoted: boolean[] | null;
-  /** Revealed result of the round (result / over phases). */
+  /** Result of the round that just ended (result / over phases). */
   result: RoundResult | null;
+  /** Every finished round so far. */
+  hist: RoundResult[];
   scores: number[];
   gone: boolean[];
 }
 
-/** Private view: tiny (big rooms seal it per player; budget 300 bytes). Indices into LOCATIONS / roles. */
+/** Private view: tiny (big rooms seal it per player; budget 300 bytes). Indices into LOCATIONS / role cards. */
 export type UCPriv = { spy: true; fellow: Seat[] } | { spy: false; loc: number; role: number };
 
 export type UCView = PartyView<UCPub, UCPriv>;
 
+const showsResult = (p: Phase): boolean => p === 'result' || p === 'over';
+
 export function publicView(s: UCState): UCPub {
-  const clk = s.phase === 'talk' || (s.phase === 'reveal' && !s.pass) ? s.clock : s.sub;
+  const clk = s.phase === 'talk' || s.phase === 'reveal' ? s.clock : s.sub;
   return {
+    id: s.id,
     n: s.n,
     round: s.round,
     rounds: s.settings.rounds,
     phase: s.phase,
     spyCount: s.spies.length,
     seen: s.seen.slice(),
-    timer: clk ? { n: clk.n, limitMs: clk.limitMs } : null,
+    look: s.look,
+    ask: { ...s.ask },
+    timer: clk && clk.endsAt !== null ? { n: clk.n, limitMs: clk.limitMs } : null,
     talkLeft: s.phase === 'vote' ? s.clock.leftMs : null,
-    accuse: s.accuse ? { by: s.accuse.by, target: s.accuse.target, voted: s.accuse.votes.map((v) => v !== null) } : null,
+    accuse: s.accuse ? { by: s.accuse.by, target: s.accuse.target, voted: s.accuse.votes.map((v) => v !== null), need: yesNeeded(votersOf(s, s.accuse.target).length) } : null,
     accused: s.accused.slice(),
     lastVote: s.lastVote,
     finalVoted: s.final ? s.final.map((v) => v >= 0) : null,
-    result: s.result,
+    result: showsResult(s.phase) ? s.result : null,
+    hist: s.hist,
     scores: s.scores.slice(),
     gone: s.gone.slice(),
   };
 }
 
+/** Nothing for people who left, and nothing once the round's result has shown it all. */
 export function privateView(s: UCState, seat: Seat): UCPriv | null {
-  if (seat < 0 || seat >= s.n || s.phase === 'over') return null;
+  if (seat < 0 || seat >= s.n || s.gone[seat] || showsResult(s.phase)) return null;
   if (s.spies.includes(seat)) return { spy: true, fellow: s.spies.filter((x) => x !== seat) };
   return { spy: false, loc: s.loc, role: s.roles[seat] ?? 0 };
 }
 
-const PHASES: Phase[] = ['reveal', 'talk', 'vote', 'final', 'result', 'over'];
-const KINDS: ResultKind[] = ['caught', 'wrongAccuse', 'spyGuessed', 'spyMissed', 'finalCaught', 'finalMissed', 'spiesLeft'];
+const PHASES: Phase[] = ['reveal', 'set', 'talk', 'vote', 'final', 'result', 'over'];
+const KINDS: ResultKind[] = ['caught', 'wrongAccuse', 'spyGuessed', 'spyMissed', 'finalCaught', 'finalMissed', 'spiesLeft', 'tooFew'];
+const MAX_LOC = LOCATIONS.length - 1;
 
 const boolArr = (x: unknown, n: number): x is boolean[] => Array.isArray(x) && x.length === n && x.every((v) => typeof v === 'boolean');
 const seatOrNull = (x: unknown, n: number): x is Seat | null => x === null || isInt(x, 0, n - 1);
+const seats = (x: unknown, n: number): x is Seat[] => isIntArray(x, null, 0, n - 1) && x.length <= n;
+
+function parseVote(x: unknown, n: number): VoteCount | null | undefined {
+  if (x === null) return null;
+  if (!isObj(x) || !isInt(x.by, 0, n - 1) || !isInt(x.target, 0, n - 1) || !seats(x.yes, n) || !seats(x.no, n) || !isInt(x.need, 1, n)) return undefined;
+  return { by: x.by, target: x.target, yes: x.yes, no: x.no, need: x.need };
+}
 
 function parseResult(x: unknown, n: number): RoundResult | null | undefined {
   if (x === null) return null;
-  if (!isObj(x) || !KINDS.includes(x.kind as ResultKind) || !isInt(x.loc, 0, LOCATIONS.length - 1) || !isIntArray(x.spies, null, 0, n - 1) || x.spies.length > 3) return undefined;
-  if (!seatOrNull(x.who, n) || !seatOrNull(x.by, n) || !(x.guess === null || isInt(x.guess, 0, LOCATIONS.length - 1)) || typeof x.townWins !== 'boolean') return undefined;
-  if (!isIntArray(x.delta, n, -100, 100)) return undefined;
-  return { kind: x.kind as ResultKind, loc: x.loc, spies: x.spies, who: x.who, by: x.by, guess: x.guess as number | null, townWins: x.townWins, delta: x.delta };
+  if (!isObj(x) || !KINDS.includes(x.kind as ResultKind) || !isInt(x.loc, 0, MAX_LOC) || !seats(x.spies, n) || x.spies.length < 1 || x.spies.length > 3) return undefined;
+  if (!seatOrNull(x.who, n) || !(x.guess === null || isInt(x.guess, 0, MAX_LOC)) || !isIntArray(x.delta, n, 0, 100)) return undefined;
+  const vote = parseVote(x.vote, n);
+  if (vote === undefined || !(x.picks === null || isIntArray(x.picks, n, -1, n - 1))) return undefined;
+  return { kind: x.kind as ResultKind, loc: x.loc, spies: x.spies, who: x.who, guess: x.guess as number | null, vote, picks: x.picks as number[] | null, delta: x.delta };
 }
 
 /** Validate an untrusted `{ pub, priv }`. Every field is checked; anything off -> null. */
 export function parseView(x: unknown): UCView | null {
   if (!isObj(x) || !isObj(x.pub)) return null;
   const p = x.pub;
-  if (!isInt(p.n, 3, 100)) return null;
+  if (!isInt(p.n, 3, 100) || !isStr(p.id, 16)) return null;
   const n = p.n;
-  if (!isInt(p.round, 1, 7) || !isInt(p.rounds, 1, 7) || !PHASES.includes(p.phase as Phase) || !isInt(p.spyCount, 1, 3)) return null;
-  if (!boolArr(p.seen, n) || !boolArr(p.accused, n) || !boolArr(p.gone, n) || !isIntArray(p.scores, n, -1000, 1000)) return null;
+  if (!isInt(p.round, 1, 5) || !isInt(p.rounds, 1, 5) || !PHASES.includes(p.phase as Phase) || !isInt(p.spyCount, 1, 3)) return null;
+  if (!boolArr(p.seen, n) || !boolArr(p.accused, n) || !boolArr(p.gone, n) || !isIntArray(p.scores, n, 0, 1000) || !seatOrNull(p.look, n)) return null;
+  const k = p.ask;
+  if (!isObj(k) || !isInt(k.n, 0, 1e9) || !isInt(k.by, 0, n - 1) || !seatOrNull(k.prev, n)) return null;
   let timer: UCPub['timer'] = null;
   if (p.timer !== null) {
     const t = p.timer;
@@ -245,25 +311,31 @@ export function parseView(x: unknown): UCView | null {
   let accuse: UCPub['accuse'] = null;
   if (p.accuse !== null) {
     const a = p.accuse;
-    if (!isObj(a) || !isInt(a.by, 0, n - 1) || !isInt(a.target, 0, n - 1) || !boolArr(a.voted, n)) return null;
-    accuse = { by: a.by, target: a.target, voted: a.voted };
+    if (!isObj(a) || !isInt(a.by, 0, n - 1) || !isInt(a.target, 0, n - 1) || !boolArr(a.voted, n) || !isInt(a.need, 1, n)) return null;
+    accuse = { by: a.by, target: a.target, voted: a.voted, need: a.need };
   }
-  let lastVote: FailedVote | null = null;
-  if (p.lastVote !== null) {
-    const v = p.lastVote;
-    if (!isObj(v) || !isInt(v.by, 0, n - 1) || !isInt(v.target, 0, n - 1) || !isIntArray(v.yes, null, 0, n - 1) || !isIntArray(v.no, null, 0, n - 1)) return null;
-    lastVote = { by: v.by, target: v.target, yes: v.yes, no: v.no };
-  }
-  if (!(p.finalVoted === null || boolArr(p.finalVoted, n))) return null;
+  if ((p.phase === 'vote') !== (accuse !== null)) return null;
+  const lastVote = parseVote(p.lastVote, n);
+  if (lastVote === undefined || !(p.finalVoted === null || boolArr(p.finalVoted, n))) return null;
   const result = parseResult(p.result, n);
-  if (result === undefined) return null;
+  if (result === undefined || showsResult(p.phase as Phase) !== (result !== null)) return null;
+  if (!Array.isArray(p.hist) || p.hist.length > 5) return null;
+  const hist: RoundResult[] = [];
+  for (const r of p.hist) {
+    const q = parseResult(r, n);
+    if (!q) return null;
+    hist.push(q);
+  }
   const pub: UCPub = {
+    id: p.id,
     n,
     round: p.round,
     rounds: p.rounds,
     phase: p.phase as Phase,
     spyCount: p.spyCount,
     seen: p.seen,
+    look: p.look,
+    ask: { n: k.n, by: k.by, prev: k.prev },
     timer,
     talkLeft: p.talkLeft as number | null,
     accuse,
@@ -271,6 +343,7 @@ export function parseView(x: unknown): UCView | null {
     lastVote,
     finalVoted: p.finalVoted as boolean[] | null,
     result,
+    hist,
     scores: p.scores,
     gone: p.gone,
   };
@@ -279,10 +352,10 @@ export function parseView(x: unknown): UCView | null {
     const q = x.priv;
     if (!isObj(q) || typeof q.spy !== 'boolean') return null;
     if (q.spy) {
-      if (!isIntArray(q.fellow, null, 0, n - 1) || q.fellow.length > 2) return null;
+      if (!seats(q.fellow, n) || q.fellow.length > 2) return null;
       priv = { spy: true, fellow: q.fellow };
     } else {
-      if (!isInt(q.loc, 0, LOCATIONS.length - 1) || !isInt(q.role, 0, 5)) return null;
+      if (!isInt(q.loc, 0, MAX_LOC) || !isInt(q.role, 0, ROLE_CARDS - 1)) return null;
       priv = { spy: false, loc: q.loc, role: q.role };
     }
   }
@@ -292,22 +365,33 @@ export function parseView(x: unknown): UCView | null {
 // ---- rules ------------------------------------------------------------------------------------
 
 const live = (s: UCState): Seat[] => Array.from({ length: s.n }, (_, i) => i).filter((i) => !s.gone[i]);
+const votersOf = (s: UCState, target: Seat): Seat[] => live(s).filter((i) => i !== target);
 
-/** Deal a new round: pick location (no repeats until all are used), spies and roles. */
+/** Who `by` may ask: anybody present but themselves, and not the one who just asked them (with 4 or more players). */
+export function askable(p: { n: number; gone: boolean[]; ask: Ask }): Seat[] {
+  const all = Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i] && i !== p.ask.by);
+  return all.length >= 3 ? all.filter((i) => i !== p.ask.prev) : all;
+}
+
+const stopped = (c: Clock, leftMs: number | null = null): Clock => ({ n: c.n + 1, limitMs: c.limitMs, endsAt: null, leftMs });
+/** A second clock. On one shared phone nothing but the talk clock runs. */
+const subClock = (s: UCState, n: number, ms: number, now: number): Clock | null => (s.pass ? null : { n, limitMs: ms, endsAt: now + ms, leftMs: null });
+
+/** Deal a new round: pick the place (no repeats until all are used), spies, roles and who asks first. */
 function deal(s: UCState, round: number, now: number): UCState {
   const rng = makeRng(s.rng);
-  let used = s.usedLocs.length >= LOCATIONS.length ? [] : s.usedLocs;
+  const used = s.usedLocs.length >= LOCATIONS.length ? [] : s.usedLocs;
   const free = LOCATIONS.map((_, i) => i).filter((i) => !used.includes(i));
   const loc = free[rng.int(free.length)]!;
-  used = [...used, loc];
-  const seats = live(s);
-  const k = Math.min(spyCount(s.n, s.settings.spies), Math.max(1, Math.floor(seats.length / 3)));
-  const spies = shuffle(seats, rng).slice(0, k).sort((a, b) => a - b);
-  // Roles: shuffle the location's roles and hand them out round-robin (duplicates only with > 6 players).
-  const order = shuffle([0, 1, 2, 3, 4, 5], rng);
+  const here = live(s);
+  const spies = shuffle(here, rng).slice(0, spyCount(here.length, s.settings.spies)).sort((a, b) => a - b);
+  // The twelve roles first, then the same twelve with a twist: nobody shares a ticket, even in the biggest room.
+  const cards: number[] = [];
+  for (let base = 0; base < ROLE_CARDS; base += PER_PLATFORM) cards.push(...shuffle(Array.from({ length: PER_PLATFORM }, (_, i) => base + i), rng));
   let r = 0;
-  const roles = Array.from({ length: s.n }, (_, i) => (spies.includes(i) ? -1 : order[r++ % order.length]!));
-  const limit = s.pass ? 0 : revealMs(seats.length);
+  const roles = Array.from({ length: s.n }, (_, i) => (s.gone[i] || spies.includes(i) ? -1 : cards[r++ % cards.length]!));
+  const first = here[rng.int(here.length)]!;
+  const limit = revealMs(round);
   return {
     ...s,
     rng: rng.state(),
@@ -317,6 +401,9 @@ function deal(s: UCState, round: number, now: number): UCState {
     spies,
     roles,
     seen: s.gone.slice(),
+    look: null,
+    ask: { n: s.ask.n + 1, by: first, prev: null },
+    askAt: now,
     clock: { n: s.clock.n + 1, limitMs: limit, endsAt: s.pass ? null : now + limit, leftMs: null },
     sub: null,
     accuse: null,
@@ -324,13 +411,14 @@ function deal(s: UCState, round: number, now: number): UCState {
     lastVote: null,
     final: null,
     result: null,
-    usedLocs: used,
+    usedLocs: [...used, loc],
   };
 }
 
 export function init(players: PlayerInfo[], settings: UCSettings, seed: number, now: number, mode: PlayMode = 'online'): UCState {
   const n = players.length;
   const base: UCState = {
+    id: Math.floor(now).toString(36).slice(0, 16),
     n,
     pass: mode === 'pass',
     settings: parseSettings(settings),
@@ -341,6 +429,9 @@ export function init(players: PlayerInfo[], settings: UCSettings, seed: number, 
     spies: [],
     roles: [],
     seen: [],
+    look: null,
+    ask: { n: 0, by: 0, prev: null },
+    askAt: now,
     clock: { n: 0, limitMs: 0, endsAt: null, leftMs: null },
     sub: null,
     accuse: null,
@@ -348,6 +439,7 @@ export function init(players: PlayerInfo[], settings: UCSettings, seed: number, 
     lastVote: null,
     final: null,
     result: null,
+    hist: [],
     scores: Array<number>(n).fill(0),
     gone: Array<boolean>(n).fill(false),
     usedLocs: [],
@@ -356,111 +448,119 @@ export function init(players: PlayerInfo[], settings: UCSettings, seed: number, 
 }
 
 function startTalk(s: UCState, now: number): UCState {
-  const ms = s.settings.minutes * 60_000;
-  return { ...s, phase: 'talk', clock: { n: s.clock.n + 1, limitMs: ms, endsAt: now + ms, leftMs: null }, sub: null };
+  const ms = roundMinutes(live(s).length, s.settings) * 60_000;
+  return { ...s, phase: 'talk', seen: s.seen.map(() => true), look: null, askAt: now, clock: { n: s.clock.n + 1, limitMs: ms, endsAt: now + ms, leftMs: null }, sub: null };
+}
+
+/** Everybody has a ticket. One phone: put it in the middle first, so that nobody starts the clock with it in their hand. */
+const allSeen = (s: UCState, now: number): UCState => (s.pass ? { ...s, phase: 'set' } : startTalk(s, now));
+
+/** The vote is off or has failed: the clock goes on. */
+function resume(s: UCState, now: number): UCState {
+  const left = Math.max(LAST_CALL_MS, s.clock.leftMs ?? 0);
+  return { ...s, phase: 'talk', accuse: null, sub: null, askAt: now, clock: { n: s.clock.n + 1, limitMs: left, endsAt: now + left, leftMs: null } };
 }
 
 /** End the round with a result and show it. */
-function finishRound(s: UCState, kind: ResultKind, now: number, who: Seat | null, by: Seat | null, guess: number | null): UCState {
-  const townWins = kind === 'caught' || kind === 'spyMissed' || kind === 'finalCaught';
+function finishRound(s: UCState, kind: ResultKind, now: number, o: { who?: Seat | null; guess?: number; vote?: VoteCount; picks?: number[] } = {}): UCState {
+  const caught = kind === 'caught' || kind === 'spyMissed' || kind === 'finalCaught';
+  const away = kind === 'wrongAccuse' || kind === 'spyGuessed' || kind === 'finalMissed';
+  const who = o.who ?? null;
   const delta = Array<number>(s.n).fill(0);
-  if (kind !== 'spiesLeft') {
-    for (let i = 0; i < s.n; i++) {
-      if (s.gone[i]) continue;
-      const spy = s.spies.includes(i);
-      if (townWins && !spy) delta[i] = 1 + (kind === 'caught' && i === by ? 1 : 0);
-      if (!townWins && spy) delta[i] = 2 + (kind === 'spyGuessed' && i === who ? 2 : 0);
-    }
+  for (const i of live(s)) {
+    const spy = s.spies.includes(i);
+    if (caught && !spy) delta[i] = kind === 'caught' && i === o.vote?.by ? 2 : 1;
+    if (away && spy) delta[i] = kind === 'spyGuessed' && i === who ? 4 : 2;
   }
-  const result: RoundResult = { kind, loc: s.loc, spies: s.spies.slice(), who, by, guess, townWins, delta };
-  const n = s.clock.n + 1;
+  const result: RoundResult = { kind, loc: s.loc, spies: s.spies.slice(), who, guess: o.guess ?? null, vote: o.vote ?? null, picks: o.picks ?? null, delta };
+  const clock = stopped(s.clock);
   return {
     ...s,
-    phase: 'result',
+    phase: kind === 'tooFew' ? 'over' : 'result',
+    look: null,
     result,
+    hist: [...s.hist, result],
     accuse: null,
     final: null,
     scores: s.scores.map((v, i) => v + delta[i]!),
-    clock: { ...s.clock, n, endsAt: null, leftMs: null },
-    sub: { n, limitMs: RESULT_MS, endsAt: now + RESULT_MS, leftMs: null },
+    clock,
+    sub: kind === 'tooFew' ? null : subClock(s, clock.n, RESULT_MS, now),
   };
 }
 
 function nextRound(s: UCState, now: number): UCState {
-  if (s.round >= s.settings.rounds) return { ...s, phase: 'over', sub: null };
+  if (s.round >= s.settings.rounds || live(s).length < MIN_LIVE) return { ...s, phase: 'over', sub: null };
   return deal(s, s.round + 1, now);
 }
 
-/** Resolve the accusation if every eligible voter has voted (or `force` on timeout: missing votes count as no). */
-function resolveVote(s: UCState, now: number, force: boolean): UCState | null {
-  const a = s.accuse;
-  if (!a) return null;
-  const voters = live(s).filter((i) => i !== a.target);
-  const missing = voters.filter((i) => a.votes[i] === null);
-  if (missing.length && !force) return s;
+/** Count the vote once everybody has voted, or now (`force`: time is up, the missing votes are left out). */
+function resolveVote(s: UCState, now: number, force: boolean): UCState {
+  const a = s.accuse!;
+  const voters = votersOf(s, a.target);
   const yes = voters.filter((i) => a.votes[i] === true);
-  if (yes.length === voters.length && voters.length > 0) return finishRound(s, s.spies.includes(a.target) ? 'caught' : 'wrongAccuse', now, a.target, a.by, null);
-  // Failed: back to talk, resume the clock with what was left.
-  const left = s.clock.leftMs ?? 0;
-  const no = voters.filter((i) => a.votes[i] !== true);
-  return { ...s, phase: 'talk', accuse: null, sub: null, lastVote: { by: a.by, target: a.target, yes, no }, clock: { n: s.clock.n + 1, limitMs: left, endsAt: now + left, leftMs: null } };
+  const no = voters.filter((i) => a.votes[i] === false);
+  const cast = yes.length + no.length;
+  if (cast < voters.length && !force) return s;
+  const quorum = Math.max(2, Math.ceil(voters.length / 2));
+  const need = yesNeeded(Math.max(cast, quorum));
+  const vote: VoteCount = { by: a.by, target: a.target, yes, no, need };
+  if (cast >= quorum && yes.length >= need) return finishRound(s, s.spies.includes(a.target) ? 'caught' : 'wrongAccuse', now, { who: a.target, vote });
+  return resume({ ...s, lastVote: vote }, now);
 }
 
-function resolveFinal(s: UCState, now: number, force: boolean): UCState | null {
-  const f = s.final;
-  if (!f) return null;
+function resolveFinal(s: UCState, now: number, force: boolean): UCState {
+  const f = s.final!;
   const voters = live(s);
   if (!force && voters.some((i) => f[i]! < 0)) return s;
-  const tally = Array<number>(s.n).fill(0);
-  for (const i of voters) if (f[i]! >= 0) tally[f[i]!]!++;
-  const top = Math.max(...tally);
-  const leaders = tally.map((c, i) => (c === top ? i : -1)).filter((i) => i >= 0);
-  const who = top > 0 && leaders.length === 1 ? leaders[0]! : null;
-  return finishRound(s, who !== null && s.spies.includes(who) ? 'finalCaught' : 'finalMissed', now, who, null, null);
+  const { leaders } = tally(s.n, f, voters);
+  const who = leaders.length === 1 ? leaders[0]! : null;
+  return finishRound(s, who !== null && s.spies.includes(who) ? 'finalCaught' : 'finalMissed', now, { who, picks: f });
 }
 
 export function apply(s: UCState, seat: Seat, a: UCAction, now: number): UCState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
+  const present = (t: Seat): boolean => t < s.n && t !== seat && !s.gone[t];
   switch (a.t) {
     case 'seen': {
+      if (s.phase === 'talk' && s.look === seat) return { ...s, look: null };
       if (s.phase !== 'reveal' || s.seen[seat]) return null;
       const seen = s.seen.slice();
       seen[seat] = true;
       const t = { ...s, seen };
-      return seen.every(Boolean) ? startTalk(t, now) : t;
+      return seen.every(Boolean) ? allSeen(t, now) : t;
     }
+    case 'go':
+      return s.phase === 'set' ? startTalk(s, now) : null;
+    case 'look':
+      return s.pass && s.phase === 'talk' && s.look === null ? { ...s, look: seat } : null;
+    case 'ask':
+      if (s.phase !== 'talk' || s.ask.by !== seat || !askable(s).includes(a.target)) return null;
+      return { ...s, ask: { n: s.ask.n + 1, by: a.target, prev: seat }, askAt: now };
+    case 'take':
+      if (s.phase !== 'talk' || s.ask.by === seat || now - s.askAt < IDLE_MS) return null;
+      return { ...s, ask: { n: s.ask.n + 1, by: seat, prev: null }, askAt: now };
     case 'accuse': {
-      if (s.phase !== 'talk' || s.accused[seat] || a.target === seat || a.target >= s.n || s.gone[a.target]) return null;
+      if (s.phase !== 'talk' || s.accused[seat] || !present(a.target)) return null;
       const accused = s.accused.slice();
       accused[seat] = true;
       const votes: (boolean | null)[] = Array(s.n).fill(null);
       votes[seat] = true; // the accuser votes yes
-      const left = Math.max(0, (s.clock.endsAt ?? now) - now);
-      const n = s.clock.n + 1;
-      const t: UCState = {
-        ...s,
-        phase: 'vote',
-        accused,
-        accuse: { by: seat, target: a.target, votes },
-        lastVote: null,
-        clock: { ...s.clock, n, endsAt: null, leftMs: left },
-        sub: { n, limitMs: VOTE_MS, endsAt: now + VOTE_MS, leftMs: null },
-      };
-      return resolveVote(t, now, false);
+      const clock = stopped(s.clock, Math.max(0, (s.clock.endsAt ?? now) - now));
+      return { ...s, phase: 'vote', look: null, accused, accuse: { by: seat, target: a.target, votes }, lastVote: null, clock, sub: subClock(s, clock.n, VOTE_MS, now) };
     }
     case 'vote': {
       const acc = s.accuse;
-      if (s.phase !== 'vote' || !acc || seat === acc.target || acc.votes[seat] !== null) return null;
+      // A vote can be changed until the last one is in; the accuser stands by theirs.
+      if (s.phase !== 'vote' || !acc || seat === acc.target || seat === acc.by || acc.votes[seat] === a.yes) return null;
       const votes = acc.votes.slice();
       votes[seat] = a.yes;
       return resolveVote({ ...s, accuse: { ...acc, votes } }, now, false);
     }
-    case 'guess': {
-      if ((s.phase !== 'talk' && s.phase !== 'final') || !s.spies.includes(seat)) return null;
-      return finishRound(s, a.loc === s.loc ? 'spyGuessed' : 'spyMissed', now, seat, null, a.loc);
-    }
+    case 'guess':
+      if (s.phase !== 'talk' || !s.spies.includes(seat)) return null;
+      return finishRound(s, a.loc === s.loc ? 'spyGuessed' : 'spyMissed', now, { who: seat, guess: a.loc });
     case 'final': {
-      if (s.phase !== 'final' || !s.final || s.final[seat]! >= 0 || a.target === seat || a.target >= s.n || s.gone[a.target]) return null;
+      if (s.phase !== 'final' || !s.final || s.final[seat]! >= 0 || !present(a.target)) return null;
       const final = s.final.slice();
       final[seat] = a.target;
       return resolveFinal({ ...s, final }, now, false);
@@ -471,22 +571,22 @@ export function apply(s: UCState, seat: Seat, a: UCAction, now: number): UCState
 }
 
 export function tick(s: UCState, now: number): UCState | null {
+  const up = (c: Clock | null): boolean => !!c && c.endsAt !== null && now >= c.endsAt;
   switch (s.phase) {
     case 'reveal':
-      return s.clock.endsAt !== null && now >= s.clock.endsAt ? startTalk({ ...s, seen: s.seen.map(() => true) }, now) : null;
-    case 'talk':
-      if (s.clock.endsAt !== null && now >= s.clock.endsAt) {
-        const n = s.clock.n + 1;
-        return { ...s, phase: 'final', final: Array<number>(s.n).fill(-1), clock: { ...s.clock, n, endsAt: null, leftMs: 0 }, sub: { n, limitMs: FINAL_MS, endsAt: now + FINAL_MS, leftMs: null } };
-      }
-      return null;
+      return up(s.clock) ? startTalk(s, now) : null;
+    case 'talk': {
+      if (!up(s.clock)) return null;
+      const clock = stopped(s.clock, 0);
+      return { ...s, phase: 'final', look: null, final: Array<number>(s.n).fill(-1), clock, sub: subClock(s, clock.n, FINAL_MS, now) };
+    }
     case 'vote':
-      return s.sub?.endsAt != null && now >= s.sub.endsAt ? resolveVote(s, now, true) : null;
+      return up(s.sub) ? resolveVote(s, now, true) : null;
     case 'final':
-      return s.sub?.endsAt != null && now >= s.sub.endsAt ? resolveFinal(s, now, true) : null;
+      return up(s.sub) ? resolveFinal(s, now, true) : null;
     case 'result':
-      return s.sub?.endsAt != null && now >= s.sub.endsAt ? nextRound(s, now) : null;
-    case 'over':
+      return up(s.sub) ? nextRound(s, now) : null;
+    default:
       return null;
   }
 }
@@ -496,65 +596,83 @@ export function leave(s: UCState, seat: Seat, now: number): UCState | null {
   if (seat < 0 || seat >= s.n || s.gone[seat]) return null;
   const gone = s.gone.slice();
   gone[seat] = true;
-  let t: UCState = { ...s, gone, seen: s.seen.map((v, i) => v || i === seat) };
-  if (s.phase === 'over' || s.phase === 'result') return t;
-  // All spies gone: nobody can win this round.
-  if (t.spies.every((sp) => gone[sp])) return finishRound(t, 'spiesLeft', now, null, null, null);
-  if (t.phase === 'reveal') return t.seen.every(Boolean) ? startTalk(t, now) : t;
-  if (t.phase === 'vote' && t.accuse) {
-    if (t.accuse.target === seat || t.accuse.by === seat) {
-      // The accusation is void: resume talking.
-      const left = t.clock.leftMs ?? 0;
-      return { ...t, phase: 'talk', accuse: null, sub: null, clock: { n: t.clock.n + 1, limitMs: left, endsAt: now + left, leftMs: null } };
+  const t: UCState = { ...s, gone, seen: s.seen.map((v, i) => v || i === seat), look: s.look === seat ? null : s.look };
+  if (s.phase === 'over') return t;
+  const left = live(t);
+  if (left.length < MIN_LIVE) return s.phase === 'result' ? { ...t, phase: 'over', sub: null } : finishRound(t, 'tooFew', now);
+  if (s.phase === 'result') return t;
+  // No spy left to find: nobody scores.
+  if (t.spies.every((sp) => gone[sp])) return finishRound(t, 'spiesLeft', now);
+  if (t.ask.by === seat) {
+    const next = Array.from({ length: s.n }, (_, i) => (seat + 1 + i) % s.n).find((i) => !gone[i])!;
+    t.ask = { n: s.ask.n + 1, by: next, prev: null };
+    t.askAt = now;
+  }
+  switch (t.phase) {
+    case 'reveal':
+      return t.seen.every(Boolean) ? allSeen(t, now) : t;
+    case 'vote': {
+      const a = t.accuse!;
+      if (a.by === seat) return resume(t, now);
+      // Nobody to vote on any more: the accuser may accuse somebody else.
+      if (a.target === seat) return resume({ ...t, accused: t.accused.map((v, i) => v && i !== a.by) }, now);
+      return resolveVote({ ...t, accuse: { ...a, votes: a.votes.map((v, i) => (i === seat ? null : v)) } }, now, false);
     }
-    return resolveVote(t, now, false);
+    case 'final': {
+      // Votes for somebody who is not there any more are given back.
+      const back = t.final!.some((v, i) => v === seat && !gone[i]);
+      t.final = t.final!.map((v, i) => (i === seat || v === seat ? -1 : v));
+      if (back && t.sub && t.sub.endsAt !== null && t.sub.endsAt - now < REVOTE_MS) {
+        const clock = stopped(t.clock, 0);
+        return { ...t, clock, sub: subClock(t, clock.n, REVOTE_MS, now) };
+      }
+      return resolveFinal(t, now, false);
+    }
+    default:
+      return t;
   }
-  if (t.phase === 'final' && t.final) {
-    const final = t.final.map((v) => (v === seat ? -1 : v));
-    t = { ...t, final };
-    return resolveFinal(t, now, false);
-  }
-  return t;
 }
+
+// ---- summary ----------------------------------------------------------------------------------
 
 export function summary(p: UCPub): ViewSummary {
   const all = Array.from({ length: p.n }, (_, i) => i).filter((i) => !p.gone[i]);
-  let toAct: Seat[] = [];
-  let passTo: Seat | null = null;
-  let status = `Round ${p.round} of ${p.rounds}`;
+  const base = { scores: p.scores, outcome: null, quiet: true };
+  const at = `Round ${p.round} of ${p.rounds}`;
   switch (p.phase) {
-    case 'reveal':
-      toAct = all.filter((i) => !p.seen[i]);
-      passTo = toAct[0] ?? null;
-      status += ' · check your role';
-      break;
+    case 'reveal': {
+      const todo = all.filter((i) => !p.seen[i]);
+      return { ...base, toAct: todo, passTo: todo[0] ?? null, status: `${at} · look at your ticket` };
+    }
+    case 'set':
+      return { ...base, toAct: all, passTo: null, status: `${at} · ready to start` };
     case 'talk':
-      toAct = all;
-      status += ' · find the spy!';
-      break;
-    case 'vote':
-      toAct = p.accuse ? all.filter((i) => i !== p.accuse!.target && !p.accuse!.voted[i]) : [];
-      status += ' · vote!';
-      break;
-    case 'final':
-      toAct = all.filter((i) => !p.finalVoted?.[i]);
-      status += ' · final vote';
-      break;
+      return { ...base, toAct: all, passTo: p.look, status: `${at} · find the spy` };
+    case 'vote': {
+      const a = p.accuse!;
+      return { ...base, toAct: all.filter((i) => i !== a.target && !a.voted[i]), passTo: null, status: `${at} · vote` };
+    }
+    case 'final': {
+      const todo = all.filter((i) => !p.finalVoted?.[i]);
+      return { ...base, toAct: todo, passTo: todo[0] ?? null, lingerMs: 1100, status: `${at} · last vote` };
+    }
     case 'result':
-      toAct = all;
-      status += p.result ? (p.result.townWins ? ' · town wins' : p.result.kind === 'spiesLeft' ? ' · no contest' : ' · spies win') : '';
-      break;
+      return { ...base, toAct: all, passTo: null, status: `${at} · result` };
     case 'over':
-      status = 'Game over';
-      break;
+      return { ...base, toAct: [], passTo: null, status: 'Game over', outcome: outcome(p), endMs: p.result?.kind === 'tooFew' ? 5000 : 700 };
   }
-  return { toAct, passTo, status, scores: p.scores, outcome: p.phase === 'over' ? outcome(p) : null };
 }
 
-function outcome(p: UCPub): Outcome {
-  const top = Math.max(...p.scores);
-  const winners = p.scores.map((v, i) => (v === top ? i : -1)).filter((i) => i >= 0);
-  return { winners, text: `Top score: ${top} point${top === 1 ? '' : 's'} after ${p.rounds} rounds` };
+const points = (k: number): string => `${k} point${k === 1 ? '' : 's'}`;
+
+export function outcome(p: UCPub): Outcome {
+  const here = p.scores.filter((_, i) => !p.gone[i]);
+  const top = Math.max(0, ...here);
+  const winners = top > 0 ? p.scores.flatMap((v, i) => (v === top && !p.gone[i] ? [i] : [])) : [];
+  const short = here.length < MIN_LIVE && p.round <= p.rounds && (p.result?.kind === 'tooFew' || p.round < p.rounds);
+  const end = short ? `The game stopped early: it needs ${MIN_LIVE} players and only ${here.length} ${here.length === 1 ? 'is' : 'are'} left.` : '';
+  const score = winners.length ? `The best score is ${points(top)}.` : 'Nobody scored a point.';
+  return { winners, text: [end, score].filter(Boolean).join(' ') };
 }
 
 export const engine: GameEngine<UCState, UCAction, UCPub, UCPriv, UCSettings> = {
@@ -569,6 +687,3 @@ export const engine: GameEngine<UCState, UCAction, UCPub, UCPriv, UCSettings> = 
   leave,
   // No bots: party games are about people. (Shell hides "vs computer" and bot slots.)
 };
-
-/** Spies' allowed guess options (all locations). Exposed for the UI. */
-export const locationCount = LOCATIONS.length;
