@@ -40,7 +40,7 @@ const game: GameDef<DTState, DTAction, DTPub, DTPriv, DTSettings> = {
   settings: {
     defaults: DEFAULT_SETTINGS,
     parse: parseSettings,
-    summary: (s) => `${s.prompts === 'write' ? 'own phrases' : 'dealt words'} · draw ${s.drawSec}s · write ${s.guessSec}s · ${s.length === 'full' ? 'long books' : `${s.length} pages`}${s.adult ? ' · 18+' : ''}`,
+    summary: (s) => `${s.prompts === 'write' ? 'own phrases' : 'dealt words'} · draw ${s.drawSec}s · write ${s.guessSec}s · ${s.length === 'full' ? 'long books' : `up to ${s.length} pages`}${s.adult ? ' · 18+' : ''}`,
     form(get, set, disabled) {
       return h(
         'div',

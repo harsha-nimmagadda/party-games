@@ -473,3 +473,5 @@ html[data-game="doodle-telephone"] .dt.kb .dt-tip { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   html[data-game="doodle-telephone"] :is(.dt-rack .dt-can, .dt-flap, .dt-page.unfold, .dt-page.arrive, .dt-rider) { animation: none !important; }
 }
+/* Online the chat button joins the bar: the name steps down instead of being cut off. */
+@media (max-width: 400px) and (orientation: portrait) { html[data-game="doodle-telephone"] .match .mbar:has(.mbar-btns .icon-btn:nth-last-of-type(3):not([hidden])) .mbar-title h2 { font-size: 1.12rem; } }
