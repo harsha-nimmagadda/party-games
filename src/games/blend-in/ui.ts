@@ -1,303 +1,377 @@
 /**
- * Blend In UI (party kit). Own phone: the secret card (tap to peek) holds the word or "Blender"; the public grid,
- * the clue board and the vote all sit below it. Pass & play: a curtain per player for the card and the vote, then
- * a shared screen for clues, discussion and the reveal (actions name the acting seat).
+ * Blend In UI, "Swatch": a paint shop's colour chart. Own phone: a tin lid that opens while it is held, the chart of 16 words and
+ * the wall, where every clue is a stroke beside its player's name. Every seat gets the same screens, colours, sounds and
+ * buttons: only the words under the open lid differ, so a glance at a neighbour's phone gives nothing away.
+ * Pass & play: the card, the vote and the last guess in private (the shell's curtain), everything else on the shared screen
+ * (viewer null), where each action names its seat.
+ * Parts of the screen are only rebuilt when their key changes, so that holding the lid, choices, typing and scrolling survive
+ * updates.
  */
-import { avatar, bigButton, burstConfetti, injectStyle, note, PartyScreen, playerOptions, promptCard, revealList, scoreboard, SecretCard, TextEntry, VoteGrid } from '../../party/kit';
-import { confirmDialog } from '../../ui/dialog';
-import { h } from '../../ui/dom';
+import { avatar } from '../../party/avatar';
+import { bigButton, note, PartyScreen, TextEntry } from '../../party/kit';
+import { h, type Child } from '../../ui/dom';
+import { needed } from '../_secret/count';
+import { Ballot, PeekCard, shortList, voterChips } from '../_secret/secret';
 import type { GameUI, Seat, UICtx } from '../types';
-import { CLUE_MAX, topicAt, type BIAction, type BIPriv, type BIPub, type BISettings, type BIView } from './engine';
+import { lidArt, runs, strokeColor } from './art';
+import { chart, clueOf, countList, scoreList, wall } from './board';
+import { clueProblem, problemText } from './clue';
+import { CLUE_MAX, MIN_LIVE, topicAt, type BIAction, type BIPriv, type BIPub, type BISettings, type BIView } from './engine';
+import { guide, guideSeen } from './guide';
+import { play } from './sounds';
+import { fit } from './type';
+import { headline, list, story, wordOf } from './words';
 
-const CSS = `
-.bi .bi-topic { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; letter-spacing: .02em; margin: 2px 0 8px; }
-.bi .bi-topic span:first-child { font-size: 1.5rem; }
-.bi .bi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.bi .bi-cell { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 52px; padding: 4px 3px; border-radius: 10px;
-  background: var(--panel); border: 1px solid var(--border-soft); color: inherit; font: inherit; font-size: .74rem; font-weight: 700; line-height: 1.1;
-  overflow-wrap: anywhere; hyphens: auto; position: relative; }
-@media (min-width: 520px) { .bi .bi-cell { font-size: .9rem; min-height: 60px; } .bi .bi-grid { gap: 8px; } }
-.bi button.bi-cell { cursor: pointer; }
-.bi button.bi-cell:active { transform: scale(.96); }
-.bi .bi-cell.tap { border-color: var(--accent); }
-.bi .bi-cell.secret { background: linear-gradient(135deg, #ffd23f, #ff9f43); color: #1b1035; border-color: #1b1035; animation: bi-glow 1.1s ease-in-out 3; }
-.bi .bi-cell.guessed { outline: 3px solid #ff4fa3; outline-offset: -2px; }
-.bi .bi-cell.guessed::after { content: '🦎'; position: absolute; top: -8px; right: -4px; font-size: 1rem; }
-.bi .bi-cell.dim { opacity: .55; }
-@keyframes bi-glow { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
-@keyframes bi-pop { 0% { transform: scale(.3); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
-@keyframes bi-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,210,63,.55); } 50% { box-shadow: 0 0 0 8px rgba(255,210,63,0); } }
-.bi .bi-word { display: inline-block; animation: bi-pop .6s cubic-bezier(.2,1.3,.4,1) both; }
-.bi .bi-board { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
-.bi .bi-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border-soft); min-height: 44px; }
-.bi .bi-row.now { border-color: #ffd23f; animation: bi-pulse 1.4s ease-in-out infinite; }
-.bi .bi-row.gone { opacity: .4; }
-.bi .bi-row .bi-name { font-size: .8rem; opacity: .8; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bi .bi-clue { margin-left: auto; font-weight: 800; font-size: 1.05rem; text-align: right; overflow-wrap: anywhere; animation: bi-pop .35s ease both; }
-.bi .bi-clue.dim { font-weight: 500; opacity: .6; font-size: .85rem; animation: none; }
-.bi .bi-me { background: #ffd23f; color: #1b1035; border-radius: 6px; padding: 0 5px; font-size: .65rem; font-weight: 800; }
-.bi .bi-turn { text-align: center; font-weight: 800; color: #ffd23f; margin: 0 0 8px; animation: bi-pop .4s ease both; }
-.bi .bi-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0; }
-.bi .bi-chip { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border-soft); font-size: .85rem; }
-.bi .bi-chip.done { opacity: .5; }
-.bi .bi-big { font-size: 2rem; font-weight: 900; line-height: 1.1; }
-.bi .bi-sec-word { font-size: 2.1rem; font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; }
-.bi .pk-vote-label { overflow-wrap: anywhere; }
-`;
-
-const PHASE_LABEL: Record<BIPub['phase'], string> = { look: 'Your card', clues: 'Clues', discuss: 'Discuss', vote: 'Vote', guess: 'Last guess', result: 'Reveal', over: 'Game over' };
+type Slot = 'title' | 'main' | 'side' | 'foot';
 
 export function createUI(ctx: UICtx<BIAction, BISettings>): GameUI<BIPub, BIPriv> {
-  injectStyle('blend-in', CSS);
-  const scr = new PartyScreen(ctx.mount, { className: 'bi' });
-  scr.countdown.onLow = () => ctx.sound('tick');
-  const secret = new SecretCard('Tap to see your card');
   const players = ctx.players;
-  const name = (s: Seat) => players[s]?.name ?? '?';
-  const names = (l: Seat[]) => l.map(name).join(' and ');
+  const pass = ctx.mode === 'pass';
+  const me = ctx.localSeats.length === 1 ? ctx.localSeats[0]! : null;
+  const name = (s: Seat): string => players[s]?.name ?? '?';
+  const names = (l: readonly Seat[]): string => list(l.map(name));
+  const scr = new PartyScreen(ctx.mount, { className: 'bi' });
+  scr.countdown.onLow = () => play('tick');
+  const titleEl = h('header', { class: 'bi-title', attrs: { 'aria-live': 'polite' } });
+  const main = h('div', { class: 'bi-main' });
+  const side = h('div', { class: 'bi-side' });
+  const ballot = new Ballot(players);
   let last: { view: BIView; viewer: Seat | null; canAct: boolean } | null = null;
   let phaseKey = '';
-  let footKey = '';
-  let voteSel: number | null = null;
-  let announced = '';
-  let turnKey = '';
+  let cell: number | null = null;
+  let guideOpen = false;
+  /** Turn already painted, to animate and sound each new stroke once. */
+  let painted = { round: '', turn: -1 };
+  let fresh: Seat | null = null;
 
-  const clueEntry = new TextEntry({ max: CLUE_MAX, placeholder: 'One word clue', submitText: 'Give clue', onSubmit: (text) => last && ctx.act({ t: 'clue', text }, last.view.pub.order[last.view.pub.turn]) });
-  const voteGrid = new VoteGrid(players, {
-    onPick: (ids) => {
-      voteSel = ids[0] ?? null;
-      if (last) render(last.view, last.viewer, last.canAct);
+  const peek = new PeekCard({
+    label: 'Your card. Hold to look, let go to close.',
+    cover: () => h('span', { class: 'bi-cover' }, lidArt(), h('span', {}, h('b', { text: 'Hold to peek' }), h('small', { text: 'Let go to close it' }))),
+    face,
+    onLook: () => rerender(),
+    onToggle: () => play('lid'),
+  });
+  scr.setPrompt(titleEl, peek.el);
+  scr.setBody(main, side);
+
+  /** Same shape for everyone: a small line, big words, a small line. */
+  function face(): Node {
+    const p = last?.view;
+    const priv = p?.priv;
+    if (!p || !priv) return h('span');
+    const [top, word, sub] = priv.blender
+      ? ['You are', 'the Blender', priv.mates.length ? `With ${names(priv.mates)}. Fit in!` : p.pub.outed.length ? 'The only one left. Fit in!' : 'You have no word. Fit in!']
+      : ['Your word', wordOf(p.pub.topic, priv.word), 'Hint at it, stay vague.'];
+    return h('span', { class: 'bi-face' }, h('small', { text: top }), fit(h('b', { text: word }), word, 'syne'), h('small', { class: 'bi-face-sub', text: sub }));
+  }
+
+  const entryNote = h('p', { class: 'bi-refused', attrs: { role: 'alert', hidden: '' } });
+  const entry = new TextEntry({
+    max: CLUE_MAX,
+    placeholder: 'One word',
+    submitText: 'Paint it',
+    clearOnSubmit: false,
+    onSubmit: (text) => {
+      const p = last?.view.pub;
+      if (!p) return;
+      const bad = clueProblem(text, topicAt(p.topic).words, p.clues);
+      entryNote.hidden = !bad;
+      entryNote.textContent = bad ? problemText(bad) : '';
+      if (bad) return play('refuse');
+      ctx.act({ t: 'clue', text });
     },
   });
+  entry.input.setAttribute('aria-label', 'Your clue, one word');
+  entry.input.addEventListener('input', () => (entryNote.hidden = true));
+  const entryBox = h('div', { class: 'bi-entry' }, entryNote, entry.el);
 
-  const act = (a: BIAction, seat?: Seat) => ctx.act(a, seat);
-
-  function privCard(priv: BIPriv | null): HTMLElement {
-    if (!priv) return promptCard('Your card', 'Watching', { sub: 'You get a card next round' });
-    if (priv.blender) {
-      const sub = priv.mates.length ? `Fellow Blender: ${names(priv.mates)}. Blend in!` : 'You do not know the word. Listen, then blend in!';
-      return promptCard('You are', h('span', { class: 'bi-big', text: '🦎 the Blender' }), { sub, tone: 'secret' });
-    }
-    return promptCard('The secret word is', h('span', { class: 'bi-sec-word', text: topicAt(last?.view.pub.topic ?? 0).words[priv.word]! }), { sub: 'Hint at it without giving it away', tone: 'good' });
-  }
-
-  function gridEl(pub: BIPub, o: { pick?: (cell: number) => void; secret?: number; guesses?: number[]; dim?: boolean } = {}): HTMLElement {
-    const t = topicAt(pub.topic);
-    return h(
-      'div',
-      { class: 'bi-grid' },
-      ...t.words.map((w, i) => {
-        const cls = `bi-cell${o.pick ? ' tap' : ''}${o.secret === i ? ' secret' : ''}${o.guesses?.includes(i) ? ' guessed' : ''}${o.dim ? ' dim' : ''}`;
-        return o.pick ? h('button', { class: cls, text: w, attrs: { type: 'button' }, on: { click: () => o.pick!(i) } }) : h('div', { class: cls, text: w });
-      }),
-    );
-  }
-
-  const topicChip = (pub: BIPub) => {
-    const t = topicAt(pub.topic);
-    return h('div', { class: 'bi-topic' }, h('span', { text: t.emoji }), h('span', { text: t.name }));
+  const rerender = (): void => {
+    if (last) render(last.view, last.viewer, last.canAct);
   };
 
-  function board(pub: BIPub, viewer: Seat | null): HTMLElement {
-    return h(
-      'div',
-      { class: 'bi-board' },
-      ...pub.order.map((seat, i) => {
-        const c = pub.clues[i];
-        const now = pub.phase === 'clues' && pub.turn === i;
-        const gone = pub.gone[seat];
-        const txt = c ? c : c === '' ? (pub.spoken ? '✓ said it' : '(passed)') : now ? (pub.spoken ? 'speaking…' : 'thinking…') : '';
-        return h(
-          'div',
-          { class: `bi-row${now ? ' now' : ''}${gone ? ' gone' : ''}` },
-          avatar(name(seat), seat, 'sm'),
-          h('span', { class: 'bi-name', text: name(seat) }),
-          viewer === seat ? h('span', { class: 'bi-me', text: 'YOU' }) : null,
-          h('span', { class: `bi-clue${c ? '' : ' dim'}`, text: txt }),
-        );
-      }),
-    );
+  const keys: Record<Slot, string> = { title: '', main: '', side: '', foot: '' };
+  const put = (slot: Slot, key: string, build: () => Child[]): void => {
+    if (keys[slot] === key) return;
+    keys[slot] = key;
+    const nodes = build().filter((n): n is Node => !!n && typeof n !== 'string');
+    if (slot === 'foot') return scr.setFooter(...nodes);
+    const el = slot === 'title' ? titleEl : slot === 'main' ? main : side;
+    el.replaceChildren(...nodes);
+    el.hidden = nodes.length === 0;
+  };
+  const title = (text: string, sub = '', outed: string = ''): void => put('title', `${text}|${sub}|${outed}`, () => [h('h3', { text }), sub ? h('p', { text: sub }) : null, outed ? h('p', { class: 'bi-outed', text: outed }) : null]);
+  const big = (text: string, run: () => void, sub?: string): HTMLButtonElement => bigButton(text, run, { variant: 'primary', sub });
+  const wait = (seats: Seat[], start = ''): HTMLElement => note(`${start}${seats.length ? `Waiting for ${shortList(seats.map(name))}.` : 'One moment.'}`);
+
+  const live = (p: BIPub): Seat[] => players.map((x) => x.seat).filter((s) => !p.gone[s]);
+
+  /** Public news: a Blender left, so fewer are looked for. */
+  const outedText = (p: BIPub): string => (p.outed.length ? `${names(p.outed)} left and was a Blender. ${p.k === 1 ? 'One is' : `${p.k} are`} left.` : '');
+  const question = (p: BIPub): string => (p.k === 1 ? 'Who is the Blender?' : `Who are the ${p.k} Blenders?`);
+
+  const putChart = (slot: 'main' | 'side', p: BIPub, deal = false): void => put(slot, `chart:${p.round}:${p.topic}`, () => [chart(p.topic, { deal })]);
+  const putWall = (slot: 'main' | 'side', p: BIPub, extra: () => Child[] = () => [], key = ''): void =>
+    put(slot, `wall:${p.round}:${p.topic}:${p.turn}:${p.phase === 'clues'}:${p.gone.map(Number).join('')}:${key}`, () => [...extra(), wall(p, players, { me, fresh })]);
+
+  function newPhase(p: BIPub, viewer: Seat | null): void {
+    cell = null;
+    entry.clear();
+    entryNote.hidden = true;
+    keys.foot = '';
+    scr.body.scrollTop = 0;
+    main.scrollTop = side.scrollTop = 0;
+    switch (p.phase) {
+      case 'look':
+        if (!pass || viewer === live(p)[0]) play('chart');
+        return;
+      case 'discuss':
+        return play('talk');
+      case 'vote':
+        return play('dab');
+      case 'verdict':
+        return p.verdict?.kind === 'none' ? play('blank') : play('drips', Math.max(0, ...(p.verdict?.counts ?? [])));
+      case 'guess':
+        return play('talk');
+      case 'result':
+        return play(!p.result || p.result.void ? 'blank' : p.result.townWins ? 'run' : p.result.how.includes('free') ? 'away' : 'named');
+      default:
+        return;
+    }
   }
-
-  function progress(items: { seat: Seat; done: boolean }[]): HTMLElement {
-    return h('div', { class: 'bi-chips' }, ...items.map((it) => h('div', { class: `bi-chip${it.done ? ' done' : ''}` }, avatar(name(it.seat), it.seat, 'sm'), h('span', { text: name(it.seat) }), it.done ? h('span', { text: '✓' }) : null)));
-  }
-
-  function setFoot(key: string, ...nodes: (HTMLElement | null)[]) {
-    if (key && key === footKey) return;
-    footKey = key;
-    scr.setFooter(...nodes);
-  }
-
-  const confirmGuess = (pub: BIPub, cell: number, seat?: Seat) =>
-    void confirmDialog({ title: `Guess "${topicAt(pub.topic).words[cell]}"?`, text: 'This is your one and only guess.', ok: 'Guess', cancel: 'Not yet' }).then((y) => {
-      if (y) act({ t: 'guess', cell }, seat);
-    });
-
-  const firstLive = (p: BIPub): Seat => Math.max(0, p.gone.findIndex((g) => !g));
 
   function render(view: BIView, viewer: Seat | null, canAct: boolean): void {
-    const { pub, priv } = view;
-    const shared = ctx.mode === 'pass' && viewer === null;
-    const key = `${pub.round}:${pub.phase}${pub.revote ? 'r' : ''}:${viewer ?? 'x'}`;
-    const newPhase = key !== phaseKey;
-    if (newPhase) {
-      voteSel = null;
-      phaseKey = key;
-      secret.toggle(false);
-      footKey = '';
-    }
-    const announceKey = `${pub.round}:${pub.phase}`;
-    const fresh = announceKey !== announced;
-    announced = announceKey;
-    scr.setHeader(`Round ${pub.round} of ${pub.rounds}`, PHASE_LABEL[pub.phase]);
-    scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
-    secret.set(privCard(priv));
+    const { pub: p, priv } = view;
+    const shared = pass && viewer === null;
     const mine = viewer !== null && canAct;
-
-    switch (pub.phase) {
-      case 'look': {
-        if (fresh) ctx.sound('deal');
-        if (viewer === null) {
-          scr.setPrompt(promptCard('Get ready', 'Everyone is checking their card', { sub: `${pub.k === 1 ? 'One Blender is' : `${pub.k} Blenders are`} hiding among you` }));
-          scr.setBody(topicChip(pub), gridEl(pub), note(`${pub.seen.filter(Boolean).length} of ${pub.n} ready`, { pulse: true }));
-          setFoot('');
-          return;
-        }
-        scr.setPrompt(secret.el);
-        scr.setBody(topicChip(pub), gridEl(pub), note(priv?.blender ? 'You will hear everyone’s clue word. Make yours sound like you know it!' : 'Everyone but the Blender sees this word. Think of a clue that hints at it.'));
-        setFoot('look', pub.seen[viewer] ? note('Waiting for the others…', { pulse: true }) : bigButton(ctx.mode === 'pass' ? 'Got it: hide it' : "Got it, I'm ready", () => act({ t: 'seen' }), { variant: 'primary' }));
-        return;
-      }
-
-      case 'clues': {
-        const cur = pub.order[pub.turn];
-        const myTurn = viewer !== null && cur === viewer && canAct;
-        const spoken = pub.spoken;
-        const tk = `${pub.round}:${pub.turn}`;
-        if (myTurn && tk !== turnKey) ctx.sound('turn');
-        turnKey = myTurn ? tk : '';
-        if (shared) scr.setPrompt(promptCard(spoken ? 'Say your clue out loud' : 'Clue time', cur !== undefined ? `${name(cur)}'s turn` : '', { sub: 'One word that hints at the secret word.' }));
-        else if (viewer === null) scr.setPrompt(promptCard('Clue time', cur !== undefined ? `${name(cur)}'s turn` : '', { sub: 'Spectating' }));
-        else scr.setPrompt(secret.el);
-        scr.setBody(myTurn ? h('p', { class: 'bi-turn', text: spoken ? 'Your turn: say ONE word!' : 'Your turn: type ONE word!' }) : null, topicChip(pub), board(pub, viewer), gridEl(pub));
-        if (shared && cur !== undefined) setFoot(`c:${pub.round}:${pub.turn}:s`, bigButton(`${name(cur)}: Done`, () => act({ t: 'done' }, cur), { variant: 'primary' }));
-        else if (myTurn && spoken) setFoot(`c:${pub.round}:${pub.turn}:m`, bigButton('Done: I said it', () => act({ t: 'done' }), { variant: 'primary' }));
-        else if (myTurn) {
-          const had = footKey === `c:${pub.round}:${pub.turn}:t`;
-          setFoot(`c:${pub.round}:${pub.turn}:t`, clueEntry.el);
-          if (!had) clueEntry.focus();
-        } else setFoot(`c:${pub.round}:${pub.turn}:w`, cur !== undefined ? note(`Waiting for ${name(cur)}…`, { pulse: true }) : null);
-        return;
-      }
-
-      case 'discuss': {
-        if (fresh) ctx.sound('knock');
-        scr.setPrompt(shared || viewer === null ? promptCard('Talk it out', 'Who is the Blender?', { sub: 'Who gave a clue that was a bit too vague?' }) : secret.el);
-        scr.setBody(h('p', { class: 'bi-turn', text: 'Who is faking it?' }), topicChip(pub), board(pub, viewer), gridEl(pub));
-        const left = pub.ready.filter((r, i) => !r && !pub.gone[i]).length;
-        if (shared) setFoot('d:s', bigButton('Ready to vote', () => act({ t: 'ready' }, firstLive(pub)), { variant: 'primary' }));
-        else if (mine) setFoot('d:m', bigButton('Ready to vote', () => act({ t: 'ready' }), { variant: 'primary', sub: 'Everyone ready skips the timer' }));
-        else setFoot(`d:w:${left}`, note(viewer === null ? `${left} not ready` : 'Waiting for the others…', { pulse: true }));
-        return;
-      }
-
-      case 'vote': {
-        if (fresh) ctx.sound('knock');
-        const rv = pub.revote;
-        scr.setPrompt(
-          viewer !== null && !shared && !mine
-            ? secret.el
-            : promptCard(rv ? 'Tie! Vote again' : 'Vote', pub.k === 1 ? 'Who is the Blender?' : `Who are the ${pub.k} Blenders?`, { sub: rv ? `Between ${names(rv.cands)}` : 'Pick one player. Everyone votes at once.', tone: 'bad' }),
-        );
-        const voters = pub.voted.map((v, i) => ({ seat: i, done: v })).filter((x) => !pub.gone[x.seat]);
-        const sec = rv && rv.secured.length ? note(`Already accused: ${names(rv.secured)}`) : null;
-        if (mine) {
-          const opts = playerOptions(players, (p) => !pub.gone[p.seat] && p.seat !== viewer && (!rv || rv.cands.includes(p.seat)));
-          voteGrid.update({ options: opts, selected: voteSel !== null ? [voteSel] : [] });
-          scr.setBody(sec, board(pub, viewer), voteGrid.el);
-          setFoot(`v:${pub.round}:${rv ? 'r' : 'a'}:${voteSel}`, bigButton(voteSel === null ? 'Pick a player' : `Vote for ${name(voteSel)}`, () => voteSel !== null && act({ t: 'vote', target: voteSel }), { variant: 'primary', disabled: voteSel === null }));
-        } else {
-          scr.setBody(sec, board(pub, viewer), note(viewer !== null && pub.voted[viewer] ? 'Vote locked in. Waiting for the others…' : 'Votes are secret until everyone has voted.', { pulse: true }), progress(voters));
-          setFoot('v:w');
-        }
-        return;
-      }
-
-      case 'guess': {
-        if (fresh) ctx.sound('miss');
-        const todo = pub.guessers.filter((g) => !pub.guessed[g]);
-        const g0 = todo[0];
-        const pickFor = (seat: Seat) => (cell: number) => confirmGuess(pub, cell, seat);
-        const isGuesser = viewer !== null && todo.includes(viewer);
-        scr.setPrompt(
-          promptCard(isGuesser ? 'You were caught!' : `${names(pub.guessers)} ${pub.guessers.length > 1 ? 'were' : 'was'} caught!`, isGuesser || shared ? 'Guess the secret word' : 'One last guess…', {
-            sub: isGuesser ? 'Tap the word you think it is. Get it right and you still escape.' : 'The Blender gets one guess at the secret word.',
-            tone: 'bad',
-          }),
-        );
-        if (shared && g0 !== undefined) {
-          scr.setBody(note(`${name(g0)}, tap your guess`), topicChip(pub), gridEl(pub, { pick: pickFor(g0) }));
-        } else if (isGuesser) {
-          scr.setBody(topicChip(pub), gridEl(pub, { pick: pickFor(viewer!) }));
-        } else {
-          scr.setBody(viewer !== null && priv ? secret.el : null, note('Waiting for the guess…', { pulse: true }), topicChip(pub), gridEl(pub, { dim: true }));
-        }
-        setFoot('g');
-        return;
-      }
-
-      case 'result':
-      case 'over': {
-        const r = pub.result;
-        const over = pub.phase === 'over';
-        if (r && !over) {
-          const iAmBlender = viewer !== null && r.blenders.includes(viewer);
-          const myWin = viewer === null ? r.townWins : iAmBlender ? !r.townWins : r.townWins;
-          const word = topicAt(pub.topic).words[r.secret]!;
-          if (fresh) {
-            ctx.sound('flip');
-            setTimeout(() => ctx.sound(r.void ? 'click' : myWin ? 'win' : 'lose'), 500);
-            if (!r.void && (myWin || shared)) burstConfetti();
-          }
-          let head: string;
-          let sub: string;
-          const bn = names(r.blenders);
-          if (r.void) {
-            head = 'Round cancelled';
-            sub = 'The Blender left the game.';
-          } else if (r.townWins) {
-            head = `${bn} ${r.blenders.length > 1 ? 'were' : 'was'} the Blender${r.blenders.length > 1 ? 's' : ''}: caught!`;
-            sub = 'Caught and the guess missed. Everyone else scores 2.';
-          } else if (r.how.includes('guessed') && !r.how.includes('free')) {
-            head = `${bn} guessed the word!`;
-            sub = 'Caught, but guessed right: escapes for 1 point.';
-          } else {
-            head = `${bn} slipped through!`;
-            sub = r.accused.length ? `The vote went to ${names(r.accused)}.` : 'Nobody was accused.';
-          }
-          scr.setPrompt(promptCard(head, h('span', { class: 'bi-word bi-big', text: word }), { sub, tone: r.void ? 'normal' : myWin ? 'good' : 'bad' }));
-          const rows = r.blenders.map((b, i) => ({ label: name(b), seat: b, value: r.how[i] === 'free' ? '🦎 escaped' : r.how[i] === 'guessed' ? '🦎 guessed it' : '🦎 caught', highlight: true }));
-          const reveal: Record<number, Seat[]> = {};
-          r.votes.forEach((t, v) => {
-            if (t >= 0) (reveal[t] ||= []).push(v);
-          });
-          const rg = new VoteGrid(players, { columns: 2, onPick: () => undefined });
-          rg.update({ options: playerOptions(players, (p) => !pub.gone[p.seat]), selected: [], disabled: true, reveal, highlight: r.blenders });
-          scr.setBody(revealList(players, rows), topicChip(pub), gridEl(pub, { secret: r.secret, guesses: r.guesses.filter((g) => g >= 0 && g !== r.secret) }), note('Who voted for whom'), rg.el, scoreboard(players, pub.scores, { delta: r.delta, me: ctx.localSeats.length === 1 ? ctx.localSeats[0] : null }));
-        } else {
-          if (fresh && over) {
-            ctx.sound('win');
-            burstConfetti();
-          }
-          scr.setPrompt(promptCard('Game over', 'Final scores'));
-          scr.setBody(scoreboard(players, pub.scores));
-        }
-        const lastRound = pub.round >= pub.rounds;
-        setFoot(over ? 'o' : 'r', !over && (canAct || shared) ? bigButton(lastRound ? 'Final scores' : 'Next round', () => act({ t: 'next' }, shared ? firstLive(pub) : undefined), { variant: 'primary' }) : null);
-        return;
-      }
+    const rk = `${p.round}:${p.topic}`;
+    const key = `${rk}:${p.phase}:${p.revote ? 'r' : ''}:${viewer ?? 'x'}`;
+    peek.reset(`${rk}:${viewer ?? 'x'}`);
+    const first = phaseKey === '';
+    if (key !== phaseKey) {
+      phaseKey = key;
+      newPhase(p, viewer);
     }
+    // A new stroke on the wall. Coming in late paints nothing.
+    fresh = null;
+    if (p.clues.length) {
+      const turn = p.phase === 'clues' ? p.turn : p.order.length;
+      if (!first && painted.round === rk && turn > painted.turn && p.clues[turn - 1]) {
+        fresh = p.order[turn - 1]!;
+        play('brush');
+      }
+      painted = { round: rk, turn };
+    } else painted = { round: rk, turn: 0 };
+
+    scr.el.dataset.phase = p.phase;
+    scr.setHeader(`Round ${p.round} of ${p.rounds}`, topicAt(p.topic).name);
+    scr.countdown.sync(p.timer ? p.timer.n : null, p.timer?.limitMs ?? 0);
+    const secretPhase = p.phase === 'look' || p.phase === 'clues' || p.phase === 'discuss' || p.phase === 'vote';
+    peek.el.hidden = viewer === null || !priv || !secretPhase;
+    if (peek.el.hidden) peek.close();
+
+    switch (p.phase) {
+      case 'look':
+        return look(p, viewer, mine);
+      case 'clues':
+        return clues(p, viewer, mine, shared);
+      case 'discuss':
+        return discuss(p, viewer, mine, shared);
+      case 'vote':
+        return vote(p, viewer, mine);
+      case 'verdict':
+        return verdict(p, mine, shared);
+      case 'guess':
+        return guess(p, viewer, mine);
+      case 'result':
+      case 'over':
+        return result(p, mine, shared);
+    }
+  }
+
+  function look(p: BIPub, viewer: Seat | null, mine: boolean): void {
+    title('One secret word', p.k === 1 ? 'One of you does not know it: the Blender.' : `${p.k} of you do not know it: the Blenders.`, outedText(p));
+    if (guideOpen) put('main', 'guide', () => [guide(() => ((guideOpen = false), rerender()))]);
+    else {
+      const offer = viewer !== null && !guideSeen() && p.round === 1;
+      put('main', `chart:${p.round}:${p.topic}:${offer}`, () => [
+        offer ? h('button', { class: 'btn small bi-first', text: 'First time? See how it works', attrs: { type: 'button' }, on: { click: () => ((guideOpen = true), rerender()) } }) : null,
+        chart(p.topic, { deal: true }),
+      ]);
+    }
+    put('side', '', () => []);
+    const todo = live(p).filter((s) => !p.seen[s]);
+    if (!mine) return put('foot', `w:${todo.join()}`, () => [wait(todo)]);
+    put('foot', `m:${peek.looked}`, () => {
+      const b = big(!peek.looked ? 'Peek at your card first' : pass ? 'Done, close it' : "I'm ready", () => ((guideOpen = false), ctx.act({ t: 'seen' })));
+      b.disabled = !peek.looked;
+      return [b];
+    });
+  }
+
+  function clues(p: BIPub, viewer: Seat | null, mine: boolean, shared: boolean): void {
+    const cur = p.order[p.turn];
+    const next = p.order.slice(p.turn + 1).find((s) => !p.gone[s]);
+    const then = next === undefined ? 'The last clue.' : `Then ${next === viewer ? 'you' : name(next)}.`;
+    if (cur === undefined) title('One moment');
+    else if (mine) title('Your turn', p.spoken ? 'Say one word that is not on the chart.' : 'One word that is not on the chart.', outedText(p));
+    else if (shared) title(`${name(cur)}, say one word`, p.turn === 0 ? `Phone in the middle, please. No words from the chart. ${then}` : `Not on the chart, not said before. ${then}`);
+    else title(`${name(cur)}'s turn`, then, outedText(p));
+    putChart('main', p);
+    putWall('side', p);
+    if (shared && cur !== undefined) put('foot', `s:${p.turn}`, () => [big(`${name(cur)} said it`, () => ctx.act({ t: 'done' }, cur))]);
+    else if (mine && p.spoken) put('foot', `m:${p.turn}`, () => [big('I said it', () => ctx.act({ t: 'done' }))]);
+    else if (mine) {
+      const had = keys.foot === `t:${p.turn}`;
+      put('foot', `t:${p.turn}`, () => [entryBox]);
+      if (!had) {
+        entry.clear();
+        entryNote.hidden = true;
+        entry.focus();
+      }
+    } else put('foot', 'none', () => []);
+  }
+
+  function discuss(p: BIPub, viewer: Seat | null, mine: boolean, shared: boolean): void {
+    title(question(p), 'Talk it over. Whose clue could mean anything?', outedText(p));
+    putChart('main', p);
+    putWall('side', p);
+    const all = live(p);
+    const have = all.filter((s) => p.ready[s]).length;
+    const need = needed(all.length, 1 / 2);
+    if (shared) return put('foot', 's', () => [big('Start the vote', () => ctx.act({ t: 'ready' }, all[0]), 'The phone goes round')]);
+    const more = need - have;
+    if (mine) return put('foot', `m:${have}:${need}`, () => [big('Ready to vote', () => ctx.act({ t: 'ready' }), `${have} ready, ${need} needed`)]);
+    put('foot', `w:${more}`, () => [note(`${viewer !== null && p.ready[viewer] ? 'You are ready. ' : ''}The vote starts when ${more} more ${more === 1 ? 'is' : 'are'} ready.`)]);
+  }
+
+  function vote(p: BIPub, viewer: Seat | null, mine: boolean): void {
+    const rv = p.revote;
+    const all = live(p);
+    const sub = rv ? `Tie: ${names(rv.cands)}.${rv.secured.length ? ` ${names(rv.secured)} ${rv.secured.length === 1 ? 'is' : 'are'} accused already.` : ''}` : mine ? 'Tap a name, then confirm.' : 'Votes stay secret until the count.';
+    title(rv ? 'Vote again' : question(p), sub, outedText(p));
+    if (mine) {
+      const open = (rv ? rv.cands : p.order).filter((s) => !p.gone[s] && s !== viewer);
+      ballot.update(`${p.round}:${p.topic}:${viewer}:${rv ? 2 : 1}`, question(p), {
+        options: open,
+        sub: (s) => (p.spoken ? undefined : clueOf(p, s).text),
+        idle: 'Tap a name',
+        confirm: (s) => `Vote for ${name(s)}`,
+        onConfirm: (target) => {
+          play('vote');
+          ctx.act({ t: 'vote', target });
+        },
+      });
+      for (const el of ballot.el.children) {
+        const s = Number((el as HTMLElement).dataset.seat);
+        const c = clueOf(p, s);
+        (el as HTMLElement).style.setProperty('--c', strokeColor(p.order.indexOf(s)));
+        el.classList.toggle('none', c.kind !== 'clue');
+        const small = el.querySelector('small');
+        if (small) fit(small, c.text);
+      }
+      put('main', `ballot:${rk(p)}`, () => [ballot.el]);
+      put('foot', 'ballot', () => [ballot.button]);
+    } else {
+      if (pass) {
+        put('main', 'voted', () => []);
+        put('foot', 'voted', () => [note('Your vote is in.')]);
+        return putChart('side', p);
+      }
+      const chips = (): HTMLElement => voterChips(players, all, (s) => p.voted[s]!);
+      putWall('main', p, () => [chips()], p.voted.map(Number).join(''));
+      put('foot', `w:${p.voted.map(Number).join('')}`, () => [wait(all.filter((s) => !p.voted[s]), viewer !== null && p.voted[viewer] ? 'Your vote is in. ' : '')]);
+    }
+    putChart('side', p);
+  }
+  const rk = (p: BIPub): string => `${p.round}:${p.topic}:${p.revote ? 'r' : ''}`;
+
+  function verdict(p: BIPub, mine: boolean, shared: boolean): void {
+    const v = p.verdict!;
+    const rv = p.revote;
+    const hits = p.guessers;
+    if (v.kind === 'tie' && rv) title('It is a tie', `${names(rv.cands)} have ${v.counts[rv.cands[0]!] === 1 ? '1 vote' : `${v.counts[rv.cands[0]!]} votes`} each. Everyone votes again.`, outedText(p));
+    else if (v.kind === 'none') title('Nobody is accused', 'Nobody voted.', outedText(p));
+    else title(`${names(p.accused)} ${p.accused.length === 1 ? 'is' : 'are'} accused`, 'The votes are in.', outedText(p));
+    const drip = Math.min(9, Math.max(0, ...v.counts)) * 130 + 650;
+    put('main', `count:${rk(p)}:${v.kind}:${p.accused.join()}:${hits.join()}:${rv?.cands.join()}`, () => [
+      countList(p, players),
+      ...(v.kind === 'accused'
+        ? p.accused.map((s, i) => {
+            const hit = hits.includes(s);
+            const el = h('p', { class: `bi-unmask${hit ? ' hit' : ''}` }, hit ? runs() : null, avatar(name(s), s, 'sm'), h('span', { text: hit ? `${name(s)} is ${p.k > 1 || p.outed.length ? 'a' : 'the'} Blender!` : `${name(s)} is not ${p.k > 1 || p.outed.length ? 'a' : 'the'} Blender.` }));
+            el.style.setProperty('--d', `${drip + i * 700}ms`);
+            return el;
+          })
+        : []),
+    ]);
+    putWall('side', p);
+    const text = v.kind === 'tie' ? 'Vote again' : hits.length ? (pass ? `Pass the phone to ${name(hits[0]!)}` : 'On to the last guess') : 'Show the result';
+    const sub = hits.length ? 'One guess at the secret word' : undefined;
+    nextButton(text, p, mine, shared, sub);
+  }
+
+  const nextButton = (text: string, p: BIPub, mine: boolean, shared: boolean, sub?: string): void => {
+    if (mine || shared) put('foot', `n:${text}`, () => [big(text, () => ctx.act({ t: 'next' }, shared ? live(p)[0] : undefined), sub)]);
+    else put('foot', 'none', () => []);
+  };
+
+  function guess(p: BIPub, viewer: Seat | null, mine: boolean): void {
+    const todo = p.guessers.filter((s) => !p.guessed[s]);
+    if (mine) {
+      title('You were caught', 'Name the secret word and you still get a point. One guess.');
+      put('main', `pick:${rk(p)}`, () => [
+        chart(p.topic, {
+          pick: (i) => {
+            cell = i;
+            play('dab');
+            main.querySelectorAll('.bi-card').forEach((c, j) => (c.classList.toggle('on', i === j), c.setAttribute('aria-pressed', String(i === j))));
+            rerender();
+          },
+        }),
+      ]);
+      put('foot', `g:${cell}`, () => {
+        const b = big(cell === null ? 'Tap a word' : `Guess "${wordOf(p.topic, cell)}"`, () => cell !== null && ctx.act({ t: 'guess', cell }));
+        b.disabled = cell === null;
+        return [b];
+      });
+    } else {
+      const done = viewer !== null && p.guessers.includes(viewer);
+      title(done ? 'Your guess is in' : `${names(todo)} ${todo.length === 1 ? 'was' : 'were'} caught`, done ? 'You will see in a moment.' : 'One guess at the secret word. Do not help!');
+      putChart('main', p);
+      put('foot', `w:${todo.join()}`, () => [pass ? note('Your guess is in.') : wait(todo)]);
+    }
+    putWall('side', p);
+  }
+
+  function result(p: BIPub, mine: boolean, shared: boolean): void {
+    const r = p.result;
+    const over = p.phase === 'over';
+    const delta = r && !over ? r.delta : undefined;
+    if (over) title(p.end === 'tooFew' ? 'The match ended early' : 'The wall is finished', p.end === 'tooFew' ? `Fewer than ${MIN_LIVE} players are left.` : 'Here are the final scores.');
+    else if (r) title(headline(r, name), story(r, p, name));
+    put('main', `result:${p.round}:${p.topic}:${over}:${p.gone.map(Number).join('')}`, () => {
+      if (!r) return [scoreList(players, p, { me })];
+      const word = wordOf(p.topic, r.secret);
+      const card = h('div', { class: `bi-reveal${r.townWins ? ' caught' : ''}` }, r.townWins ? runs() : null, h('small', { text: 'The word was' }), fit(h('b', { text: word }), word, 'syne'));
+      card.style.setProperty('--c', strokeColor(Math.floor(r.secret / 4)));
+      return [card, scoreList(players, p, { delta, me })];
+    });
+    put('side', `after:${p.round}:${p.topic}:${over}`, () => {
+      if (!r || over) return [];
+      const rows = live(p).filter((s) => r.votes.includes(s));
+      rows.sort((a, b) => r.votes.filter((x) => x === b).length - r.votes.filter((x) => x === a).length || a - b);
+      return [
+        h('h4', { text: 'Who voted for whom' }),
+        rows.length
+          ? h('ul', { class: 'bi-ballots' }, ...rows.map((s) => h('li', { class: r.blenders.includes(s) ? 'odd' : '' }, h('b', { text: name(s) }), r.blenders.includes(s) ? h('em', { text: 'Blender' }) : null, h('span', { text: `from ${names(r.votes.flatMap((t, v) => (t === s ? [v] : [])))}` }))))
+          : note('Nobody voted.'),
+        p.spoken || !p.clues.length ? null : h('h4', { text: 'The clues' }),
+        p.spoken || !p.clues.length ? null : wall(p, players, { me }),
+      ];
+    });
+    if (over) return put('foot', 'over', () => []);
+    const end = live(p).length < MIN_LIVE || (p.round >= p.rounds && !r?.void);
+    nextButton(end ? 'Final scores' : r?.void ? 'Play this round again' : 'Next round', p, mine, shared);
   }
 
   return {
@@ -306,6 +380,7 @@ export function createUI(ctx: UICtx<BIAction, BISettings>): GameUI<BIPub, BIPriv
       render(view, viewer, canAct);
     },
     destroy() {
+      peek.destroy();
       scr.destroy();
     },
   };

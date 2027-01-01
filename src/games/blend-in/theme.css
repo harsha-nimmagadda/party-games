@@ -1,0 +1,396 @@
+/* Blend In, "Swatch": a paint shop's colour chart. Chart, terracotta, sage, butter, stone, ink; the odd one is the Blender's and
+   only shows up once a Blender is public. Syne: titles and big words. DM Sans: everything else.
+   Every rule is scoped to this game. --em (set in type.ts) is the width of the longest word: words are never split. */
+html[data-game="blend-in"] {
+  --bg: #f2f0ea; --bg-2: #e9e5db; --panel: #fff; --panel-2: #faf8f3; --panel-solid: #fff; --input-bg: #fff;
+  --border: #2e2b28; --border-soft: #cdc6b8; --text: #2e2b28; --dim: #5c554e; --accent: #2e2b28; --accent-ink: #2e2b28;
+  --pink: #8d5a97; --cyan: #2e2b28; --lime: #7fa99b; --good: #7fa99b; --danger: #a33a22; --warn: #7a4a00;
+  --font: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Syne', 'DM Sans', system-ui, sans-serif;
+  --radius: 4px; --shadow: none;
+  --bi-ink: #2e2b28; --bi-chart: #f2f0ea; --bi-terra: #e07a5f; --bi-sage: #7fa99b; --bi-butter: #f2cc8f; --bi-odd: #8d5a97; --bi-line: #cdc6b8;
+  --bi-stroke: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M3 8C30 2 70 5 110 3S175 1 194 5l-3 4 7 2-5 4 6 3-7 4 6 4-5 3 4 4-9 2C150 39 95 35 55 37S14 39 4 34l4-5-7-4 5-5-5-6 5-2z'/%3E%3C/svg%3E");
+  background: #f2f0ea; color-scheme: light;
+}
+html[data-game="blend-in"] body { background: #f2f0ea; color: var(--text); }
+html[data-game="blend-in"] ::placeholder { color: #6d665e; opacity: 1; }
+html[data-game="blend-in"] :is(h1, h2, h3, h4) { font-weight: 800; letter-spacing: -.01em; }
+html[data-game="blend-in"] h4 { margin: 0; font-family: var(--font-display); }
+html[data-game="blend-in"] :focus-visible { outline: 3px solid var(--bi-ink); outline-offset: 2px; }
+html[data-game="blend-in"] .error { color: var(--danger); }
+
+/* ---- shell ---- */
+html[data-game="blend-in"] .btn { min-height: 46px; border: 2px solid var(--bi-ink); border-radius: 4px; background: #fff; color: var(--bi-ink); font-weight: 700; box-shadow: none; }
+html[data-game="blend-in"] .btn:hover:not(:disabled) { background: #f7efe0; border-color: var(--bi-ink); }
+html[data-game="blend-in"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="blend-in"] .btn.primary { background: var(--bi-terra); color: var(--bi-ink); border-color: var(--bi-ink); box-shadow: none; }
+html[data-game="blend-in"] .btn.primary:hover:not(:disabled) { background: #e88d74; filter: none; }
+html[data-game="blend-in"] .btn.danger, html[data-game="blend-in"] .btn.bad { background: #fff; color: #8f2f1a; border-color: #8f2f1a; box-shadow: none; }
+html[data-game="blend-in"] .btn.danger:hover:not(:disabled) { background: #fbe9e4; border-color: #8f2f1a; }
+html[data-game="blend-in"] .btn.ghost { background: transparent; }
+html[data-game="blend-in"] .btn.small, html[data-game="blend-in"] .btn.tiny { min-height: 44px; font-size: .95rem; }
+html[data-game="blend-in"] .btn.tiny { min-width: 44px; padding-inline: 10px; }
+html[data-game="blend-in"] .btn.active { background: var(--bi-butter); color: var(--bi-ink); border-color: var(--bi-ink); }
+html[data-game="blend-in"] .btn:disabled { opacity: 1; background: #e9e5db; color: #5c554e; border: 2px dashed #8d857a; }
+html[data-game="blend-in"] .btn.big { min-height: 54px; border-radius: 4px; gap: 1px; padding: 6px 12px; font-family: var(--font); font-weight: 700; font-size: 1.12rem; line-height: 1.15; overflow-wrap: anywhere; }
+html[data-game="blend-in"] .big-sub { font-size: .84rem; font-weight: 500; opacity: 1; }
+html[data-game="blend-in"] .btn.link, html[data-game="blend-in"] button.link { color: var(--bi-ink); border: 0; background: none; }
+html[data-game="blend-in"] .icon-btn, html[data-game="blend-in"] .modal-close { width: 44px; height: 44px; border-radius: 4px; border: 2px solid var(--bi-line); background: #fff; color: var(--bi-ink); font-weight: 700; }
+html[data-game="blend-in"] .icon-btn:hover { background: #f7efe0; border-color: var(--bi-ink); }
+html[data-game="blend-in"] .badge-count { background: var(--bi-ink); }
+/* The edge of a colour chart runs under the bar. */
+html[data-game="blend-in"] .mbar { background: #fff; padding-bottom: 12px; position: relative; }
+html[data-game="blend-in"] .mbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: linear-gradient(90deg, var(--bi-terra) 0 25%, var(--bi-sage) 25% 50%, var(--bi-butter) 50% 75%, #c9bdac 75%); }
+html[data-game="blend-in"] .mbar-title h2 { font-size: 1.4rem; font-weight: 800; letter-spacing: -.02em; }
+html[data-game="blend-in"] .strip { padding-top: 7px; padding-bottom: 4px; }
+html[data-game="blend-in"] .chip { background: #fff; border: 2px solid var(--bi-line); border-radius: 4px; min-height: 32px; font-size: .88rem; }
+html[data-game="blend-in"] .chip-name { font-weight: 700; }
+html[data-game="blend-in"] .chip-score { color: var(--bi-ink); font-weight: 800; }
+html[data-game="blend-in"] .chip.me { border-color: var(--bi-ink); }
+html[data-game="blend-in"] .chip.active { border-color: var(--bi-terra); transform: none; }
+/* Everybody is on at once: no ring for anyone but yourself. */
+html[data-game="blend-in"] .strip:has(.active ~ .active) .chip.active { border-color: var(--bi-line); }
+html[data-game="blend-in"] .strip:has(.active ~ .active) .chip.active.me { border-color: var(--bi-ink); }
+html[data-game="blend-in"] .chip.won { background: var(--bi-butter); color: var(--bi-ink); border-color: var(--bi-ink); }
+html[data-game="blend-in"] .chip.won .chip-score { color: var(--bi-ink); }
+html[data-game="blend-in"] .chip.gone { opacity: .75; }
+html[data-game="blend-in"] .strip.many .chip .avatar { font-size: .6875rem; }
+html[data-game="blend-in"] .avatar { border-radius: 3px; color: var(--bi-ink); font-weight: 700; box-shadow: none; letter-spacing: 0; background: color-mix(in srgb, var(--av) 42%, #f2ead9); }
+html[data-game="blend-in"] .av-xl { border-radius: 6px; }
+html[data-game="blend-in"] .banner { background: var(--bi-butter); color: var(--bi-ink); }
+html[data-game="blend-in"] .vote-note { color: var(--bi-ink); background: #fff; font-weight: 700; }
+html[data-game="blend-in"] .turn-banner { border: 0; border-radius: 0; padding: 10px 34px; font-size: 1.35rem; white-space: nowrap; pointer-events: none; background: none; color: var(--bi-ink); font-weight: 800; box-shadow: none; z-index: 6; }
+html[data-game="blend-in"] .turn-banner::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bi-terra); -webkit-mask: var(--bi-stroke) 0 0 / 100% 100%; mask: var(--bi-stroke) 0 0 / 100% 100%; }
+html[data-game="blend-in"] .curtain { background: var(--bi-chart); }
+html[data-game="blend-in"] .curtain-card { position: relative; overflow: hidden; background: #fff; color: var(--bi-ink); border: 2px solid var(--bi-ink); border-radius: 4px; box-shadow: none; padding-top: 84px; }
+html[data-game="blend-in"] .curtain-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 64px; background: linear-gradient(90deg, var(--bi-terra) 0 25%, var(--bi-sage) 25% 50%, var(--bi-butter) 50% 75%, #c9bdac 75%); border-bottom: 2px solid var(--bi-ink); }
+html[data-game="blend-in"] .curtain-big { font-weight: 800; font-size: 1.5rem; line-height: 1.15; overflow-wrap: break-word; }
+html[data-game="blend-in"] .curtain-big b { font-weight: 800; color: var(--bi-ink) !important; }
+html[data-game="blend-in"] .curtain-card .dim { color: var(--dim); margin: 0; }
+html[data-game="blend-in"] .backdrop { background: rgba(46, 43, 40, .6); }
+html[data-game="blend-in"] .modal { background: var(--bi-chart); border: 2px solid var(--bi-ink); border-radius: 6px; box-shadow: none; overflow: hidden; }
+html[data-game="blend-in"] .modal-head { position: relative; background: #fff; padding: 12px 14px 15px 18px; }
+html[data-game="blend-in"] .modal-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: linear-gradient(90deg, var(--bi-terra) 0 25%, var(--bi-sage) 25% 50%, var(--bi-butter) 50% 75%, #c9bdac 75%); }
+html[data-game="blend-in"] .modal-title { font-weight: 800; font-size: 1.35rem; line-height: 1.12; color: var(--bi-ink); min-width: 0; overflow-wrap: break-word; letter-spacing: -.02em; }
+html[data-game="blend-in"] .modal-body { padding-top: 14px; scrollbar-color: #8d857a transparent; }
+html[data-game="blend-in"] .modal-foot { background: #fff; border-top: 2px solid var(--bi-line); }
+html[data-game="blend-in"] .modal.results { width: min(620px, 100%); }
+html[data-game="blend-in"] .result-text { font-size: 1rem; font-weight: 600; }
+html[data-game="blend-in"] .seg { background: #fff; border: 2px solid var(--bi-line); border-radius: 4px; min-height: 48px; }
+html[data-game="blend-in"] .seg:hover:not(:disabled) { border-color: var(--bi-ink); }
+html[data-game="blend-in"] .seg.on { background: var(--bi-butter); color: var(--bi-ink); border-color: var(--bi-ink); }
+html[data-game="blend-in"] .seg.on .seg-sub { color: var(--bi-ink); opacity: 1; }
+html[data-game="blend-in"] .seg-main { font-weight: 700; }
+html[data-game="blend-in"] .seg-sub { font-size: .8rem; }
+html[data-game="blend-in"] .seg:disabled, html[data-game="blend-in"] .seg:disabled:not(.on) { opacity: 1; }
+html[data-game="blend-in"] .field-label { font-size: .95rem; text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--text); }
+html[data-game="blend-in"] .settings-form .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+html[data-game="blend-in"] .settings-form .seg { min-width: 0; padding-inline: 6px; }
+html[data-game="blend-in"] .sub { font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; text-transform: none; letter-spacing: -.01em; color: var(--bi-ink); }
+html[data-game="blend-in"] :is(.panel, .slot, .chat, .toast, .rejoin) { background: #fff; border-color: var(--bi-line); border-radius: 4px; box-shadow: none; }
+html[data-game="blend-in"] .slot { border-left-color: color-mix(in srgb, var(--ink) 55%, #b9ad9a); }
+html[data-game="blend-in"] .slot.me { border-color: var(--bi-ink); border-left-color: color-mix(in srgb, var(--ink) 55%, #b9ad9a); }
+html[data-game="blend-in"] .toast { border-left-color: var(--bi-terra); color: var(--bi-ink); }
+html[data-game="blend-in"] .tag { font-size: .82rem; border-radius: 3px; background: #e9e5db; color: var(--bi-ink); font-weight: 700; }
+html[data-game="blend-in"] .tag.ok { background: var(--bi-sage); color: var(--bi-ink); }
+html[data-game="blend-in"] .tag.wait { background: var(--bi-butter); color: var(--bi-ink); }
+html[data-game="blend-in"] .tag.voice { background: #e9e5db; color: var(--bi-ink); }
+html[data-game="blend-in"] :is(.name-input, .code-input, .seat-name, .game-select, .seat-kind, .tiny-select, .chat-input) { border-radius: 4px; border-color: #8d857a; background: #fff; }
+html[data-game="blend-in"] .tiny-select { min-height: 44px; }
+html[data-game="blend-in"] :is(.name-input, .code-input, .seat-name, .game-select, .seat-kind, .tiny-select, .chat-input, .pk-input):focus { border-color: var(--bi-ink); box-shadow: 0 0 0 3px rgba(224, 122, 95, .45); }
+html[data-game="blend-in"] .room-code { font-weight: 800; text-shadow: none; color: var(--bi-ink); }
+html[data-game="blend-in"] .lobby-actions { background: #fff; border-color: var(--bi-ink); }
+html[data-game="blend-in"] .rules li::marker { color: #a9492f; }
+html[data-game="blend-in"] .spinner { border-color: #e0dacd; border-top-color: var(--bi-terra); }
+html[data-game="blend-in"] .roster-row.me { background: #f7efe0; }
+html[data-game="blend-in"] .switch { border-color: #8d857a; background: #fff; }
+html[data-game="blend-in"] .switch::after { background: #5c554e; }
+html[data-game="blend-in"] .toggle input:checked + .switch { background: var(--bi-ink); border-color: var(--bi-ink); }
+html[data-game="blend-in"] .voice-peer { background: #e9e5db; }
+html[data-game="blend-in"] .badge { background: #e9e5db; color: var(--bi-ink); }
+html[data-game="blend-in"] .vol { accent-color: #a9492f; }
+html[data-game="blend-in"] .confetti i:nth-child(4n) { background: #e07a5f !important; }
+html[data-game="blend-in"] .confetti i:nth-child(4n+1) { background: #7fa99b !important; }
+html[data-game="blend-in"] .confetti i:nth-child(4n+2) { background: #f2cc8f !important; }
+html[data-game="blend-in"] .confetti i:nth-child(4n+3) { background: #c9bdac !important; }
+
+/* ---- start screen and guide ---- */
+html[data-game="blend-in"] .gamepage-top { flex-direction: column; align-items: stretch; gap: 12px; }
+html[data-game="blend-in"] .gamepage-blurb { font-weight: 600; }
+html[data-game="blend-in"] .bi-hero { display: flex; flex-direction: column; gap: 12px; }
+html[data-game="blend-in"] .bi-scene { border: 2px solid var(--bi-ink); border-radius: 4px; overflow: hidden; line-height: 0; }
+html[data-game="blend-in"] .bi-scene svg { width: 100%; height: auto; }
+html[data-game="blend-in"] .bi-hero-guide > .btn { width: 100%; }
+html[data-game="blend-in"] .bi-help:empty { display: none; }
+html[data-game="blend-in"] .bi-help { margin-bottom: 14px; }
+html[data-game="blend-in"] .bi-guide { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 12px; background: #fff; border: 2px solid var(--bi-ink); border-radius: 4px; }
+html[data-game="blend-in"] .bi-step svg { display: block; width: 100%; height: auto; }
+html[data-game="blend-in"] .bi-guide h3 { font-size: 1.08rem; line-height: 1.15; }
+html[data-game="blend-in"] .bi-guide p { margin: 4px 0 0; line-height: 1.35; font-size: .95rem; }
+html[data-game="blend-in"] .bi-guide-text { min-height: 100px; align-self: start; }
+html[data-game="blend-in"] .bi-guide-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+html[data-game="blend-in"] .bi-guide-count { margin-right: auto; font-weight: 600; color: var(--dim); font-size: .92rem; }
+
+/* ---- the table ---- */
+html[data-game="blend-in"] .pk-screen { gap: 8px; padding-top: 4px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+html[data-game="blend-in"] .pk-head { min-height: 26px; flex-wrap: nowrap; }
+html[data-game="blend-in"] .pk-round { font-weight: 600; color: var(--dim); font-size: .88rem; white-space: nowrap; }
+html[data-game="blend-in"] .pk-phase { min-width: 0; padding: 0; background: none; border-radius: 0; font-weight: 700; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-game="blend-in"] .pk-phase::before { content: '· '; }
+html[data-game="blend-in"] .pk-cd { min-width: 84px; flex: 1 1 84px; max-width: 220px; }
+html[data-game="blend-in"] .pk-cd-bar { height: 10px; border-radius: 2px; background: #ddd7ca; }
+html[data-game="blend-in"] .pk-cd-fill { border-radius: 2px; background: var(--bi-sage); }
+html[data-game="blend-in"] .pk-cd.low .pk-cd-fill { background: #b9482e; }
+html[data-game="blend-in"] .pk-cd.low .pk-cd-text { color: #8f2f1a; }
+html[data-game="blend-in"] .pk-prompt-wrap { display: flex; flex-direction: column; gap: 8px; }
+html[data-game="blend-in"] .pk-note { color: var(--bi-ink); font-size: .95rem; }
+html[data-game="blend-in"] .pk-note.pulse { animation: none; }
+html[data-game="blend-in"] .bi-title h3 { font-size: 1.24rem; line-height: 1.12; letter-spacing: -.025em; overflow-wrap: break-word; }
+html[data-game="blend-in"] .bi-title p { margin: 3px 0 0; font-size: .92rem; line-height: 1.3; color: var(--dim); font-weight: 500; }
+html[data-game="blend-in"] .bi-title .bi-outed { color: var(--bi-ink); background: var(--bi-butter); padding: 4px 8px; border-radius: 3px; font-weight: 600; }
+html[data-game="blend-in"] .pk-body { gap: 10px; padding: 1px 1px 4px; scrollbar-color: #8d857a transparent; }
+html[data-game="blend-in"] .bi-main { display: flex; flex-direction: column; gap: 8px; flex: 1 0 auto; }
+html[data-game="blend-in"] .bi-side { display: flex; flex-direction: column; gap: 8px; flex: none; }
+html[data-game="blend-in"] .bi-side h4 { font-size: 1rem; }
+
+/* the card under the lid: both sides the same for every role but for the words */
+html[data-game="blend-in"] .sx-peek { position: relative; display: block; width: 100%; height: 92px; padding: 0; overflow: hidden; text-align: left; background: #fff; border: 2px solid var(--bi-ink); border-radius: 4px; color: var(--bi-ink); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .sx-peek { height: 58px; }
+html[data-game="blend-in"] .sx-peek-cover, html[data-game="blend-in"] .bi-cover { display: flex; align-items: center; gap: 12px; height: 100%; }
+html[data-game="blend-in"] .bi-cover { padding: 0 12px; }
+html[data-game="blend-in"] .bi-cover b, html[data-game="blend-in"] .bi-cover small { display: block; line-height: 1.2; }
+html[data-game="blend-in"] .bi-cover b { font-weight: 700; font-size: 1.05rem; }
+html[data-game="blend-in"] .bi-cover small { color: var(--dim); font-size: .88rem; font-weight: 500; }
+html[data-game="blend-in"] .bi-lid { flex: none; width: 60px; height: 60px; }
+html[data-game="blend-in"] .bi-lid svg { display: block; width: 100%; height: 100%; }
+html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .bi-lid { width: 42px; height: 42px; }
+html[data-game="blend-in"] .sx-peek-face { position: absolute; inset: 0; background: #fff; }
+html[data-game="blend-in"] .bi-face { container-type: inline-size; position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 14px 0 30px; line-height: 1.1; }
+html[data-game="blend-in"] .bi-face::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 16px; background: #c9bdac; border-right: 2px solid var(--bi-ink); }
+html[data-game="blend-in"] .bi-face small { font-size: .84rem; font-weight: 600; color: var(--dim); }
+html[data-game="blend-in"] .bi-face b { font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; font-size: min(1.75rem, calc(96cqi / var(--em, 6))); }
+html[data-game="blend-in"] .bi-face-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .bi-face b { font-size: min(1.35rem, calc(96cqi / var(--em, 6))); }
+html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .bi-face-sub { font-size: .78rem; }
+html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .bi-face small:first-child { display: none; }
+
+/* the chart */
+html[data-game="blend-in"] .bi-chart { flex: 1 1 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: 5px; max-height: 372px; }
+html[data-game="blend-in"] .bi-card { container-type: inline-size; position: relative; min-width: 0; min-height: 46px; display: flex; flex-direction: column; padding: 0; background: #fff; border: 1.5px solid #b9b0a1; border-radius: 3px; color: var(--bi-ink); text-align: left; overflow: hidden; }
+html[data-game="blend-in"] .bi-card > i { flex: 1 1 0; min-height: 8px; background: var(--c); }
+html[data-game="blend-in"] .bi-card > span { flex: none; display: flex; align-items: center; min-height: 2.15em; padding: 1px 3px 2px; font-weight: 600; line-height: 1.04; letter-spacing: -.01em; font-size: clamp(.6875rem, calc((100cqi - 7px) / var(--em, 6)), .94rem); }
+html[data-game="blend-in"] button.bi-card { border-color: var(--bi-ink); cursor: pointer; }
+html[data-game="blend-in"] button.bi-card.on { outline: 3px solid var(--bi-ink); outline-offset: -1px; background: var(--bi-butter); }
+html[data-game="blend-in"] button.bi-card.on::after { content: '✓'; position: absolute; top: 2px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--bi-ink); color: #fff; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; }
+html[data-game="blend-in"] .bi-chart.deal .bi-card { animation: blend-in-deal .3s ease-out both; animation-delay: var(--d, 0ms); }
+@keyframes blend-in-deal { from { opacity: 0; transform: translateY(8px); } }
+html[data-game="blend-in"] .bi-first { align-self: stretch; }
+
+html[data-game="blend-in"] .bi-card.long > span { letter-spacing: -.045em; }
+html[data-game="blend-in"] .bi-card.three > span { font-size: clamp(.6875rem, calc((100cqi - 7px) / var(--em, 6)), .78rem); }
+
+/* the wall of clues */
+html[data-game="blend-in"] .bi-wall { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
+html[data-game="blend-in"] .bi-wall li { container-type: inline-size; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+html[data-game="blend-in"] .bi-who { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: .8rem; line-height: 1.1; }
+html[data-game="blend-in"] .bi-who b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="blend-in"] .bi-who .avatar { width: 17px; height: 17px; font-size: .6875rem; }
+html[data-game="blend-in"] .bi-clue { position: relative; isolation: isolate; display: flex; align-items: center; gap: 5px; min-height: 25px; padding: 2px 10px 3px 8px; font-weight: 700; line-height: 1.05; }
+html[data-game="blend-in"] .bi-clue > span:not(.bi-brush) { font-size: clamp(.6875rem, calc((100cqi - 20px) / var(--em, 8)), 1rem); overflow-wrap: anywhere; }
+html[data-game="blend-in"] .bi-wall li.clue .bi-clue::before, html[data-game="blend-in"] .sx-option:not(.none) small::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--c); -webkit-mask: var(--bi-stroke) 0 0 / 100% 100%; mask: var(--bi-stroke) 0 0 / 100% 100%; }
+html[data-game="blend-in"] .bi-wall li:is(.none, .wait, .now) .bi-clue { font-weight: 500; color: var(--dim); }
+html[data-game="blend-in"] .bi-wall li:is(.none, .wait) .bi-clue { border-bottom: 2px dashed #b9b0a1; }
+html[data-game="blend-in"] .bi-wall li.now .bi-clue { color: var(--bi-ink); font-weight: 700; border-bottom: 2px solid var(--bi-ink); }
+html[data-game="blend-in"] .bi-wall li.now .bi-who b { font-weight: 800; }
+html[data-game="blend-in"] .bi-wall li.now .bi-clue > span:not(.bi-brush) { white-space: nowrap; font-size: clamp(.6875rem, calc((100cqi - 44px) / var(--em, 8)), 1rem); }
+html[data-game="blend-in"] .bi-brush { width: 20px; height: 20px; flex: none; }
+html[data-game="blend-in"] .bi-brush svg { display: block; width: 100%; height: 100%; }
+html[data-game="blend-in"] .bi-wall li.fresh .bi-clue::before { transform-origin: left; animation: blend-in-brush .45s cubic-bezier(.3, .7, .3, 1) both; }
+html[data-game="blend-in"] .bi-wall li.fresh .bi-clue > span { animation: blend-in-show .25s ease-out .2s both; }
+@keyframes blend-in-brush { from { transform: scaleX(0); } }
+@keyframes blend-in-show { from { opacity: 0; } }
+
+/* giving a clue */
+html[data-game="blend-in"] .bi-entry { display: flex; flex-direction: column; gap: 6px; }
+html[data-game="blend-in"] .bi-refused { margin: 0; padding: 6px 10px; background: var(--bi-butter); border: 2px solid var(--bi-ink); border-radius: 4px; font-weight: 600; font-size: .92rem; line-height: 1.25; }
+html[data-game="blend-in"] .pk-input { min-height: 50px; padding: 8px 58px 8px 12px; border-radius: 4px; border: 2px solid var(--bi-ink); background: #fff; color: var(--bi-ink); font-weight: 600; }
+html[data-game="blend-in"] .pk-send { border-radius: 4px; }
+html[data-game="blend-in"] .pk-count { color: var(--dim); bottom: 16px; }
+html[data-game="blend-in"] .pk-count.full { color: #7a4a00; }
+
+/* voting: each name with its clue */
+html[data-game="blend-in"] .sx-ballot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+html[data-game="blend-in"] .sx-option { container-type: inline-size; position: relative; min-width: 0; min-height: 54px; padding: 4px 6px; background: #fff; border: 2px solid #b9b0a1; border-radius: 4px; color: var(--bi-ink); text-align: left; }
+html[data-game="blend-in"] .sx-option > .avatar { position: absolute; left: 6px; top: 5px; width: 18px; height: 18px; font-size: .6875rem; }
+html[data-game="blend-in"] .sx-option-text { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; height: 100%; }
+html[data-game="blend-in"] .sx-option b { padding-left: 24px; padding-right: 18px; font-size: .88rem; font-weight: 700; line-height: 18px; min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="blend-in"] .sx-option small { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 24px; padding: 2px 10px 3px 8px; font-weight: 700; line-height: 1.05; font-size: clamp(.6875rem, calc((100cqi - 20px) / var(--em, 8)), 1rem); }
+html[data-game="blend-in"] .sx-option:not(:has(small)) > .avatar { top: calc(50% - 9px); }
+html[data-game="blend-in"] .sx-option.none small { font-weight: 500; color: var(--dim); font-size: .88rem; }
+html[data-game="blend-in"] .sx-option.on { border-color: var(--bi-ink); background: #fbf1de; box-shadow: 0 0 0 2px var(--bi-ink); }
+html[data-game="blend-in"] .sx-option.on::after { content: '✓'; position: absolute; top: 4px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: var(--bi-ink); color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+html[data-game="blend-in"] .sx-voters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+html[data-game="blend-in"] .sx-voter { display: flex; align-items: center; gap: 5px; padding: 3px 7px 3px 3px; background: #fff; border: 1.5px dashed #8d857a; border-radius: 4px; font-size: .86rem; font-weight: 600; }
+html[data-game="blend-in"] .sx-voter .avatar { width: 20px; height: 20px; font-size: .6875rem; }
+html[data-game="blend-in"] .sx-voter i { font-style: normal; font-weight: 700; }
+html[data-game="blend-in"] .sx-voter.done { border: 1.5px solid var(--bi-ink); background: #e3ece8; }
+
+/* the count */
+html[data-game="blend-in"] .bi-count { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+html[data-game="blend-in"] .bi-count li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 44px; padding: 5px 10px 5px 18px; position: relative; overflow: hidden; background: #fff; border: 1.5px solid #b9b0a1; border-radius: 4px; }
+html[data-game="blend-in"] .bi-count li::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: var(--c); }
+html[data-game="blend-in"] .bi-count b { font-weight: 700; }
+html[data-game="blend-in"] .bi-count strong { order: 1; margin-left: auto; font-weight: 700; white-space: nowrap; }
+html[data-game="blend-in"] .bi-count em { font-style: normal; font-weight: 700; font-size: .82rem; padding: 2px 7px; border-radius: 3px; background: var(--bi-ink); color: #fff; }
+html[data-game="blend-in"] .bi-count li.tied em { background: var(--bi-butter); color: var(--bi-ink); }
+html[data-game="blend-in"] .bi-count li:is(.accused, .tied) { border: 2px solid var(--bi-ink); }
+html[data-game="blend-in"] .bi-drops { order: 2; flex: 0 0 100%; padding-left: 34px; display: flex; gap: 2px; }
+html[data-game="blend-in"] .bi-drops:empty { display: none; }
+html[data-game="blend-in"] .bi-drop { width: 11px; height: 14px; animation: blend-in-drip .32s cubic-bezier(.5, 0, .9, .6) both; animation-delay: var(--d, 0ms); }
+html[data-game="blend-in"] .bi-drop svg { display: block; width: 100%; height: 100%; }
+@keyframes blend-in-drip { from { opacity: 0; transform: translateY(-26px); } }
+html[data-game="blend-in"] .bi-unmask { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 14px; border: 2px solid var(--bi-ink); border-radius: 4px; background: #fff; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; line-height: 1.15; letter-spacing: -.02em; animation: blend-in-show .35s ease-out both; animation-delay: var(--d, 0ms); }
+html[data-game="blend-in"] .bi-unmask.hit { background: #e4d4e7; padding-top: 34px; }
+html[data-game="blend-in"] .bi-unmask.hit .bi-runs { height: 30px; }
+
+/* paint running down */
+html[data-game="blend-in"] .bi-runs { position: absolute; left: 0; right: 0; top: 0; height: 100%; z-index: 0; pointer-events: none; }
+html[data-game="blend-in"] .bi-runs::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; background: var(--bi-odd); }
+html[data-game="blend-in"] .bi-runs i { position: absolute; top: 0; background: var(--bi-odd); border-radius: 0 0 99px 99px; transform-origin: top; animation: blend-in-run 1.1s cubic-bezier(.3, .1, .3, 1) both; animation-delay: var(--d, 0ms); }
+@keyframes blend-in-run { from { transform: scaleY(0); } }
+
+/* the end of a round */
+html[data-game="blend-in"] .bi-reveal { container-type: inline-size; position: relative; overflow: hidden; flex: none; min-height: 104px; display: flex; flex-direction: column; justify-content: flex-end; border: 2px solid var(--bi-ink); border-radius: 4px; background: var(--c); padding: 30px 0 0; }
+html[data-game="blend-in"] .bi-reveal small, html[data-game="blend-in"] .bi-reveal b { position: relative; z-index: 1; background: #fff; padding: 0 12px; }
+html[data-game="blend-in"] .bi-reveal small { padding-top: 6px; border-top: 2px solid var(--bi-ink); font-weight: 600; color: var(--dim); font-size: .86rem; line-height: 1.2; }
+html[data-game="blend-in"] .bi-reveal b { padding-bottom: 7px; font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; font-size: min(1.8rem, calc((100cqi - 24px) / var(--em, 6))); }
+html[data-game="blend-in"] .bi-reveal .bi-runs { height: 34px; }
+html[data-game="blend-in"] .bi-scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+html[data-game="blend-in"] .bi-scores li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 3px 10px 3px 6px; background: #fff; border: 1.5px solid #d5cec0; border-radius: 4px; }
+html[data-game="blend-in"] .bi-scores li.me { border-color: var(--bi-ink); }
+html[data-game="blend-in"] .bi-scores li.top { background: var(--bi-butter); border-color: var(--bi-ink); }
+html[data-game="blend-in"] .bi-scores li.gone { background: none; border-style: dashed; border-color: #8d857a; }
+html[data-game="blend-in"] .bi-place { width: 1.5em; text-align: center; font-weight: 700; }
+html[data-game="blend-in"] .bi-score-name { flex: 1; min-width: 0; line-height: 1.1; }
+html[data-game="blend-in"] .bi-score-name b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="blend-in"] .bi-score-name small { font-size: .8rem; color: var(--dim); }
+html[data-game="blend-in"] .bi-scores em { font-style: normal; font-weight: 700; background: var(--bi-sage); border-radius: 3px; padding: 1px 7px; }
+html[data-game="blend-in"] .bi-scores strong { min-width: 1.4em; text-align: right; font-size: 1.08rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+html[data-game="blend-in"] .bi-ballots { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+html[data-game="blend-in"] .bi-ballots li { padding: 6px 10px; background: #fff; border: 1.5px solid #d5cec0; border-radius: 4px; line-height: 1.3; }
+html[data-game="blend-in"] .bi-ballots li.odd { border-color: var(--bi-odd); border-left-width: 8px; }
+html[data-game="blend-in"] .bi-ballots em { font-style: normal; font-size: .8rem; font-weight: 700; background: var(--bi-odd); color: #fff; border-radius: 3px; padding: 1px 6px; margin-left: 6px; }
+html[data-game="blend-in"] .bi-ballots span { display: block; font-size: .92rem; color: var(--dim); }
+
+/* ---- results: the finished wall ---- */
+html[data-game="blend-in"] .bi-results { display: flex; flex-direction: column; gap: 14px; }
+html[data-game="blend-in"] .bi-stripes { list-style: none; margin: 0; padding: 0; border: 2px solid var(--bi-ink); border-radius: 4px; overflow: hidden; background: #fff; }
+html[data-game="blend-in"] .bi-stripe { position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) fit-content(50%); align-items: center; gap: 12px; min-height: 56px; padding: 7px 10px 7px 8px; background: var(--c); overflow: hidden; animation: blend-in-show .4s ease-out both; animation-delay: var(--d, 0ms); }
+html[data-game="blend-in"] .bi-stripe + .bi-stripe { border-top: 2px solid var(--bi-ink); }
+html[data-game="blend-in"] .bi-stripe-no { position: relative; z-index: 1; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid var(--bi-ink); text-align: center; line-height: 22px; font-weight: 700; font-size: .9rem; }
+html[data-game="blend-in"] .bi-stripe-word { container-type: inline-size; min-width: 0; line-height: 1.1; }
+html[data-game="blend-in"] .bi-stripe-word, html[data-game="blend-in"] .bi-stripe-who { position: relative; z-index: 1; }
+html[data-game="blend-in"] .bi-stripe-word small { display: block; font-size: .8rem; font-weight: 600; }
+html[data-game="blend-in"] .bi-stripe-word b { display: block; font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; font-size: clamp(.75rem, calc(98cqi / var(--em, 6)), 1.15rem); }
+html[data-game="blend-in"] .bi-stripe-who { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; min-width: 0; line-height: 1.1; }
+html[data-game="blend-in"] .bi-stripe-who b { font-weight: 700; font-size: .95rem; overflow-wrap: break-word; max-width: 100%; }
+html[data-game="blend-in"] .bi-stripe-who em { white-space: nowrap; font-style: normal; font-weight: 700; font-size: .82rem; padding: 2px 7px; border-radius: 3px; background: #fff; color: var(--bi-ink); border: 1.5px solid var(--bi-ink); }
+html[data-game="blend-in"] .bi-stripe.caught em { background: var(--bi-odd); color: #fff; }
+html[data-game="blend-in"] .bi-stripe .bi-runs { right: auto; width: 42px; }
+html[data-game="blend-in"] .bi-stripe .bi-runs::before { height: 55%; }
+html[data-game="blend-in"] .bi-stripe .bi-runs i { min-width: 5px; }
+
+/* ---- sizes ---- */
+/* Talking is about the clues: they come first. */
+html[data-game="blend-in"] .pk-screen[data-phase="discuss"] .bi-side { order: -1; }
+/* Small portrait phones: names, clues and the clock are on the wall already, so the strip of players makes room. */
+@media (max-width: 520px) {
+  html[data-game="blend-in"] .match > .strip { display: none; }
+  html[data-game="blend-in"] .mbar { padding-top: calc(6px + env(safe-area-inset-top)); }
+}
+@media (max-width: 400px) and (orientation: portrait) { html[data-game="blend-in"] .match .mbar:has(.mbar-btns .icon-btn:nth-last-of-type(3):not([hidden])) .mbar-title h2 { font-size: 1.2rem; } }
+/* Side by side: title, card, wall and buttons on the left, the chart or the ballot on the right. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px), (min-width: 860px) {
+  html[data-game="blend-in"] .pk-screen { display: grid; max-width: 1080px; gap: 6px 16px; grid-template: 'head main' auto 'prompt main' auto 'side main' minmax(0, 1fr) 'foot main' auto / minmax(0, 5fr) minmax(0, 6fr); }
+  html[data-game="blend-in"] .pk-screen .pk-body, html[data-game="blend-in"] .pk-screen:has(> .pk-prompt-wrap[hidden]):has(> .pk-foot[hidden]) .pk-body { display: contents; }
+  html[data-game="blend-in"] .pk-head { grid-area: head; }
+  html[data-game="blend-in"] .pk-prompt-wrap { grid-area: prompt; min-height: 0; overflow: visible; }
+  html[data-game="blend-in"] .pk-foot { grid-area: foot; }
+  html[data-game="blend-in"] .bi-main { grid-area: main; min-height: 0; overflow-y: auto; padding: 1px 2px; scrollbar-color: #8d857a transparent; }
+  html[data-game="blend-in"] .bi-side { grid-area: side; min-height: 0; overflow-y: auto; padding: 1px 2px; scrollbar-color: #8d857a transparent; }
+  html[data-game="blend-in"] .bi-chart { max-height: none; }
+}
+@media (min-width: 860px) and (min-height: 521px) {
+  html[data-game="blend-in"] .pk-screen { gap: 14px 28px; padding-top: 14px; padding-bottom: 24px; max-height: 720px; }
+  html[data-game="blend-in"] .bi-title h3 { font-size: 1.9rem; }
+  html[data-game="blend-in"] .bi-title p { font-size: 1.05rem; }
+  html[data-game="blend-in"] .bi-chart { gap: 10px; }
+  html[data-game="blend-in"] .bi-card > span, html[data-game="blend-in"] .bi-card.three > span { letter-spacing: -.01em; padding: 4px 8px 5px; font-size: min(1.15rem, calc((100cqi - 17px) / var(--em, 6))); }
+  html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .sx-peek { height: 84px; }
+  html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .bi-face small:first-child { display: block; }
+  html[data-game="blend-in"] .bi-wall { gap: 10px 16px; }
+  html[data-game="blend-in"] .bi-who { font-size: .92rem; }
+  html[data-game="blend-in"] .bi-who .avatar { width: 22px; height: 22px; }
+  html[data-game="blend-in"] .bi-clue { min-height: 32px; }
+  html[data-game="blend-in"] .sx-ballot { gap: 10px; }
+  html[data-game="blend-in"] .sx-option { min-height: 78px; padding: 7px 9px; }
+  html[data-game="blend-in"] .sx-option b { font-size: 1rem; }
+  html[data-game="blend-in"] .sx-option small { min-height: 32px; font-size: clamp(.6875rem, calc((100cqi - 20px) / var(--em, 8)), 1.15rem); }
+  html[data-game="blend-in"] .sx-option > .avatar { left: 9px; top: 8px; }
+  html[data-game="blend-in"] .bi-reveal { min-height: 150px; }
+  html[data-game="blend-in"] .bi-reveal b { font-size: min(2.6rem, calc((100cqi - 24px) / var(--em, 6))); }
+  html[data-game="blend-in"] .bi-reveal .bi-runs { height: 74px; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  html[data-game="blend-in"] .pk-screen { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  html[data-game="blend-in"] .bi-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 6px; }
+  html[data-game="blend-in"] .bi-clue { padding-inline: 6px 7px; }
+  html[data-game="blend-in"] .mbar { background: none; }
+  html[data-game="blend-in"] .mbar::after { display: none; }
+  html[data-game="blend-in"] .icon-btn { width: 44px; height: 44px; }
+  html[data-game="blend-in"] .pk-screen { padding: 2px 12px calc(6px + env(safe-area-inset-bottom)); }
+  html[data-game="blend-in"] .bi-title h3 { font-size: 1.08rem; }
+  html[data-game="blend-in"] .bi-title p { font-size: .84rem; line-height: 1.22; margin-top: 2px; }
+  html[data-game="blend-in"] .pk-prompt-wrap { gap: 5px; }
+  html[data-game="blend-in"] .sx-peek { height: 78px; }
+  html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .sx-peek { height: 50px; }
+  html[data-game="blend-in"] .pk-screen:not([data-phase="look"]) .bi-lid { width: 36px; height: 36px; }
+  html[data-game="blend-in"] .btn.big { min-height: 46px; }
+  html[data-game="blend-in"] .pk-screen[data-phase="discuss"] .bi-title p:not(.bi-outed) { display: none; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .sx-peek, html[data-game="blend-in"] .pk-screen[data-phase="discuss"] .sx-peek { height: 46px; }
+  html[data-game="blend-in"] .pk-input { min-height: 46px; }
+  html[data-game="blend-in"] .curtain-card { padding-top: 34px; }
+  html[data-game="blend-in"] .curtain-card::before { height: 22px; }
+  html[data-game="blend-in"] .bi-scene svg { max-height: 150px; overflow: visible; }
+  html[data-game="blend-in"] .bi-reveal { min-height: 84px; padding-top: 18px; }
+  html[data-game="blend-in"] .bi-reveal .bi-runs { height: 22px; }
+}
+/* Words only, the colour as an edge: beside the ballot on a phone on its side, and over the keyboard. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  html[data-game="blend-in"] .bi-side .bi-chart { gap: 3px; }
+  html[data-game="blend-in"] .bi-side .bi-card { flex-direction: row; align-items: stretch; min-height: 22px; }
+  html[data-game="blend-in"] .bi-side .bi-card > i { flex: none; width: 5px; }
+  html[data-game="blend-in"] .bi-side .bi-card > span { flex: 1 1 0; min-width: 0; min-height: 0; padding: 0 1px 0 4px; line-height: .95; font-size: clamp(.6875rem, calc((100cqi - 12px) / var(--em, 6)), .72rem); }
+}
+@media (max-width: 559px) and (max-height: 430px) {
+  html[data-game="blend-in"] .match, html[data-game="blend-in"] .match > .mbar { display: flex; }
+  html[data-game="blend-in"] .mbar { padding-top: 4px; padding-bottom: 9px; }
+  html[data-game="blend-in"] .match .mbar-title { max-width: none; }
+  html[data-game="blend-in"] .match .mbar-title h2 { font-size: 1.2rem; }
+  html[data-game="blend-in"] .match .icon-btn { margin: 0; }
+  html[data-game="blend-in"] .pk-screen { display: flex; gap: 5px; padding-bottom: 6px; }
+  html[data-game="blend-in"] .pk-screen .pk-prompt-wrap { overflow: visible; }
+  html[data-game="blend-in"] .bi-title h3 { font-size: 1.05rem; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] :is(.sx-peek, .bi-title p:not(.bi-outed)) { display: none; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .pk-body { gap: 6px; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .bi-main { flex: none; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .bi-chart { gap: 3px; flex: none; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .bi-card { flex-direction: row; min-height: 22px; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .bi-card > i { flex: none; width: 4px; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .bi-card > span { flex: 1 1 0; min-width: 0; min-height: 0; line-height: 1; padding: 1px 1px 1px 4px; font-size: clamp(.6875rem, calc((100cqi - 11px) / var(--em, 6)), .8rem); }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .bi-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 6px; }
+  html[data-game="blend-in"] .pk-screen[data-phase="clues"] .pk-input { min-height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="blend-in"] :is(.bi-card, .bi-drop, .bi-runs i, .bi-stripe, .bi-unmask, .bi-wall li *) { animation: none !important; }
+}
