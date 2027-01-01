@@ -7,10 +7,10 @@ import { bigButton, burstConfetti, PartyScreen } from '../../party/kit';
 import { h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
 import { longestWord, nameList, plural } from '../_reveal/reveal';
-import { face, points } from './art';
+import { face, mic, points } from './art';
 import { draft } from './draft';
 import { DuelStage, nextAfter } from './duel';
-import { finalPlayMs, maxPicks, SOLO_PLAY_MS, type PDAction, type PDPriv, type PDPub, type PDSettings, type PDView } from './engine';
+import { AUDIENCE_MAX, FINAL_VOTE_PTS, finalPlayMs, maxPicks, SOLO_PLAY_MS, type PDAction, type PDPriv, type PDPub, type PDSettings, type PDView } from './engine';
 import { audienceLine, Countdown10, PickList, standings } from './finale';
 import { PROMPTS } from './prompts';
 import { hush, play } from './sounds';
@@ -56,6 +56,7 @@ export function createUI(ctx: UICtx<PDAction, PDSettings>): GameUI<PDPub, PDPriv
   const steps = h('div', { class: 'pd-steps' });
   const lineup = h('div', { class: 'pd-lineup' });
   const waitText = h('p', { class: 'pd-wait', attrs: { 'aria-live': 'polite' } });
+  const empty = h('div', { class: 'pd-empty', attrs: { 'aria-hidden': 'true' } }, h('i', { class: 'pd-cone' }), mic());
   let timeUp: ReturnType<typeof setTimeout> | null = null;
   scr.countdown.onLow = (left) => {
     const phase = last?.view.pub.phase;
@@ -128,7 +129,7 @@ export function createUI(ctx: UICtx<PDAction, PDSettings>): GameUI<PDPub, PDPriv
     phaseKey = key;
     scr.el.dataset.phase = pub.phase;
     scr.countdown.sync(pub.timer ? pub.timer.n : null, pub.timer?.limitMs ?? 0);
-    const round = pub.round === 3 ? 'The final' : `Round ${pub.round} of 2`;
+    const round = pub.round === 3 ? 'The final' : pub.round === 2 ? 'Round 2' : 'Round 1 of 2';
     const double = pub.round === 2 ? 'double points' : '';
     if (pub.phase !== 'write') {
       if (timeUp) clearTimeout(timeUp);
@@ -150,7 +151,7 @@ export function createUI(ctx: UICtx<PDAction, PDSettings>): GameUI<PDPub, PDPriv
           setSign(pub.round === 3 ? 'One prompt for everybody' : `Your prompt ${at + 1} of ${total}`, PROMPTS[todo] ?? '');
           steps.replaceChildren(...Array.from({ length: total }, (_, i) => h('i', { class: i < at ? 'done' : i === at ? 'now' : '' })));
           steps.hidden = total < 2;
-          setBody('write', steps, writer.el, waitText);
+          setBody('write', steps, writer.el, waitText, empty);
           const others = writers.filter((s) => s !== me && !pub.done[s]);
           waitText.textContent = others.length === 0 && writers.length > 1 ? 'Everybody else is ready. No rush!' : pub.round === 3 ? 'The room will pick its favorites.' : 'Somebody else has this prompt too.';
           writer.open(todo);
@@ -162,7 +163,7 @@ export function createUI(ctx: UICtx<PDAction, PDSettings>): GameUI<PDPub, PDPriv
         else if (writes) setSign(pub.round === 3 ? 'The final prompt' : round, pub.round === 3 && pub.prompt !== null ? PROMPTS[pub.prompt]! : 'Your lines are in the hat', pub.round === 3 ? 'Your answer is in the hat.' : 'The show starts when everybody is ready.');
         else if (pub.round === 3 && pub.prompt !== null) setSign('The final prompt', PROMPTS[pub.prompt]!, me === null ? 'The writers are at it.' : 'The writers are at it. You will pick the best ones.');
         else setSign(me === null ? 'You are watching' : 'You are the audience', 'The writers are at it', me === null ? 'The show starts soon.' : 'You do not write, but you vote in every duel.');
-        setBody('wait', waitText, lineup);
+        setBody('wait', waitText, lineup, empty);
         return;
       }
 
@@ -213,7 +214,10 @@ export function createUI(ctx: UICtx<PDAction, PDSettings>): GameUI<PDPub, PDPriv
         }
         if (!pub.fres) return;
         scr.setHeader('The final · The votes');
-        setSign('And the room says…', PROMPTS[pub.prompt ?? 0] ?? '', pub.fres.cv.every((v) => v === 0) && pub.fres.av.every((v) => v === 0) ? 'No votes, so every answer gets 300 points.' : '');
+        const f = pub.fres;
+        const none = f.cv.every((v, i) => v + f.av[i]! === 0);
+        const crowd = f.pts.some((v, i) => v !== (f.cv[i]! + f.av[i]!) * FINAL_VOTE_PTS);
+        setSign('And the room says…', PROMPTS[pub.prompt ?? 0] ?? '', none ? `No votes, so every answer gets ${FINAL_VOTE_PTS} points.` : crowd ? `The audience counts as ${AUDIENCE_MAX} voters together.` : '');
         setBody('chart', chart.el);
         next(key, me, 'To the results', finalPlayMs(pub.fres.author.length) + 250);
         chart.play(pub, me);

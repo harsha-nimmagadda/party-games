@@ -1,4 +1,4 @@
-/** Answers of any length in boxes of a given size: one shared font size, whole words. */
+/** Answers of any length in boxes of a given size: sizes that belong together, whole words. */
 export const longestWord = (text: string): number => Math.max(1, ...text.split(/[\s-]+/).map((w) => Array.from(w).length));
 
 export interface FitItem {
@@ -14,8 +14,11 @@ export class FitGroup {
 
   constructor(
     private items: FitItem[],
-    private opts: { min: number; max: number },
+    /** `spread`: how much bigger than the smallest text of the group a shorter one may get (1 = all the same). */
+    private opts: { min: number; max: number; spread?: number },
   ) {
+    // A transition on the font size (some reduced-motion styles leave one on everything) would spoil the measuring.
+    for (const i of items) i.text.style.transition = 'none';
     if (typeof ResizeObserver !== 'undefined') {
       this.ro = new ResizeObserver(() => this.fit());
       for (const i of items) this.ro.observe(i.box);
@@ -23,42 +26,39 @@ export class FitGroup {
     void document.fonts?.ready.then(() => this.fit());
   }
 
-  /** Half-pixel steps, by bisection: about seven measurements. */
+  /** Finds each text's own best size in half-pixel steps, then evens them out. */
   fit(): void {
-    if (this.dead || !this.items.some((i) => i.box.clientHeight > 0)) return;
+    if (this.dead) return;
+    const shown = this.items.filter((i) => i.box.clientHeight > 0);
+    if (!shown.length) return;
+    const own = shown.map((i) => this.best(i));
+    const cap = Math.min(...own) * (this.opts.spread ?? 1);
+    shown.forEach((i, k) => (i.text.style.fontSize = `${Math.min(own[k]!, cap)}px`));
+  }
+
+  private best(i: FitItem): number {
     const { min, max } = this.opts;
-    this.wrap('normal');
+    i.text.style.overflowWrap = 'normal';
     let lo = min * 2;
     let hi = max * 2;
-    if (!this.fits(lo / 2)) {
+    if (!this.fits(i, min)) {
       // One endless word: only now may it be split.
-      this.wrap('anywhere');
-      if (!this.fits(lo / 2)) hi = lo;
+      i.text.style.overflowWrap = 'anywhere';
+      if (!this.fits(i, min)) return min;
     }
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
-      if (this.fits(mid / 2)) lo = mid;
+      if (this.fits(i, mid / 2)) lo = mid;
       else hi = mid - 1;
     }
-    this.size(lo / 2);
+    return lo / 2;
   }
 
-  private wrap(v: string): void {
-    for (const i of this.items) i.text.style.overflowWrap = v;
-  }
-
-  private size(px: number): void {
-    for (const i of this.items) i.text.style.fontSize = `${px}px`;
-  }
-
-  private fits(px: number): boolean {
-    this.size(px);
-    return this.items.every(({ box, text }) => {
-      if (!box.clientHeight) return true;
-      const cs = getComputedStyle(box);
-      const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-      return text.offsetHeight <= room + 0.5 && text.scrollWidth <= text.clientWidth + 1;
-    });
+  private fits({ box, text }: FitItem, px: number): boolean {
+    text.style.fontSize = `${px}px`;
+    const cs = getComputedStyle(box);
+    const room = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    return text.offsetHeight <= room + 0.5 && text.scrollWidth <= text.clientWidth + 1;
   }
 
   destroy(): void {

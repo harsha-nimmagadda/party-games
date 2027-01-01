@@ -1,9 +1,9 @@
 /** The final: everybody's answer to one prompt. Picking favourites, then the countdown from the last place to the first. */
 import { h } from '../../ui/dom';
 import type { PlayerInfo, Seat } from '../types';
-import { nameList, percents, plural, Staging, VoteBar } from '../_reveal/reveal';
+import { nameList, plural, Staging, VoteBar } from '../_reveal/reveal';
 import { face, points, ranksOf } from './art';
-import { maxPicks, type PDPub } from './engine';
+import { FINAL_VOTE_PTS, maxPicks, type PDPub } from './engine';
 import { laugh, play } from './sounds';
 
 const LETTERS = 'ABCDEFGHIJ';
@@ -64,9 +64,11 @@ export class Countdown10 {
     const f = pub.fres!;
     const total = f.pts.reduce((a, b) => a + b, 0);
     const ranks = ranksOf(f.pts);
-    const pct = percents(f.pts);
+    const top = Math.max(1, ...f.pts);
     const order = f.pts.map((_, i) => i).sort((a, b) => f.pts[a]! - f.pts[b]! || a - b);
     const quiet = f.cv.every((v) => v === 0) && f.av.every((v) => v === 0);
+    // A big audience weighs less per head, so its picks are counted apart.
+    const crowd = f.pts.some((v, i) => !quiet && v !== (f.cv[i]! + f.av[i]!) * FINAL_VOTE_PTS);
     const row = (i: number) => {
       const s = f.author[i]!;
       const name = this.players[s]?.name ?? '?';
@@ -78,9 +80,9 @@ export class Countdown10 {
         h('span', { class: 'pd-rank', text: quiet ? '·' : String(ranks[i]) }),
         h('span', { class: 'pd-line-t', text: pub.answers?.[i] ?? '' }),
         h('span', { class: 'pd-line-pts', text: `+${points(f.pts[i]!)}` }),
-        h('span', { class: 'pd-line-by' }, face(name, s), h('span', { class: 'pd-line-name', text: s === me ? 'You' : pub.gone[s] ? `${name} (left)` : name }), bar.el, h('span', { text: plural(n, 'vote') })),
+        h('span', { class: 'pd-line-by' }, face(name, s), h('span', { class: 'pd-line-name', text: s === me ? 'You' : pub.gone[s] ? `${name} (left)` : name }), bar.el, h('span', { text: crowd ? `${f.cv[i]} + ${f.av[i]} audience` : plural(n, 'vote') })),
       );
-      bar.set(pct[i]!);
+      bar.set((100 * f.pts[i]!) / top);
       return li;
     };
     this.show.play(
@@ -117,7 +119,8 @@ export function standings(players: PlayerInfo[], scores: readonly number[], c: n
         { class: `pd-score${ranks[p.seat] === 1 && scores[p.seat]! > 0 && !left[p.seat] ? ' first' : ''}${p.seat === me ? ' me' : ''}${left[p.seat] ? ' left' : ''}` },
         h('span', { class: 'pd-rank', text: left[p.seat] ? '·' : String(ranks[p.seat]) }),
         face(p.name, p.seat),
-        h('span', { class: 'pd-score-name', text: `${p.name}${p.seat === me ? ' (you)' : left[p.seat] ? ' (left)' : ''}` }),
+        h('span', { class: 'pd-score-name', text: p.name }),
+        p.seat === me || left[p.seat] ? h('span', { class: 'pd-score-tag', text: left[p.seat] ? 'left' : 'you' }) : null,
         h('b', { class: 'pd-score-n', text: points(scores[p.seat]!) }),
       ),
     ),

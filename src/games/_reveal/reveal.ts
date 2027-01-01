@@ -10,9 +10,10 @@
  *     still runs, in order, with run(true) = "no sound, no show". A game whose HOST reveals step by step (one lie at a time)
  *     uses one key per step instead. Somebody who joins late, or a card that is already known, starts with { instant: true }.
  *     Call show.stop() in destroy().
- *   const fit = new FitGroup([{ box, text }, ...], { min: 13, max: 30 });
- *     One font size for the whole group (no answer looks louder than another): the biggest at which every text fits its box
- *     and no word is split. Refits by itself when a box changes size; call fit.fit() after changing a text.
+ *   const fit = new FitGroup([{ box, text }, ...], { min: 12, max: 34, spread: 1.4 });
+ *     For each text the biggest font at which it fits its box without splitting a word, and none more than `spread` times
+ *     bigger than the smallest in the group, so that no answer shouts louder than another. Refits by itself when a box
+ *     changes size; call fit.fit() after changing a text.
  *   const bar = new VoteBar();  bar.set(62);           // .rv-bar > i, scaled with --share (0..1)
  *   const by = new Credit();    by.hide(); by.show([{ name, tag }]);  // keeps its place; no name is in the page while hidden
  *   voterRow(tags, 6)                                  // the faces of who voted, then "+12"

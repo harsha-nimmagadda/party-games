@@ -1,6 +1,6 @@
 /**
- * The stage of a duel: two answers under two spotlights. Built once and updated, so nothing jumps: the answers keep their
- * place and size from the vote to the reveal, and the strip under each answer has room for name, share and votes from the
+ * The stage of a duel: two answers under two spotlights. Built once and updated, so the answers keep
+ * their place from the vote to the reveal, and the strip under each answer has room for name, share and votes from the
  * start. Left is the star, right is the bolt.
  */
 import { h } from '../../ui/dom';
@@ -75,9 +75,11 @@ class Corner {
     const n = r.cv[this.side] + r.av[this.side];
     this.pct.textContent = `${r.pct[this.side]}%`;
     this.bar.set(r.pct[this.side]);
+    // A big audience weighs less per head: then the two counts stand side by side, or 11 to 11 would look like a tie.
+    const crowd = r.av[0] + r.av[1] > AUDIENCE_MAX;
     this.votes.replaceChildren(
-      h('span', { class: 'pd-count', text: plural(n, 'vote') }),
-      voterRow(r.voters[this.side].slice(0, 5).map((s) => face(players[s]?.name ?? '?', s)), 5, n),
+      h('span', { class: 'pd-count', text: plural(crowd ? r.cv[this.side] : n, 'vote') }),
+      crowd ? h('span', { class: 'pd-crowd-n', text: `+${r.av[this.side]} audience` }) : voterRow(r.voters[this.side].slice(0, 5).map((s) => face(players[s]?.name ?? '?', s)), 5, n),
     );
     this.el.classList.add('told');
   }
@@ -115,7 +117,7 @@ export class DuelStage {
     this.el = h('div', { class: 'pd-stage' }, this.verdict, sides);
     // Not with the very tap that cast the last vote.
     sides.addEventListener('click', () => this.show.running && this.show.age > 700 && this.show.skip());
-    this.fit = new FitGroup(this.corners.map((c) => ({ box: c.box, text: c.text })), { min: 12, max: 34 });
+    this.fit = new FitGroup(this.corners.map((c) => ({ box: c.box, text: c.text })), { min: 12, max: 34, spread: 1.4 });
   }
 
   private say(main: string, sub = ''): void {
@@ -199,7 +201,7 @@ export class DuelStage {
         key,
         [
           { at: 300, run: (q) => (this.corners[s].lit(), q || play('lit')) },
-          { at: 1200, run: (q) => (credit(), this.say(a === me ? 'The stage is yours' : `The stage belongs to ${this.players[a]?.name ?? '?'}`, 'No rival, so no vote: three quarters of the points.'), q || laugh(0.45)) },
+          { at: 1200, run: (q) => (credit(), this.say(a === me ? 'The stage is yours' : `The stage belongs to ${this.players[a]?.name ?? '?'}`, 'No rival: three quarters of the points.'), q || laugh(0.45)) },
         ],
         () => this.onPlayed(),
       );
