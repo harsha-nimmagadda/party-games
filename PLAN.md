@@ -35,6 +35,13 @@ games in `../notebook games`. Work through it in this order: shared shell first,
 - Big Fat Fib (Museum of Doubtful Facts) rules changed with its polish: 1000 for the truth, 500 per player fooled, double in the
   last round; "Borrow a fib" earns half; near copies of the truth are refused; bots see only their own seat's view; one
   player left ends the match. 313 facts, checked from memory only: a human look is worthwhile.
+- Blend In (Swatch) rules changed with its polish: nobody is accused without a vote; a clue is one word and may not be or contain any of
+  the 16 chart words (refusing only the secret one would tell the Blender), nor repeat a clue; the vote starts when more than half are
+  ready; everyone sees the count before the last guess; if the only Blender leaves the round is replayed; under 3 players it ends.
+- Werewolf (Paper Village) rules changed with its polish: same night screen, taps and sounds for every role, with the differences only
+  inside the held card; the host never refuses a night choice visibly (a repeated guard protects nobody); a split pack is settled by
+  most votes, then chance; the night ends when all are asleep; the hunter sees no roles before the shot; talk time fits the table by
+  default. The story log is public only after the end.
 - Online rooms (all games): PeerJS can report one connection as open twice, which gave a guest two seats that copied each
   other. `net/peer.ts` now keeps one link per guest (`tests/peer.test.ts`).
 - One Clue gained pass & play and 16 players with its polish.
@@ -58,7 +65,7 @@ games in `../notebook games`. Work through it in this order: shared shell first,
   ~~Sketch Rush~~ (Studio Rush, done),
   ~~Doodle Telephone~~ (Tin Can Line, done), ~~Forbidden Words~~ (Red Tape, done), ~~Act It Out~~ (Silent Picture, done), ~~On Your Head~~ (Sweatband, done),
   ~~Punchline Duel~~ (Open Mic, done), ~~Big Fat Fib~~ (Museum of Doubtful Facts, done), ~~Fill the Blank~~ (The Daily Blank, done), ~~Undercover~~ (Night Departures, done),
-  Blend In, Werewolf.
+  ~~Blend In~~ (Swatch, done), ~~Werewolf~~ (Paper Village, done). **All 14 games are polished.**
 - Family kits, created with the first game of each family: `src/games/_ink/` (Sketch Rush, Doodle Telephone),
   `src/games/_reveal/` (Punchline Duel, Big Fat Fib), `src/games/_secret/` (Undercover, Blend In, Werewolf). The other
   seven games import nothing from other game folders.
