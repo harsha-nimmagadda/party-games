@@ -25,6 +25,7 @@ games in `../notebook games`. Work through it in this order: shared shell first,
   (builds `_reveal`). Big Fat Fib waits for `_reveal`.
 - 2027-01-01: fourth parallel round, asked for by the user: Big Fat Fib (reuses `_reveal`), Fill the Blank, Undercover (builds
   `_secret`). Blend In and Werewolf wait for `_secret`.
+- 2027-01-02: fifth and last parallel round, asked for by the user: Blend In and Werewolf (both reuse `_secret`).
 - Undercover (Night Departures) rules changed with its polish: 3 rounds by default and a clock that fits the table; an
   accusation needs more than two thirds yes; non-voters are left out if half voted; a secret last vote when the clock runs out;
   whoever is asked asks next; under 3 players the match ends. Players who left have no place in the tables.
