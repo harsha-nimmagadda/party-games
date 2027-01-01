@@ -13,7 +13,8 @@ export function renderResults({ pub, players, localSeats }: ResultsCtx<OYPub>): 
   const me = localSeats.length === 1 ? localSeats[0]! : -1;
   const rank = places(pub.scores.map((v, i) => (pub.gone[i] ? null : v)));
   const order = players.map((p) => p.seat).sort((a, b) => (rank[a] ?? 99) - (rank[b] ?? 99) || a - b);
-  const label = (s: Seat): string => `${players[s]?.name ?? '?'}${s === me ? ' (you)' : ''}`;
+  const label = (s: Seat): string => players[s]?.name ?? '?';
+  const top = Math.max(0, ...pub.scores.filter((_, i) => !pub.gone[i]));
 
   const on = (place: number): Seat[] => order.filter((s) => rank[s] === place && pub.scores[s]! > 0);
   const step = (place: number): HTMLElement | null => {
@@ -23,7 +24,7 @@ export function renderResults({ pub, players, localSeats }: ResultsCtx<OYPub>): 
     return h(
       'li',
       { class: `oyh-step p${place}` },
-      h('div', { class: 'oyh-step-who' }, ...names.map((s) => h('span', {}, avatar(players[s]!.name, s, 'sm'), h('b', { text: label(s) }))), names.length < seats.length ? h('small', { text: `and ${seats.length - names.length} more` }) : null),
+      h('div', { class: 'oyh-step-who' }, ...names.map((s) => h('span', {}, seats.length > 1 ? null : avatar(players[s]!.name, s, 'sm'), h('b', { text: label(s) }))), names.length < seats.length ? h('small', { text: `and ${seats.length - names.length} more` }) : null),
       h('div', { class: 'oyh-step-block', attrs: { role: 'img', 'aria-label': `${medalName(place)} medal` } }, medal(place)),
     );
   };
@@ -41,7 +42,7 @@ export function renderResults({ pub, players, localSeats }: ResultsCtx<OYPub>): 
       h(
         'details',
         { class: `oyh-player-cards${s === me ? ' me' : ''}` },
-        h('summary', {}, h('span', { class: 'oyh-rank', text: rank[s] === null ? '-' : String(rank[s]) }), h('span', { class: 'oyh-who' }, h('b', { text: label(s) }), pub.gone[s] ? h('small', { text: 'left early' }) : null), h('span', { class: 'oyh-points', text: plural(pub.scores[s]!, 'point') })),
+        h('summary', {}, h('span', { class: 'oyh-rank', text: rank[s] === null || top === 0 ? '-' : String(rank[s]) }), h('span', { class: 'oyh-who' }, h('b', { text: label(s) }), pub.gone[s] || s === me ? h('small', { text: s === me ? 'you' : 'left early' }) : null), h('span', { class: 'oyh-points', text: plural(pub.scores[s]!, 'point') })),
         cards(s),
       ),
     );

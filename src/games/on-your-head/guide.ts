@@ -7,7 +7,7 @@ const KEY = 'pg.on-your-head.guide';
 export const guideSeen = (): boolean => readStore(KEY) === '1';
 
 const STEPS: { title: string; text: string; art: () => HTMLElement }[] = [
-  { title: 'One guesses, all others look', text: 'One phone: hold it to your forehead, screen to your friends. Own phones: the word shows on every phone but yours.', art: player },
+  { title: 'One guesses, all others look', text: 'One phone: hold it to your forehead. Own phones: the word shows on all but yours.', art: player },
   { title: 'Friends give clues', text: 'Describe it, act it out, make noises. Just never say a word that is on the card.', art: talkArt },
   { title: 'Got it, or pass', text: 'Nod down when you have it, nod up to pass. Or tap: right side for "Got it", left side for "Pass".', art: nodArt },
 ];

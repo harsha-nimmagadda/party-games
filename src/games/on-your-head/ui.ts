@@ -9,7 +9,7 @@ import { bigButton, note, PartyScreen } from '../../party/kit';
 import { Tilt } from '../../party/tilt';
 import { h, type Child } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
-import { deckTag, dress, mark } from './art';
+import { coach, deckTag, dress, mark } from './art';
 import { cardDeck, cardText, deckById } from './decks';
 import { TurnDevice } from './device';
 import { type LogEntry, type OYAction, type OYPriv, type OYPub, type OYSettings, type Result } from './engine';
@@ -37,7 +37,7 @@ const buzz = (p: number | number[]): void => {
 /** Nodding wanted? Remembered while the page is open. Undecided: yes on a forehead phone, no with the phone in the hand. */
 let nodPref: boolean | null = null;
 
-const RESULT_TEXT: Record<Result, string> = { got: 'Got it', pass: 'Passed', time: 'Time ran out' };
+const RESULT_TEXT: Record<Result, string> = { got: 'Got it', pass: 'Passed', time: 'No answer' };
 
 export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv> {
   const pass = ctx.mode === 'pass';
@@ -145,7 +145,8 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
       const low = sec <= LOW_SECS;
       if (guessing()) {
         stage.time(text, low);
-        if (nodding && !nod.hasData && performance.now() - playSince > NO_SENSOR_MS) stage.note('No motion sensor here: tap the sides');
+        const since = performance.now() - playSince;
+        stage.note(nodding && !nod.hasData && since > NO_SENSOR_MS && since < NO_SENSOR_MS + 6000 ? 'No motion sensor here: tap the sides' : '');
       } else {
         if (cardClock.textContent !== text) cardClock.textContent = text;
         card.classList.toggle('low', low);
@@ -214,12 +215,12 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
     const nods = wantsNod();
     scr.setPrompt(
       sign(
-        'You guess',
+        '',
         `Ready, ${name(p.guesser)}?`,
         h('p', {
           text: pass
-            ? 'Press Start, then hold the phone to your forehead with the screen facing your friends. They see the word, you do not.'
-            : 'The word shows on every phone but yours. Your friends give you clues out loud or over voice chat.',
+            ? 'You guess. Hold the phone to your forehead, screen to your friends: only they may see the word.'
+            : 'You guess. The word shows on every phone but yours. Listen to the clues, in the room or over voice chat.',
         }),
         deckTag(deck),
       ),
@@ -242,8 +243,10 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
       : coarse
         ? null
         : line('Keyboard: left arrow to pass, right arrow for got it.');
+    const rest = [how, choice, nods && !pass ? line('To nod, hold the phone upright at your forehead first.') : null, coarse && pass ? line('The words are biggest with the phone on its side.') : null];
     // Online the clock is running, so the guide stays on the start page and in "?" there.
-    scr.setBody(pass && !guideSeen() ? guide(() => undefined) : null, how, choice, nods && !pass ? line('To nod, hold the phone upright at your forehead first.') : null, coarse && pass ? line('The words are biggest with the phone on its side.') : null);
+    if (pass && !guideSeen()) scr.setBody(guide(() => scr.setBody(...rest)));
+    else scr.setBody(...rest);
     const btn = bigButton('Start', () => void start(btn), { variant: 'primary', sub: `${ctx.settings.secs} seconds` });
     btn.disabled = starting;
     scr.setFooter(btn);
@@ -329,7 +332,7 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
     const got = p.log.filter((e) => e.r === 'got').length;
     const sig = `${key}:${got}:${canFix}:${canAct}:${p.next}:${p.gone.join()}`;
     if (sig === screenKey) return;
-    const fresh = !screenKey.startsWith(`${key}:`);
+    const fresh = !screenKey.startsWith(`${key}:`) || !!p.gone[p.guesser];
     screenKey = sig;
     scr.setPrompt(
       sign(
@@ -340,7 +343,7 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
     );
     if (fresh || !recap.list.isConnected)
       scr.setBody(
-        p.log.length ? (canFix ? h('p', { class: 'oyh-line strong', text: shared ? `Something wrong, ${g}? Tap a word to change it.` : 'Something wrong? Tap a word to change it.' }) : line(`${g} can still correct this list.`)) : note('No cards this turn.'),
+        p.log.length ? (canFix ? h('p', { class: 'oyh-line strong', text: shared ? `Something wrong, ${g}? Tap a word to change it.` : 'Something wrong? Tap a word to change it.' }) : line(p.gone[p.guesser] ? `${g} has left the match.` : `${g} can still correct this list.`)) : note('No cards this turn.'),
         p.log.length ? recap.list : null,
       );
     const label = p.next === null ? 'See the results' : pass ? `Hand over to ${name(p.next)}` : 'Next turn';
@@ -366,7 +369,7 @@ export function createUI(ctx: UICtx<OYAction, OYSettings>): GameUI<OYPub, OYPriv
         scr.setBody(mine ? null : h('div', { class: 'oyh-wait' }, h('b', { class: 'oyh-wait-digit', text: 'Get ready!' }), h('p', { text: 'The word shows up here in a moment.' })));
         return scr.setFooter();
       case 'over':
-        scr.setPrompt(sign('', 'That was the final whistle!', h('p', { text: 'Here come the medals.' })));
+        scr.setPrompt(sign('', 'That was the final whistle!', h('p', { text: p.scores.some((v) => v > 0) ? 'Here come the medals.' : 'Nobody scored this time.' }), coach()));
         scr.setBody();
         return scr.setFooter();
     }
